@@ -1,0 +1,3 @@
+# site/ is its own git repo (clone of plainlab/plainlab.dev)
+site/
+.DS_Store
