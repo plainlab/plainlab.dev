@@ -84,6 +84,7 @@ p, ul, ol { margin: 0 0 1em; }
 .card p { margin: 0; }
 .card .date { font-weight: 700; color: var(--accent); }
 .card .tag { align-self: flex-start; margin: 0; }
+.card .for { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.02em; color: var(--muted); }
 .card .more { margin-top: auto; padding-top: 6px; }
 
 /* Facts, quotes and notes */
