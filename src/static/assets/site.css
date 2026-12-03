@@ -46,7 +46,7 @@ p, ul, ol { margin: 0 0 1em; }
 .logo { font-weight: 800; font-size: 1.2rem; color: var(--ink); text-decoration: none; letter-spacing: -0.02em; display: inline-flex; align-items: center; gap: 8px; }
 .logo-dot { width: 14px; height: 14px; border-radius: 4px; background: var(--accent); display: inline-block; }
 .nav ul { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; }
-.nav a { color: var(--ink); text-decoration: none; font-weight: 600; padding: 4px 0; }
+.nav a { color: var(--ink); text-decoration: none; font-weight: 600; display: inline-block; padding: 10px 0; }
 .nav a:hover { color: var(--accent); text-decoration: underline; }
 .nav a[aria-current="page"] { color: var(--accent); text-decoration: underline; text-decoration-thickness: 2px; }
 .crumbs { font-size: 0.9rem; color: var(--muted); padding-top: 16px; }
@@ -55,7 +55,7 @@ p, ul, ol { margin: 0 0 1em; }
 .crumbs a { color: var(--muted); }
 .foot { margin-top: 56px; border-top: 1px solid var(--line); background: var(--paper-2); color: var(--muted); font-size: 0.93rem; padding: 32px 0; }
 .foot ul { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 0; }
-.foot a { color: var(--ink); }
+.foot a { color: var(--ink); display: inline-block; padding: 4px 0; }
 
 /* Sections */
 .hero { padding: 48px 0 32px; }
@@ -116,6 +116,10 @@ input[aria-invalid="true"] { border-color: var(--error); border-width: 2px; }
 .status { margin-top: 14px; padding: 12px 14px; border-radius: 8px; font-weight: 600; }
 .status.ok { background: var(--ok-soft); color: var(--ok); }
 .status.bad { background: var(--error-soft); color: var(--error); }
+/* Error messages for form posts without JavaScript: the server redirects to #waitlist-invalid or #waitlist-rate. */
+.nojs-msg { display: none; margin: 0 0 14px; }
+.nojs-msg:target { display: block; }
+.nojs-msg[hidden] { display: none; }
 .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 
 /* Legal pages */

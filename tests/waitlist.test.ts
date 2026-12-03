@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { isHoneypotFilled, isProject, originAllowed, parseBody, PROJECTS, validate } from "../server/waitlist";
+import { EMAIL_RE, isHoneypotFilled, isProject, originAllowed, parseBody, PROJECTS, validate } from "../server/waitlist";
 
 const good = { project: "cbam", email: "Name@Example.co.uk ", consent: "yes" };
 
@@ -42,8 +43,15 @@ describe("validate", () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(Object.keys(r.errors).sort()).toEqual(["consent", "email", "project"]);
   });
-  it.each(["a@b", "a b@c.co", "@b.co", "a@.co", "a@b.c"])("rejects email %s", (email) => {
+  it.each(["a@b", "a b@c.co", "@b.co", "a@.co", "a@b.c", "x@y.co<script>", "a@x..co", "a@-x.co", "a@x-.co", "a@x.c0m", "a<b@x.co"])("rejects email %s", (email) => {
     expect(validate({ ...good, email }).ok).toBe(false);
+  });
+  it.each(["name+tag@sub.example.co.uk", "o'brien@example.com", "a.b@x-y.io", "x@xn--bcher-kva.example"])("accepts email %s", (email) => {
+    expect(validate({ ...good, email }).ok).toBe(true);
+  });
+  it("uses the same email pattern as the browser script", () => {
+    const js = readFileSync("src/static/assets/forms.js", "utf8");
+    expect(js).toContain(`var EMAIL_RE = ${EMAIL_RE.toString()};`);
   });
   it("rejects over-long optional fields", () => {
     const r = validate({ ...good, name: "x".repeat(101), company: "y".repeat(151), detail: "z".repeat(201) });

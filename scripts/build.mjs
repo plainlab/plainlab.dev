@@ -73,8 +73,10 @@ function waitlistHtml(o) {
       <p class="lede">${esc(o.intro)}</p>
       <p class="small">We only use your details to email you about ${esc(what)}. Unsubscribe at any time. See the <a href="/privacy/#waitlist">privacy notice</a>.</p>
     </div>
-    <form class="form js-waitlist" method="post" action="/api/waitlist" aria-labelledby="waitlist-title" novalidate>
+    <form class="form js-waitlist" method="post" action="/api/waitlist" aria-labelledby="waitlist-title">
       <input type="hidden" name="project" value="${esc(o.project)}">
+      <p class="status bad nojs-msg" id="waitlist-invalid" tabindex="-1">Your details weren't sent. Please enter a valid email address and tick the consent box, then try again.</p>
+      <p class="status bad nojs-msg" id="waitlist-rate" tabindex="-1">Too many sign-ups from your connection. Please wait 10 minutes and try again.</p>
       <div class="field">
         <label for="wl-email">Email</label>
         <input type="email" id="wl-email" name="email" autocomplete="email" required maxlength="254">

@@ -77,6 +77,7 @@ try {
   for (const [page, project] of [["/rra/", "rra"], ["/rra/register-deadlines-by-region/", "rra"], ["/rra/councils/", "councils"], ["/short-lets/", "short-lets-england"], ["/short-lets/scotland/", "short-lets-scotland"], ["/cbam/", "cbam"]]) {
     const html = await (await fetch(BASE + page)).text();
     ok(html.includes(`name="project" value="${project}"`) && html.includes('action="/api/waitlist"'), `${page} has the ${project} waitlist form`);
+    ok(html.includes('id="waitlist-invalid"') && html.includes('id="waitlist-rate"') && !/<form[^>]*novalidate/.test(html), `${page} shows no-JS errors and keeps browser validation`);
   }
 
   // One JSON sign-up per project, as forms.js sends it
@@ -102,7 +103,14 @@ try {
   const bad = await res.json();
   ok(res.status === 400 && bad.errors?.email && bad.errors?.consent, `invalid JSON sign-up gives 400 with field errors (got ${res.status})`);
   res = await post({ project: "cbam", email: "x@example.co.uk" }, { type: "application/x-www-form-urlencoded" });
-  ok(res.status === 303 && res.headers.get("location") === "/cbam/?error=invalid#waitlist", `invalid no-JS sign-up returns to the form (got ${res.headers.get("location")})`);
+  ok(res.status === 303 && res.headers.get("location") === "/cbam/#waitlist-invalid", `invalid no-JS sign-up returns to the form (got ${res.headers.get("location")})`);
+  for (const email of ["x@y.co<script>", "a@x..co", "a@-x.co", "a@x.c0m"]) {
+    res = await post({ project: "cbam", email, consent: "yes" });
+    ok(res.status === 400, `email ${email} is rejected (got ${res.status})`);
+  }
+  ok(res.headers.get("x-content-type-options") === "nosniff" && res.headers.get("cache-control") === "no-store", "API responses carry nosniff and no-store");
+  res = await fetch(`${BASE}/api/waitlist`);
+  ok(res.status === 405 && res.headers.get("allow") === "POST", `GET /api/waitlist gives 405 (got ${res.status})`);
   res = await post({ project: "mergram", email: "x@example.co.uk", consent: "yes" });
   ok(res.status === 400, `unknown project gives 400 (got ${res.status})`);
   res = await post({ project: "rra", email: "x@example.co.uk", consent: "yes" }, { origin: "https://evil.example" });
@@ -126,7 +134,7 @@ try {
   res = await post({ project: "cbam", email: "smoke+cbam@example.co.uk", consent: "yes" });
   ok(res.status === 429, `post ${used + 1} is rate limited (got ${res.status})`);
   res = await post({ project: "cbam", email: "late@example.co.uk", consent: "yes" }, { type: "application/x-www-form-urlencoded" });
-  ok(res.status === 303 && res.headers.get("location") === "/cbam/?error=rate#waitlist", `rate-limited no-JS post returns to the form (got ${res.headers.get("location")})`);
+  ok(res.status === 303 && res.headers.get("location") === "/cbam/#waitlist-rate", `rate-limited no-JS post returns to the form (got ${res.headers.get("location")})`);
 
   // Stored rows and per-project counts
   const stats = JSON.parse(execFileSync(process.execPath, [path.join(root, "scripts/stats.mjs"), "--persist-to", state, "--json"], { cwd: root, encoding: "utf8" }));

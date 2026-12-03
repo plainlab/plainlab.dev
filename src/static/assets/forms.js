@@ -1,10 +1,10 @@
 /* Waitlist forms (form.js-waitlist). Without JavaScript the form posts normally and the server
-   redirects to /thanks/ (or back here with ?error=). With JavaScript: checks the fields in the
+   redirects to /thanks/, or back here to #waitlist-invalid or #waitlist-rate (shown by CSS :target). With JavaScript: checks the fields in the
    browser, adds the referrer and UTM tags, posts JSON and shows the result in the form. No cookies,
    no storage, no third parties. */
 (function () {
   "use strict";
-  var EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@.][^\s@]*\.[^\s@]{2,}$/;
+  var EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i; // same as server/waitlist.ts
   var MSG = {
     email: "Enter an email address, like name@example.co.uk.",
     consent: "Tick the box so we can email you about this project.",
@@ -28,6 +28,7 @@
       f.removeAttribute("aria-invalid");
       f.removeAttribute("aria-describedby");
     });
+    form.querySelectorAll(".nojs-msg").forEach(function (n) { n.hidden = true; });
     status(form, "", "");
   }
 
@@ -52,6 +53,8 @@
   var params = new URLSearchParams(location.search);
 
   document.querySelectorAll("form.js-waitlist").forEach(function (form) {
+    // Without JavaScript the browser checks the required fields; with it, this script does.
+    form.noValidate = true;
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       clear(form);
@@ -93,9 +96,4 @@
         .finally(function () { button.disabled = false; });
     });
   });
-
-  // A no-JS post that failed comes back as ?error=invalid or ?error=rate.
-  var err = params.get("error");
-  var form = document.querySelector("form.js-waitlist");
-  if (form && err) status(form, "bad", err === "rate" ? MSG.rate : "Please check your email address and tick the consent box, then try again.");
 })();

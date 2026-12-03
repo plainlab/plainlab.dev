@@ -38,7 +38,9 @@ export interface Signup {
 export type Fields = Record<string, string>;
 export type Errors = Partial<Record<"project" | "email" | "consent" | "name" | "company" | "detail", string>>;
 
-const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@.][^\s@]*\.[^\s@]{2,}$/;
+// Local part: no spaces, quotes or angle brackets. Domain: dot-separated letters, digits and hyphens
+// (no empty labels such as "a@x..co"), ending in a letters-only top-level domain.
+export const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 
 /** Parses a JSON or urlencoded body into string fields. Returns null for anything else. */
 export function parseBody(text: string, contentType: string): Fields | null {
@@ -144,20 +146,35 @@ async function underRateLimit(env: Env, ip: string, now: number): Promise<boolea
   return true;
 }
 
+// _headers only covers static files, so the function sets its own.
+const API_HEADERS = {
+  "cache-control": "no-store",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+};
+
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+    headers: { "content-type": "application/json; charset=utf-8", ...API_HEADERS },
   });
 const redirect = (location: string) =>
-  new Response(null, { status: 303, headers: { location, "cache-control": "no-store" } });
+  new Response(null, { status: 303, headers: { location, ...API_HEADERS } });
+
+/** Any method other than POST. */
+export const methodNotAllowed = () =>
+  new Response(JSON.stringify({ ok: false, error: "method_not_allowed" }), {
+    status: 405,
+    headers: { "content-type": "application/json; charset=utf-8", allow: "POST", ...API_HEADERS },
+  });
 
 export async function handleWaitlist(request: Request, env: Env, now = Date.now()): Promise<Response> {
   const wantsJson = (request.headers.get("content-type") ?? "").includes("application/json");
   const fail = (status: number, error: string, fields: Fields | null, errors?: Errors) => {
     if (wantsJson) return json(status, { ok: false, error, ...(errors ? { errors } : {}) });
     const page = fields && isProject(fields.project) ? PROJECTS[fields.project].page : "/";
-    return redirect(`${page}?error=${status === 429 ? "rate" : "invalid"}#waitlist`);
+    return redirect(`${page}#waitlist-${status === 429 ? "rate" : "invalid"}`);
   };
 
   if (!originAllowed(request.headers.get("origin"), request.url, env.ALLOWED_ORIGINS))
