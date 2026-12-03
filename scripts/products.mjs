@@ -1,0 +1,92 @@
+// The product list: src/data/products.json -> home page cards, footer, 404 links, _redirects,
+// and which product pages are built, hidden from the sitemap, or dropped.
+//
+// status   "live" (listed under Products), "experiment" (listed under Experiments),
+//          "retired" (not listed; an internal product's pages are not built and its path
+//          redirects to `redirectTo`, default "/", via _redirects on Cloudflare Pages)
+// hidden   true = not listed anywhere, but an internal product's pages are still built,
+//          with noindex and left out of sitemap.xml (for drafts and soft launches)
+import fs from "node:fs";
+import path from "node:path";
+
+export const STATUSES = { live: "Live", experiment: "Experiment", retired: "Retired" };
+const STAGES = { waitlist: "waitlist" };
+
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+export function loadProducts(root) {
+  return JSON.parse(fs.readFileSync(path.join(root, "src/data/products.json"), "utf8")).products;
+}
+
+export const isInternal = (p) => p.url.startsWith("/");
+export const listed = (list, status) =>
+  list
+    .filter((p) => !p.hidden && p.status !== "retired" && (!status || p.status === status))
+    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+export const retiredPrefixes = (list) => list.filter((p) => p.status === "retired" && isInternal(p)).map((p) => p.url);
+export const hiddenPrefixes = (list) => list.filter((p) => p.hidden && p.status !== "retired" && isInternal(p)).map((p) => p.url);
+
+// Throws on the first problem. `routes` are the built page routes; `staticDir` is checked for logos.
+export function validateProducts(list, { routes, staticDir } = {}) {
+  const ids = new Set();
+  for (const p of list) {
+    const where = `products.json: ${p.id ?? p.name ?? "(entry)"}`;
+    for (const k of ["id", "name", "status", "url", "tagline", "linkText"]) if (!p[k]) throw new Error(`${where}: "${k}" is required`);
+    if (typeof p.order !== "number") throw new Error(`${where}: "order" must be a number`);
+    if (!/^[a-z0-9-]+$/.test(p.id)) throw new Error(`${where}: id must be lowercase letters, digits and hyphens`);
+    if (ids.has(p.id)) throw new Error(`${where}: duplicate id`);
+    ids.add(p.id);
+    if (!STATUSES[p.status]) throw new Error(`${where}: status must be one of ${Object.keys(STATUSES).join(", ")}`);
+    if (p.stage && !STAGES[p.stage]) throw new Error(`${where}: stage must be one of ${Object.keys(STAGES).join(", ")}`);
+    if (isInternal(p)) {
+      if (!/^\/[a-z0-9/-]+\/$/.test(p.url)) throw new Error(`${where}: internal url must look like /folder/`);
+      if (p.status !== "retired" && routes && !routes.includes(p.url)) throw new Error(`${where}: no page at ${p.url} (add src/pages${p.url}index.html)`);
+      if (p.redirectTo && !p.redirectTo.startsWith("/") && !p.redirectTo.startsWith("https://")) throw new Error(`${where}: redirectTo must be a path or https URL`);
+    } else if (!p.url.startsWith("https://")) {
+      throw new Error(`${where}: url must start with / or https://`);
+    }
+    if (p.logo && staticDir && !fs.existsSync(path.join(staticDir, p.logo))) throw new Error(`${where}: logo ${p.logo} not found in src/static`);
+    if (p.source && (!p.source.label || !p.source.url?.startsWith("https://"))) throw new Error(`${where}: source needs a label and an https url`);
+  }
+  return list;
+}
+
+export function redirectLines(list) {
+  return list
+    .filter((p) => p.status === "retired" && isInternal(p))
+    .flatMap((p) => {
+      const to = p.redirectTo ?? "/";
+      return [`${p.url.slice(0, -1)}  ${to}  301`, `${p.url}*  ${to}  301`];
+    });
+}
+
+const linkAttrs = (p) => (isInternal(p) ? "" : ' rel="noopener"');
+
+export function cardHtml(p) {
+  const badge = STATUSES[p.status] + (p.stage ? ` · ${STAGES[p.stage]}` : "");
+  const mark = p.logo
+    ? `<img class="card-logo" src="${esc(p.logo)}" alt="" width="48" height="48">`
+    : `<span class="card-mark" aria-hidden="true">${esc(p.mark ?? p.name[0])}</span>`;
+  return `<li class="card card-${esc(p.status)}">
+        <div class="card-top">${mark}<span class="badge badge-${esc(p.status)}">${esc(badge)}</span></div>${p.market ? `
+        <p class="for">${esc(p.market)}</p>` : ""}
+        <h3><a href="${esc(p.url)}"${linkAttrs(p)}>${esc(p.name)}</a></h3>${p.highlight ? `
+        <p class="date">${esc(p.highlight)}</p>` : ""}
+        <p>${esc(p.tagline)}</p>${p.detail ? `
+        <p>${esc(p.detail)}</p>` : ""}${p.source ? `
+        <p class="src">Source: <a href="${esc(p.source.url)}" rel="noopener">${esc(p.source.label)}</a></p>` : ""}
+        <p class="more"><a href="${esc(p.url)}"${linkAttrs(p)}>${esc(p.linkText)}</a></p>
+      </li>`;
+}
+
+// <!--@products {"status": "live", "class": "one"}-->
+export function productsHtml(list, o) {
+  const items = listed(list, o.status);
+  if (!items.length) return "";
+  return `<ul class="cards${o.class ? " " + esc(o.class) : ""}">\n      ${items.map(cardHtml).join("\n      ")}\n    </ul>`;
+}
+
+// Plain list items, for the footer and the 404 page.
+export function productLinks(list) {
+  return listed(list).map((p) => `<li><a href="${esc(p.url)}"${linkAttrs(p)}>${esc(p.name)}</a></li>`);
+}

@@ -1,6 +1,6 @@
 # plainlab.dev
 
-The plainlab studio site: a home page, one landing page per early-access project, privacy and terms. Static HTML built into `docs/`, plus one Cloudflare Pages Function (`POST /api/waitlist`) that stores waitlist sign-ups in a D1 (SQLite) database.
+The PlainLab studio site: a home page listing our products and experiments, one landing page per in-house experiment, privacy and terms. Static HTML built into `docs/`, plus one Cloudflare Pages Function (`POST /api/waitlist`) that stores waitlist sign-ups in a D1 (SQLite) database.
 
 **Nothing is deployed.** No Cloudflare project or D1 database exists yet, and this branch has not been pushed. See [Owner go-ahead list](#owner-go-ahead-list).
 
@@ -8,7 +8,7 @@ The plainlab studio site: a home page, one landing page per early-access project
 
 | Path | What it is | Waitlist project |
 | --- | --- | --- |
-| `/` | Studio home with three project cards | – |
+| `/` | Studio home: Products (live) and Experiments, built from `src/data/products.json` | – |
 | `/rra/` | Renters' Rights Act register tracker | `rra` |
 | `/rra/register-deadlines-by-region/` | GOV.UK registration windows by region | `rra` |
 | `/rra/councils/` | Council licensing pages (Medway stub) | `councils` |
@@ -26,9 +26,10 @@ Every fact on the project pages links to its official source (GOV.UK, HMRC, coun
 
 ```
 src/pages/          page bodies (one HTML fragment per page, with a meta comment at the top)
-src/data/           data rendered into pages (RRA region dates and their GOV.UK source)
+src/data/           data rendered into pages: products.json (every product) and the RRA region dates
 src/static/         copied as-is: assets/site.css, assets/forms.js, _headers, _redirects, favicon, .nojekyll
 scripts/build.mjs   wraps each page in the shared layout, writes docs/, sitemap.xml, robots.txt
+scripts/products.mjs  product list rules and rendering (cards, footer links, redirects)
 server/waitlist.ts  waitlist logic (validation, origin check, honeypot, size cap, rate limit, insert)
 functions/api/      the Pages Function route that calls server/waitlist.ts
 migrations/         D1 schema
@@ -122,6 +123,35 @@ Without JavaScript, the browser checks the required fields first. Success then r
 1. Add it to `PROJECTS` in `server/waitlist.ts` and to `WAITLISTS` in `scripts/build.mjs` (a test checks they match), and to `PROJECTS` in `scripts/stats.mjs`.
 2. Add a page in `src/pages/<path>/index.html` with a `<!--@waitlist {"project": "…"}-->` block.
 3. Run `npm run check`.
+
+## Add a product
+
+Every product lives in one entry in `src/data/products.json`. The home page cards, the footer, the 404 page, which product pages go in `sitemap.xml`, and the redirects for retired products are all built from it.
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `id` | yes | Short unique id, lowercase with hyphens |
+| `name` | yes | Shown as the card title and in the footer |
+| `status` | yes | `live` (under **Products**), `experiment` (under **Experiments**) or `retired` (not shown) |
+| `order` | yes | Sort order, lowest first |
+| `url` | yes | `https://…` for a product on its own site, or `/folder/` for a page on plainlab.dev |
+| `tagline` | yes | One line saying what it does |
+| `linkText` | yes | Text of the link at the bottom of the card |
+| `detail` | no | A second line |
+| `market` | no | Who it's for, e.g. `UK · letting agents` |
+| `highlight` | no | A dated fact, shown in bold. It needs a `source` |
+| `source` | no | `{ "label": "...", "url": "https://..." }` for that fact |
+| `logo` | no | Path under `src/static`, e.g. `/assets/logos/name.svg`. Without one, the card shows the first letter of the name, or `mark` if set |
+| `stage` | no | `waitlist` adds "· waitlist" to the badge |
+| `hidden` | no | `true` = not listed anywhere. Its pages are still built but get `noindex` and stay out of the sitemap |
+| `redirectTo` | no | For a retired `/folder/` product: where its old URLs go (default `/`) |
+
+Common changes, each a one-entry edit followed by `npm run check`:
+
+- **External product:** add an entry with an `https://` URL, plus a logo in `src/static/assets/logos/` if there is one.
+- **New experiment page on plainlab.dev:** add the entry with `url: "/folder/"` and create `src/pages/folder/index.html`. The build fails if the page is missing. For a waitlist, also follow [Adding a project](#adding-a-project).
+- **Promote an experiment:** change `status` to `live`.
+- **Retire one:** set `status` to `retired`. For a `/folder/` product, its pages are no longer built and `/folder/*` gets a 301 to `redirectTo` in `docs/_redirects`. That works on Cloudflare Pages only; GitHub Pages would show the 404 page. Keep the source folder if you might bring it back. The link check flags any page that still links to it.
 
 ## Deploy (owner only)
 

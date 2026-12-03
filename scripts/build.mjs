@@ -5,6 +5,8 @@
 //   src/pages/404.html           the not-found page
 //   src/static/                  copied as is (assets, favicon, _headers, _redirects, .nojekyll)
 //   src/data/rra-regions.json    the GOV.UK region table, rendered where a page has <!--@rra-regions-->
+//   src/data/products.json       every product: home page cards (<!--@products {"status": ...}-->), footer,
+//                                404 links (<!--@product-links-->), hidden/retired pages and _redirects (scripts/products.mjs)
 //   CNAME                        copied to docs/CNAME
 //
 // Each page body is wrapped in one layout (head with canonical and Open Graph tags, header, footer).
@@ -17,6 +19,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { hiddenPrefixes, loadProducts, productLinks, productsHtml, redirectLines, retiredPrefixes, validateProducts } from "./products.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SITE_URL = (process.env.SITE_URL ?? "https://plainlab.dev").replace(/\/$/, "");
@@ -101,15 +104,19 @@ function waitlistHtml(o) {
 </section>`;
 }
 
+// Studio-level navigation: the product list itself lives on the home page, so the header stays the same
+// however many products there are.
 const NAV = [
-  ["rra", "/rra/", "Renters' Rights Act"],
-  ["short-lets", "/short-lets/", "Short lets"],
-  ["cbam", "/cbam/", "CBAM"],
+  ["/#products", "Products"],
+  ["/#experiments", "Experiments"],
+  ["mailto:hi@plainlab.dev", "Contact"],
 ];
+
+let PRODUCTS = [];
 
 function layout(meta, body, route) {
   const url = SITE_URL + route;
-  const nav = NAV.map(([key, href, label]) => `<li><a href="${href}"${meta.nav === key ? ' aria-current="page"' : ""}>${label}</a></li>`).join("");
+  const nav = NAV.map(([href, label]) => `<li><a href="${href}">${label}</a></li>`).join("");
   const crumbs = meta.crumbs
     ? `<nav class="crumbs wrap" aria-label="Breadcrumb"><ol>${meta.crumbs
         .map(([label, href], i, all) => (i === all.length - 1 ? `<li><span aria-current="page">${esc(label)}</span></li>` : `<li><a href="${href}">${esc(label)}</a></li>`))
@@ -150,14 +157,12 @@ ${body.trim()}
     <p><strong>PlainLab</strong> is an independent studio building small, focused software tools.</p>
     <ul>
       <li><a href="/">Home</a></li>
-      <li><a href="/rra/">RRA Register Tracker</a></li>
-      <li><a href="/short-lets/">Short-let tracker</a></li>
-      <li><a href="/cbam/">UK CBAM tracker</a></li>
+      ${productLinks(PRODUCTS).join("\n      ")}
       <li><a href="/privacy/">Privacy</a></li>
       <li><a href="/terms/">Terms</a></li>
       <li><a href="mailto:hi@plainlab.dev">hi@plainlab.dev</a></li>
     </ul>
-    <p>General information, not legal or tax advice. Not affiliated with GOV.UK, HMRC or any council. No cookies, no trackers.</p>
+    <p>Our UK tools give general information, not legal or tax advice, and are not affiliated with GOV.UK, HMRC or any council. This site uses no cookies or trackers.</p>
   </div>
 </footer>
 </body>
@@ -177,20 +182,23 @@ function routeFor(file) {
   return "/" + rel.slice(0, -"index.html".length);
 }
 
-function render(file) {
+function render(file, hidden = []) {
   const name = path.relative(root, file);
   const src = fs.readFileSync(file, "utf8");
   const m = src.match(/^\s*<!--meta\s+([\s\S]*?)-->/);
   if (!m) throw new Error(`${name}: missing <!--meta {...}--> header`);
   const meta = JSON.parse(m[1]);
+  const route = routeFor(file);
+  if (hidden.some((prefix) => route.startsWith(prefix))) meta.noindex = true;
   for (const k of ["title", "description"]) if (!meta[k]) throw new Error(`${name}: meta.${k} is required`);
   let body = src
     .slice(m[0].length)
     .replace(/<!--@waitlist\s+([\s\S]*?)-->/g, (_, j) => waitlistHtml(JSON.parse(j)))
-    .replace(/<!--@rra-regions-->/g, () => regionsHtml());
+    .replace(/<!--@rra-regions-->/g, () => regionsHtml())
+    .replace(/<!--@products\s+([\s\S]*?)-->/g, (_, j) => productsHtml(PRODUCTS, JSON.parse(j)))
+    .replace(/<!--@product-links-->/g, () => productLinks(PRODUCTS).join("\n      "));
   const unknown = body.match(/<!--@[\w-]+/);
   if (unknown) throw new Error(`${name}: unknown directive ${unknown[0]}`);
-  const route = routeFor(file);
   const html = layout(meta, body, route);
   if (/\sstyle=/.test(html)) throw new Error(`${name}: inline style attribute (blocked by the CSP); use a class`);
   if (/<script(?![^>]*\ssrc="\/)/.test(html)) throw new Error(`${name}: inline or third-party <script>`);
@@ -204,7 +212,14 @@ export function build() {
   fs.cpSync(path.join(root, "src/static"), out, { recursive: true });
   fs.copyFileSync(path.join(root, "CNAME"), path.join(out, "CNAME"));
 
-  const pages = walk(pagesDir).map(render).sort((a, b) => a.route.localeCompare(b.route));
+  PRODUCTS = validateProducts(loadProducts(root), { staticDir: path.join(root, "src/static") });
+  const retired = retiredPrefixes(PRODUCTS);
+  const hidden = hiddenPrefixes(PRODUCTS);
+  const pages = walk(pagesDir)
+    .filter((f) => !retired.some((prefix) => routeFor(f).startsWith(prefix)))
+    .map((f) => render(f, hidden))
+    .sort((a, b) => a.route.localeCompare(b.route));
+  validateProducts(PRODUCTS, { routes: pages.map((p) => p.route) });
   for (const key of ["title", "description"]) {
     const seen = new Map();
     for (const p of pages) {
@@ -217,6 +232,9 @@ export function build() {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, p.html);
   }
+
+  const redirects = redirectLines(PRODUCTS);
+  if (redirects.length) fs.appendFileSync(path.join(out, "_redirects"), `\n# Retired products (src/data/products.json)\n${redirects.join("\n")}\n`);
 
   const indexable = pages.filter((p) => !p.meta.noindex);
   fs.writeFileSync(

@@ -70,7 +70,12 @@ try {
   }
   const home = await fetch(`${BASE}/`);
   ok((home.headers.get("content-security-policy") ?? "").includes("script-src 'self'"), "CSP header on /");
-  ok(!/Mergram|GlowingFables/i.test(await home.text()), "home has no Mergram or GlowingFables");
+  const homeHtml = await home.text();
+  const live = homeHtml.slice(homeHtml.indexOf('id="products"'), homeHtml.indexOf('id="experiments"'));
+  const experiments = homeHtml.slice(homeHtml.indexOf('id="experiments"'));
+  ok(/href="https:\/\/mergram\.com"/.test(live) && /badge-live/.test(live), "home lists Mergram under Products as Live");
+  ok(["glowingfables.com", '"/rra/"', '"/short-lets/"', '"/cbam/"'].every((u) => experiments.includes(u)) && !experiments.includes("badge-live"), "home lists GlowingFables and the 3 UK tools under Experiments");
+  ok((await (await fetch(`${BASE}/assets/logos/mergram.svg`)).text()).includes("<svg"), "Mergram logo is served");
   const missing = await fetch(`${BASE}/no-such-page/`);
   ok(missing.status === 404 && (await missing.text()).includes("Page not found"), `unknown path gives the 404 page (got ${missing.status})`);
   ok((await (await fetch(`${BASE}/robots.txt`)).text()).includes("Sitemap: https://plainlab.dev/sitemap.xml"), "robots.txt points to the sitemap");

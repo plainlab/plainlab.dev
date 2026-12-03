@@ -1,0 +1,68 @@
+{
+  "$comment": "Every PlainLab product, in one place. The home page cards, the footer, the 404 page, the sitemap (via hidden/retired) and docs/_redirects are built from this file. See README > Add a product.",
+  "products": [
+    {
+      "id": "mergram",
+      "name": "Mergram",
+      "status": "live",
+      "order": 10,
+      "url": "https://mergram.com",
+      "logo": "/assets/logos/mergram.svg",
+      "tagline": "PDF mail merge, made simple.",
+      "detail": "Upload a PDF template, connect Excel, CSV or Google Sheets, and generate a personalised PDF for every row.",
+      "linkText": "Visit mergram.com"
+    },
+    {
+      "id": "glowingfables",
+      "name": "GlowingFables",
+      "status": "experiment",
+      "order": 20,
+      "url": "https://glowingfables.com",
+      "logo": "/assets/logos/glowingfables.svg",
+      "market": "Language learners",
+      "tagline": "Learn a language with stories.",
+      "detail": "Fairy tales retold in simple German, French and Spanish, read aloud with an English line beneath.",
+      "linkText": "Visit glowingfables.com"
+    },
+    {
+      "id": "rra",
+      "name": "RRA Register Tracker",
+      "status": "experiment",
+      "stage": "waitlist",
+      "order": 30,
+      "url": "/rra/",
+      "market": "UK · letting agents",
+      "highlight": "Landlords register by 14 Nov 2027",
+      "tagline": "For letting agents in England: each landlord's registration window, region by region, in one list.",
+      "source": { "label": "GOV.UK guidance for landlords", "url": "https://www.gov.uk/guidance/register-your-rental-property-service-guidance-for-landlords" },
+      "linkText": "About the RRA Register Tracker"
+    },
+    {
+      "id": "short-lets",
+      "name": "Short-let register and licence tracker",
+      "status": "experiment",
+      "stage": "waitlist",
+      "order": 40,
+      "url": "/short-lets/",
+      "market": "UK · short-let hosts",
+      "highlight": "England register expected March 2027",
+      "tagline": "Updates on England's planned short-let register, and licence renewal reminders for hosts in Scotland.",
+      "source": { "label": "GOV.UK holiday-let guidance", "url": "https://www.gov.uk/guidance/letting-out-a-self-catering-holiday-home-in-england-rules-and-regulations" },
+      "linkText": "About the short-let tracker"
+    },
+    {
+      "id": "cbam",
+      "name": "UK CBAM threshold tracker",
+      "mark": "C",
+      "status": "experiment",
+      "stage": "waitlist",
+      "order": 50,
+      "url": "/cbam/",
+      "market": "UK · importers",
+      "highlight": "Monthly £50,000 check from 1 Jan 2027",
+      "tagline": "For UK importers: a monthly reminder to check your last 12 months of CBAM goods imports against the threshold.",
+      "source": { "label": "HMRC guidance", "url": "https://www.gov.uk/guidance/work-out-the-date-youll-need-to-register-for-carbon-border-adjustment-mechanism-cbam" },
+      "linkText": "About the CBAM tracker"
+    }
+  ]
+}
