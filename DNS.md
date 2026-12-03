@@ -38,12 +38,12 @@ from the domain. The staged plan below gets to the same protection safely.
 
 | Host | Served by | Source | DNS record |
 |------|-----------|--------|------------|
-| `plainlab.dev` | **Cloudflare Pages project `plainlab-dev`** (free tier): root site at `/`, experiments in folders with their own Functions and D1 | `projects/plainlab` (`build.mjs`: `site/` + `../rra-tracker/landing` → `/rra/`) | apex record created by the Pages custom domain (proxied); the 4 GitHub A records are removed |
+| `plainlab.dev` | **Cloudflare Pages project `plainlab-dev`** (free tier): root site at `/`, experiments in folders with their own Functions and D1 | `projects/plainlab` (`build.mjs`: `site/` + `../rra-tracker/landing` → `/rra/`) | apex CNAME to `plainlab-dev.pages.dev` created by the Pages custom domain (proxied); the 4 GitHub A records are removed |
 | `plainlab.dev/rra/` | same project, Functions under `/rra/api/*`, D1 `rra_landing` (binding `RRA_DB`) | `projects/rra-tracker/landing` | none of its own |
 | later `/short-lets/`, `/cbam/` | same project, one D1 database each | `projects/<app>/…`, one line in `build.mjs` | none |
 | `www.plainlab.dev` | optional: second custom domain on `plainlab-dev`, or a redirect rule to the apex (#2 below) | n/a | CNAME (new, optional) |
 | `postiz.plainlab.dev` | self-hosted Postiz (unchanged) | n/a | A (existing) |
-| GitHub Pages | **retired for the apex** after the cutover; the repo `plainlab/plainlab.dev` stays the root site's source | `projects/plainlab/site` | none |
+| GitHub Pages | kept with its custom domain for about a week after the cutover as the rollback, then **retired for the apex**; the repo `plainlab/plainlab.dev` stays the root site's source | `projects/plainlab/site` | none after the cutover |
 
 Why move the apex: the owner wants experiment and SEO pages in folders on the root domain, so they share its
 authority and need no extra DNS. GitHub Pages can't run the forms' backend (Functions and D1) or set per-path
@@ -53,20 +53,32 @@ keep working. DNS is already on Cloudflare, so no nameserver move is needed.
 
 ## Cutover DNS changes (owner only, in this order)
 
-The full sequence, including creating the project, database and secrets, is in `README.md` ("Cutover to
-Cloudflare Pages"). The DNS part:
+The full sequence, including creating the project, database and secrets, testing on `*.pages.dev` and purging the
+test rows, is in `README.md` ("Cutover to Cloudflare Pages"). Do it before any link to plainlab.dev/rra/ is
+published, at a low-traffic time, with the dashboard open on DNS → Records and on the Pages project's Custom domains.
 
-1. Deploy `plainlab-dev` and check it on its `*.pages.dev` URL first (README steps 1–5).
-2. **Attach `plainlab.dev` as a custom domain** on the Pages project (Workers & Pages → plainlab-dev → Custom
-   domains). Because the zone is on the same account, Cloudflare creates the apex record (proxied) and issues the
-   certificate itself. If it asks to replace the existing apex records, accept.
-3. **Delete the 4 apex A records** to `185.199.108.153`, `185.199.109.153`, `185.199.110.153` and `185.199.111.153`
-   if step 2 didn't remove them. Don't touch the MX, TXT, DKIM CNAME or `postiz` records.
-4. **Remove the GitHub Pages custom domain** (repo Settings → Pages, or delete the `CNAME` file in the repo).
-5. Check `https://plainlab.dev/`, `/privacy/`, `/terms/`, `/rra/` in a browser and with `curl -sI`.
+1. **Pre-flight.** SSL/TLS → Edge Certificates: Universal SSL enabled and a certificate covering `plainlab.dev`
+   listed as Active. The project is deployed and tested on `plainlab-dev.pages.dev`, and the test rows are purged.
+2. **Attach `plainlab.dev` as a custom domain** on the Pages project with the 4 GitHub A records still in place.
+   If Cloudflare replaces them itself, wait for **Active**. That it does so is **not verified**.
+3. **If it refuses**, delete the 4 apex A records (`185.199.108.153`, `185.199.109.153`, `185.199.110.153`,
+   `185.199.111.153`) and attach `plainlab.dev` again straight away. Cloudflare creates a proxied apex CNAME to
+   `plainlab-dev.pages.dev` (flattened at the apex) and issues the certificate.
+   **Risk window:** between deleting the A records and the custom domain becoming Active, plainlab.dev serves no
+   site. `.dev` is HSTS-preloaded, so browsers show a hard error with no way past it. Expect a few minutes.
+   Don't touch the MX, TXT, DKIM CNAME or `postiz` records.
+4. Check `https://plainlab.dev/`, `/privacy/`, `/terms/`, `/rra/` in a browser and with `curl -sI`.
+5. **Keep GitHub Pages and its custom domain for about a week** as the fast rollback, then remove the custom domain in
+   repo Settings → Pages (or delete the `CNAME` file).
 
-Rollback: remove the custom domain from the Pages project and re-add the 4 A records as **DNS only** (grey),
-then re-add the GitHub Pages custom domain. GitHub needs a few minutes to re-issue its certificate.
+**Rollback** (fast only while GitHub Pages still has its custom domain):
+
+1. Delete the apex record Cloudflare created for the custom domain (proxied CNAME `plainlab.dev` →
+   `plainlab-dev.pages.dev`) **first**: a CNAME can't coexist with A records on the same name.
+2. Remove `plainlab.dev` from the Pages project's Custom domains.
+3. Re-add the 4 A records above on `@` as **DNS only** (grey cloud).
+4. Check `https://plainlab.dev/`. If GitHub shows a certificate error, re-save the custom domain in the repo's
+   Settings → Pages and wait for it to re-issue the certificate (minutes to an hour).
 
 ## Other records
 
@@ -74,7 +86,7 @@ TTL "Auto" is Cloudflare's default: 300 seconds for proxied records and for DNS-
 
 | # | Type  | Host (name) | Value | TTL  | Proxy | When / where the value comes from |
 |---|-------|-------------|-------|------|-------|-----------------------------------|
-| 1 | n/a   | `@`         | created by attaching the custom domain | Auto | **Proxied** | Cutover step 2. Not added by hand. |
+| 1 | CNAME | `@`         | `plainlab-dev.pages.dev`, created by attaching the custom domain | Auto | **Proxied** | Cutover steps 2–3. Not added by hand. Delete it first when rolling back. |
 | 2 | CNAME | `www`       | `plainlab-dev.pages.dev` | Auto | **Proxied** | Optional, after the cutover, so `www.plainlab.dev` works. Simplest: add `www.plainlab.dev` as a second custom domain on `plainlab-dev` (Cloudflare adds this record), then a free Redirect Rule (Rules → Redirect Rules) from `www.plainlab.dev/*` to `https://plainlab.dev/${1}`, 301, preserving the query string, so there's one canonical host. No longer `plainlab.github.io`. The value is the project's `*.pages.dev` hostname; Cloudflare adds a suffix if `plainlab-dev` is taken. |
 | 3 | TXT   | `_dmarc`    | `v=DMARC1; p=none; sp=none; rua=mailto:{{DMARC_RUA}}; fo=1` | Auto | n/a | Stage 1 (now; independent of the cutover). `{{DMARC_RUA}}` is where aggregate reports go. Either use Cloudflare's free Email → DMARC Management, which creates this record with its own report address, or an alias such as `dmarc@plainlab.dev` set up in iCloud. Reports show who sends mail as plainlab.dev before anything is blocked. |
 
@@ -125,10 +137,10 @@ break the current mailbox. Moving the website to Cloudflare Pages doesn't touch 
 Every `.dev` name is on the browsers' built-in HSTS preload list, so browsers only ever connect over
 HTTPS. `http://` links are upgraded automatically and there is no plain-HTTP fallback. For the cutover:
 
-- **HTTPS must keep working the whole time.** Check that Universal SSL is on for the zone
-  (SSL/TLS → Edge Certificates) before starting. Cloudflare issues the Pages certificate for `plainlab.dev` when the
-  custom domain is attached, usually within minutes. Expect a brief gap with certificate errors at worst; do it at
-  a quiet time and check right after.
+- **HTTPS can't be skipped.** Check that Universal SSL is on for the zone (SSL/TLS → Edge Certificates) before
+  starting. Cloudflare issues the Pages certificate for `plainlab.dev` when the custom domain is attached, usually
+  within minutes. If the A records have to be deleted first (cutover step 3), the site is down with a hard browser
+  error until the domain is Active: do it at a quiet time, before any link is published, and check right after.
 - You can't test the new host over plain HTTP, so test on the `*.pages.dev` preview first.
 - The site sends `Strict-Transport-Security: max-age=63072000; includeSubDomains` on every path, which `.dev`
   already enforces in browsers.

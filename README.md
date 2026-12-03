@@ -77,15 +77,25 @@ npm run smoke                     # end-to-end checks on / /privacy/ /terms/ and
 
 ## Cutover to Cloudflare Pages (owner only, after approval; free tier, nothing to buy)
 
-Do the steps in this order. Until step 6 the live site stays on GitHub Pages and nothing changes for visitors.
+Do the steps in this order. Until step 8 the live site stays on GitHub Pages and nothing changes for visitors.
+Do the whole cutover **before any link to plainlab.dev/rra/ is published**, at a low-traffic time, with the
+Cloudflare dashboard open on both DNS → Records and Workers & Pages → plainlab-dev → Custom domains.
+
+**Risk window, stated plainly.** `.dev` is HSTS-preloaded: browsers only use HTTPS and show a hard error with no
+click-through if the certificate is missing or wrong. Whether Cloudflare's custom-domain flow can replace the
+existing GitHub A records in one go is **not verified**. If it can't, the fallback in step 8 (delete the A records,
+then attach) leaves plainlab.dev with no working site for a few minutes, until the Pages domain shows Active.
+Step 1 confirms the zone's certificate is ready first; the rollback below gets back to GitHub Pages.
 
 ```sh
 cd projects/plainlab
 
-# 1. Sign in to the Cloudflare account that already holds the plainlab.dev zone
+# 1. Pre-flight: sign in to the Cloudflare account that holds the plainlab.dev zone, then in the dashboard check
+#    SSL/TLS → Edge Certificates: Universal SSL enabled and a certificate covering plainlab.dev listed as Active.
 npx wrangler login
 
 # 2. The RRA database: paste the printed database_id into wrangler.toml (RRA_DB block), then apply the schema
+#    (all files in ../rra-tracker/landing/migrations, including 0002_utm_content.sql)
 npx wrangler d1 create rra_landing
 npm run db:migrate:remote
 
@@ -97,31 +107,53 @@ openssl rand -hex 32 | npx wrangler pages secret put HASH_SALT --project-name pl
 openssl rand -hex 24   # keep this one somewhere safe for `npm run stats`, then:
 npx wrangler pages secret put STATS_TOKEN --project-name plainlab-dev
 
-# 5. Deploy, then check the preview at the printed https://<hash>.plainlab-dev.pages.dev
+# 5. Deploy, then check on https://plainlab-dev.pages.dev (the *.pages.dev copies send X-Robots-Tag: noindex)
 npm run deploy
 ```
 
-Check on the `*.pages.dev` URL: `/`, `/privacy/`, `/terms/`, `/rra/`, both RRA forms, the PDF, and
-`npm run stats -- --url https://plainlab-dev.pages.dev` (from the landing folder, with `STATS_TOKEN` set).
+6. **Test on `https://plainlab-dev.pages.dev`**: `/`, `/privacy/`, `/terms/`, `/rra/`, both RRA forms, the PDF, and
+   `STATS_TOKEN=… npm run stats -- --url https://plainlab-dev.pages.dev` (from the landing folder).
+   These tests write to the **production** database (the deploy is the production branch, so it uses `RRA_DB`).
+7. **Purge the test rows** before the domain goes live, so launch stats start at zero:
 
-6. **Attach the domain.** Dashboard → Workers & Pages → plainlab-dev → Custom domains → Set up a custom domain →
-   `plainlab.dev`. The zone is on the same account, so Cloudflare offers to replace the apex records and issues the
-   certificate. If it refuses because the A records exist, do step 7 first and then attach immediately.
-7. **Remove the 4 GitHub Pages A records** on `@` (185.199.108–111.153) in DNS → Records, if step 6 didn't.
-   The apex now points at Pages (a proxied CNAME-flattened record Cloudflare created).
-8. **Retire GitHub Pages for the apex**: in repo `plainlab/plainlab.dev` → Settings → Pages, remove the custom
-   domain (or delete the `CNAME` file), and optionally unpublish. Otherwise GitHub keeps trying to verify plainlab.dev.
+   ```sh
+   npx wrangler d1 execute rra_landing --remote --command \
+     "DELETE FROM pilot_signups; DELETE FROM checklist_requests; DELETE FROM events; DELETE FROM rate_hits;"
+   npx wrangler d1 execute rra_landing --remote --command \
+     "SELECT (SELECT COUNT(*) FROM pilot_signups) p, (SELECT COUNT(*) FROM checklist_requests) c, (SELECT COUNT(*) FROM events) e"
+   ```
 
-Then check `https://plainlab.dev/`, `/privacy/`, `/terms/`, `/rra/` and `curl -sI https://plainlab.dev/rra/`
-(expect `content-security-policy` and `strict-transport-security`). Optional follow-ups are in `DNS.md`:
-`www`, DMARC stage 1, and a redirect for the old `rra` subdomain (only if a link to it was ever shared).
+   Expect `0 0 0`. Don't run the DELETE after the launch: it wipes real sign-ups.
+8. **Switch the apex** (the risk window). Workers & Pages → plainlab-dev → Custom domains → Set up a custom domain →
+   `plainlab.dev`, with the 4 GitHub A records still in place.
+   - If Cloudflare accepts it and replaces the A records itself: wait for the domain to show **Active**.
+   - If it refuses because records exist: in DNS → Records delete the 4 A records on `@` (185.199.108–111.153),
+     go straight back and attach `plainlab.dev`, and wait for **Active**. Expect a few minutes of downtime here.
+   - Don't touch the MX, TXT, DKIM CNAME or `postiz` records.
+9. **Check** `https://plainlab.dev/`, `/privacy/`, `/terms/`, `/rra/` in a private window, and
+   `curl -sI https://plainlab.dev/rra/` (expect `content-security-policy` and `strict-transport-security`).
+   If any of them fails and can't be fixed in a few minutes, roll back.
+10. **About a week later**, once plainlab.dev has run cleanly on Cloudflare: retire GitHub Pages for the apex. In repo
+    `plainlab/plainlab.dev` → Settings → Pages, remove the custom domain (or delete the `CNAME` file) and optionally
+    unpublish. Until then, leave GitHub Pages and its custom domain exactly as they are: that is the fast rollback.
 
-### HTTPS during the cutover
+Optional follow-ups are in `DNS.md`: `www`, DMARC stage 1, and a redirect for the old `rra` subdomain (only if a link
+to it was ever shared).
 
-`.dev` is HSTS-preloaded: browsers only use HTTPS, so the domain is unreachable without a valid certificate.
-Cloudflare issues the Pages certificate when the custom domain is attached, usually within minutes; expect a short
-window of certificate errors between steps 6 and 7 at worst. Do it at a quiet time and re-check right after. If it
-goes wrong, put the 4 GitHub A records back (DNS only, grey cloud) and remove the custom domain from Pages.
+### Rollback (back to GitHub Pages)
+
+Only fast while GitHub Pages still has its custom domain (before step 10).
+
+1. DNS → Records: **delete the apex record Cloudflare created** for the custom domain (a proxied CNAME `plainlab.dev`
+   → `plainlab-dev.pages.dev`). It has to go first: a CNAME can't sit beside A records on the same name.
+2. Workers & Pages → plainlab-dev → Custom domains: remove `plainlab.dev`.
+3. Re-add the 4 A records on `@`, **DNS only** (grey cloud): `185.199.108.153`, `185.199.109.153`,
+   `185.199.110.153`, `185.199.111.153`.
+4. Check `https://plainlab.dev/` in a private window. GitHub still holds its certificate if the custom domain was never
+   removed there; if it shows a certificate error, re-save the custom domain in the repo's Settings → Pages and wait
+   for GitHub to re-issue it (minutes to an hour). The RRA page is offline until the next cutover attempt.
+
+### HTTPS and HSTS
 
 The site-wide `_headers` sets `Strict-Transport-Security: max-age=63072000; includeSubDomains` (no `preload`
 directive; `.dev` is already preloaded as a TLD). `includeSubDomains` means every `*.plainlab.dev` host must serve
