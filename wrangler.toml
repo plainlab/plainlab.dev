@@ -1,0 +1,25 @@
+# One Cloudflare Pages project serves all of https://plainlab.dev: the root site at / and each experiment in its
+# own folder (/rra/, later /short-lets/, /cbam/). Build with `npm run build` (build.mjs) before dev or deploy.
+name = "plainlab-dev"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-11-01"
+
+# One D1 database per experiment, each with its own binding, so data and stats stay separate.
+[[d1_databases]]
+binding = "RRA_DB"
+database_name = "rra_landing"
+# Placeholder: replace with the id printed by `wrangler d1 create rra_landing` before the first deploy.
+# Local dev ignores it.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "../rra-tracker/landing/migrations"
+
+[vars]
+# Production origin. Same-origin requests (local dev, *.pages.dev previews) are always allowed.
+ALLOWED_ORIGINS = "https://plainlab.dev"
+# Max form submissions per visitor (hashed IP) per 10 minutes, per form.
+FORM_RATE_LIMIT = "5"
+# Max analytics events per visitor per 10 minutes.
+EVENT_RATE_LIMIT = "120"
+# Secrets (set with `wrangler pages secret put --project-name plainlab-dev`, locally in .dev.vars):
+#   HASH_SALT    random string (8+ characters), mixed into the daily visitor hash
+#   STATS_TOKEN  bearer token for GET /rra/api/stats

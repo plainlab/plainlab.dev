@@ -1,0 +1,18 @@
+{
+  "name": "plainlab-dev",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "plainlab.dev on one Cloudflare Pages project: the root site plus experiments in folders (/rra/, ...)",
+  "scripts": {
+    "build": "node build.mjs",
+    "db:migrate:local": "wrangler d1 migrations apply rra_landing --local",
+    "db:migrate:remote": "wrangler d1 migrations apply rra_landing --remote",
+    "dev": "npm run build && npm run db:migrate:local && wrangler pages dev dist --ip 127.0.0.1 --port 8788",
+    "smoke": "node ../rra-tracker/landing/scripts/smoke.mjs",
+    "deploy": "npm run build && wrangler pages deploy dist --project-name plainlab-dev --branch main"
+  },
+  "devDependencies": {
+    "wrangler": "4.170.0"
+  }
+}

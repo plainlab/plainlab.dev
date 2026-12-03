@@ -1,0 +1,9 @@
+# Site-wide headers for plainlab.dev (Cloudflare Pages). Each experiment's own rules (e.g. the strict CSP on
+# /rra/*) are appended below by build.mjs. Set each header in one rule only: Pages joins values when two rules
+# that match the same URL set the same header. The root pages get no CSP because they load Google Fonts.
+/*
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  X-Frame-Options: DENY
