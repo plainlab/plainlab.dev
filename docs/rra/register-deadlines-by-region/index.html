@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Landlord register deadlines by region, England | PlainLab</title>
+<meta name="description" content="When landlord database registration opens and closes in each English region, from GOV.UK: West Midlands from 15 December 2026 to the South West on 14 November 2027.">
+<link rel="canonical" href="https://plainlab.dev/rra/register-deadlines-by-region/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PlainLab">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="Landlord register deadlines by region, England | PlainLab">
+<meta property="og:description" content="When landlord database registration opens and closes in each English region, from GOV.UK: West Midlands from 15 December 2026 to the South West on 14 November 2027.">
+<meta property="og:url" content="https://plainlab.dev/rra/register-deadlines-by-region/">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/site.css">
+<script src="/assets/forms.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="/"><span class="logo-dot" aria-hidden="true"></span>PlainLab</a>
+    <nav class="nav" aria-label="Main"><ul><li><a href="/rra/" aria-current="page">Renters' Rights Act</a></li><li><a href="/short-lets/">Short lets</a></li><li><a href="/cbam/">CBAM</a></li></ul></nav>
+  </div>
+</header>
+<nav class="crumbs wrap" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/rra/">RRA</a></li><li><span aria-current="page">Register deadlines by region</span></li></ol></nav>
+<main id="main">
+<section class="hero">
+  <div class="wrap narrow">
+    <p class="kicker">Renters' Rights Act · England</p>
+    <h1>Landlord register deadlines by region</h1>
+    <p class="lede">Registration on GOV.UK's new rental property service opens one region at a time. Each region has a 3-month window, and landlords register by 14 Nov 2027.</p>
+    <div class="scroll" role="region" aria-labelledby="regions-caption" tabindex="0">
+<table>
+<caption id="regions-caption">Registration periods by region, England</caption>
+<thead><tr><th scope="col">Region</th><th scope="col">Opens</th><th scope="col">Closes (before midnight)</th></tr></thead>
+<tbody>
+<tr><th scope="row">West Midlands</th><td>15 December 2026</td><td>14 March 2027</td></tr>
+<tr><th scope="row">East of England</th><td>15 January 2027</td><td>14 April 2027</td></tr>
+<tr><th scope="row">East Midlands</th><td>15 February 2027</td><td>14 May 2027</td></tr>
+<tr><th scope="row">South East</th><td>15 March 2027</td><td>14 June 2027</td></tr>
+<tr><th scope="row">Yorkshire and Humberside</th><td>15 April 2027</td><td>14 July 2027</td></tr>
+<tr><th scope="row">North West</th><td>15 May 2027</td><td>14 August 2027</td></tr>
+<tr><th scope="row">North East</th><td>15 June 2027</td><td>14 September 2027</td></tr>
+<tr><th scope="row">London</th><td>15 July 2027</td><td>14 October 2027</td></tr>
+<tr><th scope="row">South West</th><td>15 August 2027</td><td>14 November 2027</td></tr>
+</tbody>
+</table>
+</div>
+<p class="src">Source: GOV.UK, <a href="https://www.gov.uk/guidance/register-your-rental-property-service-guidance-for-landlords" rel="noopener">Register your rental property service: guidance for landlords</a> (published 29 October 2026), “Table: region registration periods”. Checked 3 December 2026. Dates can change, so confirm on GOV.UK.</p>
+    <p>Letting agent with landlords in several regions? <a href="/rra/">The RRA Register Tracker</a> will put every window in one list.</p>
+  </div>
+</section>
+<section class="band band-alt" id="waitlist" aria-labelledby="waitlist-title">
+  <div class="wrap signup">
+    <div>
+      <p class="kicker">Early access waitlist</p>
+      <h2 id="waitlist-title">Get reminded before each window closes</h2>
+      <p class="lede">Join the RRA Register Tracker waitlist and we'll email you when it's ready to try.</p>
+      <p class="small">We only use your details to email you about the RRA Register Tracker. Unsubscribe at any time. See the <a href="/privacy/#waitlist">privacy notice</a>.</p>
+    </div>
+    <form class="form js-waitlist" method="post" action="/api/waitlist" aria-labelledby="waitlist-title" novalidate>
+      <input type="hidden" name="project" value="rra">
+      <div class="field">
+        <label for="wl-email">Email</label>
+        <input type="email" id="wl-email" name="email" autocomplete="email" required maxlength="254">
+      </div>
+      <div class="field">
+        <label for="wl-name">Name <span class="opt">(optional)</span></label>
+        <input type="text" id="wl-name" name="name" autocomplete="name" maxlength="100">
+      </div>
+      <div class="field">
+        <label for="wl-company">Agency <span class="opt">(optional)</span></label>
+        <input type="text" id="wl-company" name="company" autocomplete="organization" maxlength="150">
+      </div>
+      <div class="hp" aria-hidden="true"><label for="wl-website">Leave this empty</label><input type="text" id="wl-website" name="website" tabindex="-1" autocomplete="off"></div>
+      <div class="check">
+        <input type="checkbox" id="wl-consent" name="consent" value="yes" required>
+        <label for="wl-consent">Email me about the RRA Register Tracker: launch news and early access. I can unsubscribe at any time, and I've read the <a href="/privacy/#waitlist">privacy notice</a>.</label>
+      </div>
+      <button type="submit" class="btn">Join the waitlist</button>
+      <div class="status" role="status" aria-live="polite" hidden></div>
+    </form>
+  </div>
+</section>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <p><strong>PlainLab</strong> is a small studio that builds plain tools for UK compliance deadlines.</p>
+    <ul>
+      <li><a href="/">Home</a></li>
+      <li><a href="/rra/">RRA Register Tracker</a></li>
+      <li><a href="/short-lets/">Short-let tracker</a></li>
+      <li><a href="/cbam/">UK CBAM tracker</a></li>
+      <li><a href="/privacy/">Privacy</a></li>
+      <li><a href="/terms/">Terms</a></li>
+      <li><a href="mailto:hi@plainlab.dev">hi@plainlab.dev</a></li>
+    </ul>
+    <p>General information, not legal or tax advice. Not affiliated with GOV.UK, HMRC or any council. No cookies, no trackers.</p>
+  </div>
+</footer>
+</body>
+</html>

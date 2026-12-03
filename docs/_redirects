@@ -1,0 +1,5 @@
+# Cloudflare Pages only (GitHub Pages ignores this file).
+/privacy.html          /privacy/     301
+/terms.html            /terms/       301
+/short-lets/england    /short-lets/  301
+/short-lets/england/   /short-lets/  301
