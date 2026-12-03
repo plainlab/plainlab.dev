@@ -98,7 +98,7 @@ The smoke test starts its own server on a free port and stops it at the end. It 
 | Field | Rules |
 | --- | --- |
 | `project` | required: `rra`, `councils`, `short-lets-england`, `short-lets-scotland`, `cbam` |
-| `email` | required, max 254 characters, stored lower-case |
+| `email` | required, max 254 characters, stored lower-case; the domain must be letters, digits, hyphens and dots (same pattern in `forms.js`, checked by a test) |
 | `consent` | required: `yes` (the checkbox) |
 | `name`, `company`, `detail` | optional, max 100 / 150 / 200 characters |
 | `referrer`, `utm_source`, `utm_medium`, `utm_campaign` | optional; only the referrer's host is stored |
@@ -115,7 +115,7 @@ The checks run in this order:
 
 A repeat sign-up for the same project and email gets the same answer as a new one, and no second row is stored.
 
-Without JavaScript, success redirects (303) to `/thanks/?project=…`, and errors redirect back to the project page with `?error=invalid` or `?error=rate`.
+Without JavaScript, the browser checks the required fields first. Success then redirects (303) to `/thanks/?project=…`, and a server-side error redirects back to the project page at `#waitlist-invalid` or `#waitlist-rate`, where CSS (`:target`) shows the message, so no script is needed. Other methods than POST get 405. API responses set their own `no-store`, `nosniff`, `no-referrer` and CSP headers, because `_headers` only covers static files.
 
 ### Adding a project
 
@@ -160,4 +160,5 @@ Nothing below has been done. Each item needs the owner.
 4. **Cloudflare.** Create the account, D1 database and Pages project (Deploy steps 1–5). Free plan; no paid add-ons are needed.
 5. **Domain switch.** Point plainlab.dev at Cloudflare Pages (Deploy step 6).
 6. **Git.** Push this branch and open a pull request, or merge into `master`. Either one publishes to GitHub Pages straight away.
-7. **Old URLs.** `/privacy.html` and `/terms.html` are redirected by `_redirects` on Cloudflare only. Check whether any app store listing links to the old privacy URL, and update it if so.
+7. **Retention.** Deleting sign-ups after 24 months is manual (query under Data requests); run it at launch and at least monthly after. The rate-limit codes are cleared on each form post, so with no traffic they can outlive the hour; the privacy notice says this.
+8. **Old URLs.** `/privacy.html` and `/terms.html` are redirected by `_redirects` on Cloudflare only. Check whether any app store listing links to the old privacy URL, and update it if so.
