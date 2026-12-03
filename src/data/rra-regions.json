@@ -1,0 +1,21 @@
+{
+  "source": {
+    "title": "Register your rental property service: guidance for landlords",
+    "publisher": "GOV.UK",
+    "url": "https://www.gov.uk/guidance/register-your-rental-property-service-guidance-for-landlords",
+    "pageDate": "Published 29 October 2026",
+    "checked": "2026-12-03",
+    "table": "Table: region registration periods (Region | Start date | End date (before midnight))"
+  },
+  "regions": [
+    ["West Midlands", "15 December 2026", "14 March 2027"],
+    ["East of England", "15 January 2027", "14 April 2027"],
+    ["East Midlands", "15 February 2027", "14 May 2027"],
+    ["South East", "15 March 2027", "14 June 2027"],
+    ["Yorkshire and Humberside", "15 April 2027", "14 July 2027"],
+    ["North West", "15 May 2027", "14 August 2027"],
+    ["North East", "15 June 2027", "14 September 2027"],
+    ["London", "15 July 2027", "14 October 2027"],
+    ["South West", "15 August 2027", "14 November 2027"]
+  ]
+}
