@@ -157,8 +157,8 @@ Nothing below has been done. Each item needs the owner.
 1. **Legal pages.** Fill `{{LEGAL_ENTITY}}`, `{{ADDRESS}}` and `{{PUBLISH_DATE}}` in `src/pages/privacy/index.html` and `src/pages/terms/index.html`. Both pages carry a "Draft, not reviewed by a lawyer" banner: have them reviewed, then remove the banner.
 2. **Mailbox.** `hi@plainlab.dev` must receive mail before launch. It is the contact, unsubscribe and deletion address.
 3. **Facts.** Re-check the dated facts against their sources on the day you publish: the GOV.UK region dates, the short-let status and the HMRC CBAM wording. Each page shows the date it was checked.
-4. **Cloudflare.** Create the account, D1 database and Pages project (Deploy steps 1–5). Free plan; no paid add-ons are needed.
+4. **Cloudflare.** In the Cloudflare account that already holds the plainlab.dev DNS zone, create the D1 database and Pages project (Deploy steps 1–5). Free plan; no paid add-ons are needed.
 5. **Domain switch.** Point plainlab.dev at Cloudflare Pages (Deploy step 6).
-6. **Git.** Push this branch and open a pull request, or merge into `master`. Either one publishes to GitHub Pages straight away.
+6. **Git.** Pushing this branch alone does not publish; merging into `master` does. The built site now lives in `docs/`, not the repo root, so if GitHub Pages still serves from `master` / root when you merge, plainlab.dev will show the README or a 404. Do one of these first: switch the domain to Cloudflare Pages (step 5), or set GitHub Pages' source to `master` / `/docs` in the repo settings at the same time as the merge.
 7. **Retention.** Deleting sign-ups after 24 months is manual (query under Data requests); run it at launch and at least monthly after. The rate-limit codes are cleared on each form post, so with no traffic they can outlive the hour; the privacy notice says this.
 8. **Old URLs.** `/privacy.html` and `/terms.html` are redirected by `_redirects` on Cloudflare only. Check whether any app store listing links to the old privacy URL, and update it if so.
