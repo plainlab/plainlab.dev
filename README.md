@@ -1,0 +1,163 @@
+# plainlab.dev
+
+The plainlab studio site: a home page, one landing page per early-access project, privacy and terms. Static HTML built into `docs/`, plus one Cloudflare Pages Function (`POST /api/waitlist`) that stores waitlist sign-ups in a D1 (SQLite) database.
+
+**Nothing is deployed.** No Cloudflare project or D1 database exists yet, and this branch has not been pushed. See [Owner go-ahead list](#owner-go-ahead-list).
+
+## Pages
+
+| Path | What it is | Waitlist project |
+| --- | --- | --- |
+| `/` | Studio home with three project cards | – |
+| `/rra/` | Renters' Rights Act register tracker | `rra` |
+| `/rra/register-deadlines-by-region/` | GOV.UK registration windows by region | `rra` |
+| `/rra/councils/` | Council licensing pages (Medway stub) | `councils` |
+| `/short-lets/` | England short-let register | `short-lets-england` |
+| `/short-lets/scotland/` | Scotland short-let licence renewals | `short-lets-scotland` |
+| `/cbam/` | UK CBAM threshold tracker | `cbam` |
+| `/privacy/` | Privacy notice (draft) | – |
+| `/terms/` | Terms of use (draft) | – |
+| `/thanks/` | After a no-JavaScript sign-up (noindex) | – |
+| `/404.html` | Not found (noindex) | – |
+
+Every fact on the project pages links to its official source (GOV.UK, HMRC, council sites). The region dates come from `src/data/rra-regions.json`, copied from the GOV.UK page named in that file.
+
+## Layout
+
+```
+src/pages/          page bodies (one HTML fragment per page, with a meta comment at the top)
+src/data/           data rendered into pages (RRA region dates and their GOV.UK source)
+src/static/         copied as-is: assets/site.css, assets/forms.js, _headers, _redirects, favicon, .nojekyll
+scripts/build.mjs   wraps each page in the shared layout, writes docs/, sitemap.xml, robots.txt
+server/waitlist.ts  waitlist logic (validation, origin check, honeypot, size cap, rate limit, insert)
+functions/api/      the Pages Function route that calls server/waitlist.ts
+migrations/         D1 schema
+tests/              unit tests (vitest)
+scripts/            check-links.mjs, smoke.mjs, stats.mjs
+docs/               build output (committed, so GitHub Pages can also serve it)
+```
+
+No runtime dependencies, no web fonts, no trackers, no third-party scripts, no cookies. The CSP in `src/static/_headers` allows only same-origin scripts, styles and requests.
+
+## Setup
+
+Needs Node 20+ (tested with Node 24).
+
+```sh
+npm install
+```
+
+No secrets or `.dev.vars` are needed. `wrangler.toml` holds the only settings: `ALLOWED_ORIGINS` and `RATE_LIMIT`.
+
+## Build
+
+```sh
+npm run build
+```
+
+Writes `docs/`. The build fails if a page is missing its title or description, has a duplicate title or description, does not have exactly one `<h1>`, uses inline `style=` or contains inline or third-party scripts. It lists any `{{PLACEHOLDER}}` still in a page.
+
+## Run locally
+
+```sh
+npm run dev
+```
+
+Builds, applies the D1 migration to a local database in `.wrangler/`, and serves the site with the real waitlist function at <http://localhost:8788>. Stop it with Ctrl+C.
+
+Sign-ups made locally are counted by:
+
+```sh
+npm run stats              # local database
+npm run stats -- --json    # machine-readable
+```
+
+## Test
+
+```sh
+npm test            # unit tests: parsing, validation, origin check, honeypot, project list
+npm run typecheck   # strict TypeScript
+npm run links       # internal links and #anchors, canonicals, sitemap = every indexable page
+npm run links -- --external   # also fetch external links
+npm run smoke       # end-to-end against `wrangler pages dev` with a throwaway database
+npm run check       # all of the above (except --external), in order
+```
+
+The smoke test starts its own server on a free port and stops it at the end. It checks:
+
+- every page and the CSP header;
+- one sign-up per project, a repeat sign-up and the no-JavaScript redirect;
+- rejections: invalid fields, an unknown project, a foreign or missing origin, the honeypot, an oversized body and an unsupported content type;
+- the rate limit;
+- the per-project counts from `npm run stats`.
+
+## Waitlist API
+
+`POST /api/waitlist` takes JSON (from `assets/forms.js`) or a normal form post (no JavaScript).
+
+| Field | Rules |
+| --- | --- |
+| `project` | required: `rra`, `councils`, `short-lets-england`, `short-lets-scotland`, `cbam` |
+| `email` | required, max 254 characters, stored lower-case |
+| `consent` | required: `yes` (the checkbox) |
+| `name`, `company`, `detail` | optional, max 100 / 150 / 200 characters |
+| `referrer`, `utm_source`, `utm_medium`, `utm_campaign` | optional; only the referrer's host is stored |
+| `website` | honeypot: if filled, the request answers success and stores nothing |
+
+The checks run in this order:
+
+1. The `Origin` header must be the site itself or listed in `ALLOWED_ORIGINS` (403 otherwise).
+2. The body is at most 8 KB (413).
+3. The body must be JSON or urlencoded (415).
+4. The honeypot field.
+5. The fields are validated (400).
+6. Each IP may post `RATE_LIMIT` times per 10 minutes (429). The IP is stored only as a SHA-256 hash with the date, and those rows are deleted after an hour.
+
+A repeat sign-up for the same project and email gets the same answer as a new one, and no second row is stored.
+
+Without JavaScript, success redirects (303) to `/thanks/?project=…`, and errors redirect back to the project page with `?error=invalid` or `?error=rate`.
+
+### Adding a project
+
+1. Add it to `PROJECTS` in `server/waitlist.ts` and to `WAITLISTS` in `scripts/build.mjs` (a test checks they match), and to `PROJECTS` in `scripts/stats.mjs`.
+2. Add a page in `src/pages/<path>/index.html` with a `<!--@waitlist {"project": "…"}-->` block.
+3. Run `npm run check`.
+
+## Deploy (owner only)
+
+Do these steps only after the go-ahead list below is cleared. Cloudflare Pages, Functions and D1 are free at this traffic level. Creating the account and project is a sign-up, so the owner does it.
+
+1. `npx wrangler login` (your Cloudflare account).
+2. `npx wrangler d1 create plainlab_site`, then paste the printed `database_id` into `wrangler.toml` in place of the zeros.
+3. `npm run db:migrate:remote` creates the tables in the real database.
+4. `npx wrangler pages project create plainlab-dev --production-branch main`.
+5. `npm run deploy` builds and uploads `docs/` and the function. Check the `*.pages.dev` URL it prints, including one test sign-up and `npm run stats -- --remote`. Then delete the test row (see below).
+6. In the Pages project, go to **Custom domains** and add `plainlab.dev`. Cloudflare shows the DNS change. Today the domain points at GitHub Pages (the `CNAME` file), so this is the moment the live site switches.
+7. After the switch, turn off GitHub Pages for this repo, or leave it as a fallback: `docs/` holds a full static copy with `CNAME` and `.nojekyll`, so the GitHub Pages source can be set to `/docs`. Pages still load there, but the waitlist forms won't work, because GitHub Pages can't run the function.
+
+The current site is published from `master` by GitHub Pages, so pushing or merging this branch to `master` changes the live site even before Cloudflare is set up. Push or merge only once the owner has said so. The local push URL is set to `no-push-until-owner-approves` on purpose. To restore it: `git remote set-url --push origin git@github.com:plainlab/plainlab.dev.git`.
+
+### Data requests
+
+The privacy notice promises deletion on request, and deletion at launch or after 24 months.
+
+```sh
+# delete one person from every list
+npx wrangler d1 execute plainlab_site --remote --command "DELETE FROM waitlist WHERE email = 'person@example.com'"
+# delete sign-ups older than 24 months
+npx wrangler d1 execute plainlab_site --remote --command "DELETE FROM waitlist WHERE created_at < strftime('%Y-%m-%dT%H:%M:%SZ','now','-24 months')"
+# export one project's list
+npx wrangler d1 execute plainlab_site --remote --json --command "SELECT email, name, company, detail, created_at FROM waitlist WHERE project = 'rra'"
+```
+
+## Owner go-ahead list
+
+Nothing below has been done. Each item needs the owner.
+
+1. **Legal pages.** Fill `{{LEGAL_ENTITY}}`, `{{ADDRESS}}` and `{{PUBLISH_DATE}}` in `src/pages/privacy/index.html` and `src/pages/terms/index.html`. Both pages carry a "Draft, not reviewed by a lawyer" banner: have them reviewed, then remove the banner.
+2. **Mailbox.** `hi@plainlab.dev` must receive mail before launch. It is the contact, unsubscribe and deletion address.
+3. **Facts.** Re-check the dated facts against their sources on the day you publish: the GOV.UK region dates, the short-let status and the HMRC CBAM wording. Each page shows the date it was checked.
+4. **Cloudflare.** Create the account, D1 database and Pages project (Deploy steps 1–5). Free plan; no paid add-ons are needed.
+5. **Domain switch.** Point plainlab.dev at Cloudflare Pages (Deploy step 6).
+6. **Git.** Push this branch and open a pull request, or merge into `master`. Either one publishes to GitHub Pages straight away.
+7. **Old URLs.** `/privacy.html` and `/terms.html` are redirected by `_redirects` on Cloudflare only. Check whether any app store listing links to the old privacy URL, and update it if so.
