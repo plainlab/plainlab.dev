@@ -1,0 +1,26 @@
+{
+  "name": "plainlab-dev",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "description": "plainlab.dev: static pages (docs/) plus a Cloudflare Pages Functions + D1 waitlist",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "db:migrate:local": "wrangler d1 migrations apply plainlab_site --local",
+    "db:migrate:remote": "wrangler d1 migrations apply plainlab_site --remote",
+    "dev": "npm run build && npm run db:migrate:local && wrangler pages dev docs --port 8788",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "links": "node scripts/check-links.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "check": "npm run build && npm run typecheck && npm test && npm run links && npm run smoke",
+    "stats": "node scripts/stats.mjs",
+    "deploy": "npm run build && wrangler pages deploy docs --project-name plainlab-dev --branch main"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "typescript": "^7.0.2",
+    "vitest": "^3.2.7",
+    "wrangler": "^4.170.0"
+  }
+}

@@ -1,0 +1,19 @@
+# Cloudflare Pages project for plainlab.dev. Nothing here has been created on Cloudflare yet:
+# the owner creates the project and the D1 database (see README, "Deploy"), then pastes the real
+# database_id below. Until then only `wrangler pages dev` (local) is used.
+name = "plainlab-dev"
+pages_build_output_dir = "docs"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "plainlab_site"
+database_id = "00000000-0000-0000-0000-000000000000" # placeholder: replace after `wrangler d1 create plainlab_site`
+migrations_dir = "migrations"
+
+[vars]
+# Comma-separated origins allowed to POST /api/waitlist (the request's own origin is also allowed,
+# so local dev on http://localhost:8788 works).
+ALLOWED_ORIGINS = "https://plainlab.dev"
+# Waitlist submissions allowed per IP per 10 minutes.
+RATE_LIMIT = "5"
