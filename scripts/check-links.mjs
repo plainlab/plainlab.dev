@@ -1,0 +1,93 @@
+#!/usr/bin/env node
+// Checks docs/ (run `npm run build` first):
+//  - every internal href/src/action resolves to a file in docs/ (or to a Pages Function for /api/...),
+//  - every #fragment exists on the target page,
+//  - sitemap.xml lists exactly the indexable pages, and each URL exists,
+//  - robots.txt points to the sitemap.
+// `--external` also requests every external link once (GET, follows redirects) and reports failures.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const docs = path.join(root, "docs");
+const SITE = "https://plainlab.dev";
+const problems = [];
+
+const files = (function walk(d) {
+  return fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+})(docs);
+const pages = files.filter((f) => f.endsWith(".html"));
+const routeOf = (f) => "/" + path.relative(docs, f).split(path.sep).join("/").replace(/index\.html$/, "");
+const html = new Map(pages.map((f) => [routeOf(f), fs.readFileSync(f, "utf8")]));
+const ids = new Map([...html].map(([r, h]) => [r, new Set([...h.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]))]));
+
+function resolve(p) {
+  const clean = decodeURIComponent(p);
+  const f = path.join(docs, clean);
+  if (clean.endsWith("/")) return fs.existsSync(path.join(f, "index.html")) ? clean : null;
+  if (fs.existsSync(f) && fs.statSync(f).isFile()) return clean;
+  return null;
+}
+
+const external = new Set();
+let internal = 0;
+for (const [route, h] of html) {
+  for (const m of h.matchAll(/\s(href|src|action)="([^"]*)"/g)) {
+    const url = m[2].replace(/&amp;/g, "&");
+    if (/^mailto:/.test(url)) continue;
+    if (/^https?:\/\//.test(url)) {
+      if (url.startsWith(SITE)) continue; // canonical and og:url, checked via the sitemap
+      external.add(url);
+      continue;
+    }
+    internal++;
+    const [pathPart, frag] = url.split("#");
+    const target = pathPart === "" ? route : pathPart.split("?")[0];
+    if (!target.startsWith("/")) { problems.push(`${route}: relative link ${url}`); continue; }
+    if (target.startsWith("/api/")) {
+      const fn = path.join(root, "functions", target.replace(/\/$/, "") + ".ts");
+      if (!fs.existsSync(fn)) problems.push(`${route}: ${url} has no function at ${path.relative(root, fn)}`);
+      continue;
+    }
+    const found = resolve(target);
+    if (!found) { problems.push(`${route}: broken link ${url}`); continue; }
+    if (frag && !(ids.get(found) ?? new Set()).has(frag)) problems.push(`${route}: missing anchor ${url}`);
+  }
+}
+
+// Sitemap and robots
+const sitemap = fs.readFileSync(path.join(docs, "sitemap.xml"), "utf8");
+const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+const indexable = [...html].filter(([r, h]) => r !== "/404.html" && !/<meta name="robots" content="noindex">/.test(h)).map(([r]) => r).sort();
+const listed = locs.map((l) => l.replace(SITE, "")).sort();
+for (const r of indexable) if (!listed.includes(r)) problems.push(`sitemap.xml: missing ${r}`);
+for (const r of listed) if (!html.has(r)) problems.push(`sitemap.xml: ${r} does not exist`);
+for (const r of listed) if (!indexable.includes(r)) problems.push(`sitemap.xml: ${r} is noindex`);
+for (const [r, h] of html) {
+  const canon = h.match(/<link rel="canonical" href="([^"]+)">/)?.[1];
+  if (canon !== SITE + r) problems.push(`${r}: canonical is ${canon}`);
+}
+if (!fs.readFileSync(path.join(docs, "robots.txt"), "utf8").includes(`Sitemap: ${SITE}/sitemap.xml`)) problems.push("robots.txt: no Sitemap line");
+
+let externalReport = `${external.size} external links (not requested; run with --external)`;
+if (process.argv.includes("--external")) {
+  const bad = [];
+  for (const url of [...external].sort()) {
+    try {
+      const r = await fetch(url, { redirect: "follow", headers: { "user-agent": "Mozilla/5.0 (link check)" }, signal: AbortSignal.timeout(20000) });
+      if (!r.ok) bad.push(`${r.status} ${url}`);
+    } catch (e) {
+      bad.push(`ERR ${url} (${e.cause?.code ?? e.name})`);
+    }
+  }
+  externalReport = `${external.size} external links requested, ${bad.length} failed${bad.length ? ":\n  " + bad.join("\n  ") : ""}`;
+}
+
+console.log(`Checked ${pages.length} pages, ${internal} internal links and anchors; sitemap lists ${locs.length} of ${indexable.length} indexable pages.`);
+console.log(externalReport);
+if (problems.length) {
+  console.error(`\n${problems.length} problem(s):\n  ${problems.join("\n  ")}`);
+  process.exit(1);
+}
+console.log("No broken internal links or anchors.");

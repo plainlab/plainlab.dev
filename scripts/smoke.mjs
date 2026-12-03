@@ -1,0 +1,154 @@
+#!/usr/bin/env node
+// End-to-end smoke test: serves docs/ with the real Pages Functions and a throwaway local D1
+// (`wrangler pages dev` on a free port), checks every page and every waitlist path, then shuts the
+// server down. Run `npm run build` first. Leaves nothing running and nothing in .wrangler/.
+import { spawn, execFileSync } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const wrangler = path.join(root, "node_modules/.bin/wrangler");
+const state = fs.mkdtempSync(path.join(os.tmpdir(), "plainlab-smoke-"));
+const RATE_LIMIT = 12;
+let failures = 0;
+let passes = 0;
+const ok = (cond, msg) => {
+  if (cond) passes++;
+  else { failures++; console.error(`FAIL ${msg}`); }
+};
+
+const port = await new Promise((res) => {
+  const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => res(p)); });
+});
+const BASE = `http://localhost:${port}`;
+
+execFileSync(wrangler, ["d1", "migrations", "apply", "plainlab_site", "--local", "--persist-to", state], { cwd: root, stdio: "ignore" });
+const server = spawn(
+  wrangler,
+  ["pages", "dev", "docs", "--port", String(port), "--persist-to", state, "--binding", `RATE_LIMIT=${RATE_LIMIT}`],
+  { cwd: root, detached: true, stdio: ["ignore", "pipe", "pipe"] },
+);
+let log = "";
+server.stdout.on("data", (d) => (log += d));
+server.stderr.on("data", (d) => (log += d));
+const stop = () => { try { process.kill(-server.pid, "SIGTERM"); } catch {} };
+process.on("exit", () => { stop(); fs.rmSync(state, { recursive: true, force: true }); });
+
+async function ready() {
+  for (let i = 0; i < 120; i++) {
+    try { if ((await fetch(BASE + "/")).ok) return true; } catch {}
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return false;
+}
+
+const post = (body, { origin = BASE, type = "application/json", raw } = {}) =>
+  fetch(`${BASE}/api/waitlist`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { "content-type": type, ...(origin ? { origin } : {}) },
+    body: raw ?? (type === "application/json" ? JSON.stringify(body) : new URLSearchParams(body).toString()),
+  });
+
+try {
+  if (!(await ready())) throw new Error(`wrangler pages dev did not start:\n${log}`);
+
+  // Pages
+  const sitemap = await (await fetch(`${BASE}/sitemap.xml`)).text();
+  const routes = [...sitemap.matchAll(/<loc>https:\/\/plainlab\.dev([^<]+)<\/loc>/g)].map((m) => m[1]);
+  ok(routes.length === 9, `sitemap lists 9 pages (got ${routes.length})`);
+  for (const r of [...routes, "/thanks/"]) {
+    const res = await fetch(BASE + r);
+    const html = await res.text();
+    ok(res.status === 200, `${r} returns 200 (got ${res.status})`);
+    ok(html.includes(`<link rel="canonical" href="https://plainlab.dev${r}">`), `${r} canonical`);
+    ok((html.match(/<h1[\s>]/g) ?? []).length === 1, `${r} has one h1`);
+    ok(/<meta property="og:title"/.test(html) && /<meta name="description"/.test(html), `${r} has description and OG tags`);
+  }
+  const home = await fetch(`${BASE}/`);
+  ok((home.headers.get("content-security-policy") ?? "").includes("script-src 'self'"), "CSP header on /");
+  ok(!/Mergram|GlowingFables/i.test(await home.text()), "home has no Mergram or GlowingFables");
+  const missing = await fetch(`${BASE}/no-such-page/`);
+  ok(missing.status === 404 && (await missing.text()).includes("Page not found"), `unknown path gives the 404 page (got ${missing.status})`);
+  ok((await (await fetch(`${BASE}/robots.txt`)).text()).includes("Sitemap: https://plainlab.dev/sitemap.xml"), "robots.txt points to the sitemap");
+  for (const [page, project] of [["/rra/", "rra"], ["/rra/register-deadlines-by-region/", "rra"], ["/rra/councils/", "councils"], ["/short-lets/", "short-lets-england"], ["/short-lets/scotland/", "short-lets-scotland"], ["/cbam/", "cbam"]]) {
+    const html = await (await fetch(BASE + page)).text();
+    ok(html.includes(`name="project" value="${project}"`) && html.includes('action="/api/waitlist"'), `${page} has the ${project} waitlist form`);
+  }
+
+  // One JSON sign-up per project, as forms.js sends it
+  const projects = ["rra", "councils", "short-lets-england", "short-lets-scotland", "cbam"];
+  for (const project of projects) {
+    const res = await post({
+      project, email: `smoke+${project}@example.co.uk`, consent: "yes", name: "Smoke Test", company: "Example Ltd",
+      ...(project === "councils" ? { detail: "Medway" } : {}),
+      referrer: "https://www.linkedin.com/feed/", utm_source: "smoke", utm_medium: "test", utm_campaign: project,
+    });
+    ok(res.status === 200 && (await res.json()).ok === true, `JSON sign-up for ${project} (got ${res.status})`);
+  }
+  // Repeat sign-up: same answer, no second row
+  let res = await post({ project: "cbam", email: "SMOKE+cbam@example.co.uk", consent: "yes" });
+  ok(res.status === 200, `repeat sign-up answers 200 (got ${res.status})`);
+
+  // No-JS form post: 303 to the thanks page
+  res = await post({ project: "rra", email: "nojs@example.co.uk", consent: "yes", website: "" }, { type: "application/x-www-form-urlencoded" });
+  ok(res.status === 303 && res.headers.get("location") === "/thanks/?project=rra", `no-JS sign-up redirects to /thanks/ (got ${res.status} ${res.headers.get("location")})`);
+
+  // Rejections
+  res = await post({ project: "cbam", email: "nope", consent: "" });
+  const bad = await res.json();
+  ok(res.status === 400 && bad.errors?.email && bad.errors?.consent, `invalid JSON sign-up gives 400 with field errors (got ${res.status})`);
+  res = await post({ project: "cbam", email: "x@example.co.uk" }, { type: "application/x-www-form-urlencoded" });
+  ok(res.status === 303 && res.headers.get("location") === "/cbam/?error=invalid#waitlist", `invalid no-JS sign-up returns to the form (got ${res.headers.get("location")})`);
+  res = await post({ project: "mergram", email: "x@example.co.uk", consent: "yes" });
+  ok(res.status === 400, `unknown project gives 400 (got ${res.status})`);
+  res = await post({ project: "rra", email: "x@example.co.uk", consent: "yes" }, { origin: "https://evil.example" });
+  ok(res.status === 403, `foreign origin gives 403 (got ${res.status})`);
+  res = await post({ project: "rra", email: "x@example.co.uk", consent: "yes" }, { origin: null });
+  ok(res.status === 403, `missing origin gives 403 (got ${res.status})`);
+  res = await post({ project: "rra", email: "bot@example.co.uk", consent: "yes", website: "http://spam.example" });
+  ok(res.status === 200, `honeypot gets a quiet 200 (got ${res.status})`);
+  res = await post(null, { raw: JSON.stringify({ project: "rra", email: "big@example.co.uk", consent: "yes", name: "x".repeat(9000) }) });
+  ok(res.status === 413, `oversized body gives 413 (got ${res.status})`);
+  res = await post(null, { type: "text/plain", raw: "project=rra" });
+  ok(res.status === 415, `text/plain gives 415 (got ${res.status})`);
+
+  // Rate limit: 7 accepted posts so far (5 + repeat + no-JS) count against this IP.
+  let used = 7;
+  while (used < RATE_LIMIT) {
+    res = await post({ project: "cbam", email: "smoke+cbam@example.co.uk", consent: "yes" });
+    ok(res.status === 200, `post ${used + 1} within the limit (got ${res.status})`);
+    used++;
+  }
+  res = await post({ project: "cbam", email: "smoke+cbam@example.co.uk", consent: "yes" });
+  ok(res.status === 429, `post ${used + 1} is rate limited (got ${res.status})`);
+  res = await post({ project: "cbam", email: "late@example.co.uk", consent: "yes" }, { type: "application/x-www-form-urlencoded" });
+  ok(res.status === 303 && res.headers.get("location") === "/cbam/?error=rate#waitlist", `rate-limited no-JS post returns to the form (got ${res.headers.get("location")})`);
+
+  // Stored rows and per-project counts
+  const stats = JSON.parse(execFileSync(process.execPath, [path.join(root, "scripts/stats.mjs"), "--persist-to", state, "--json"], { cwd: root, encoding: "utf8" }));
+  const count = Object.fromEntries(stats.projects.map((p) => [p.project, p.signups]));
+  ok(JSON.stringify(count) === JSON.stringify({ rra: 2, councils: 1, "short-lets-england": 1, "short-lets-scotland": 1, cbam: 1 }), `npm run stats per-project counts (got ${JSON.stringify(count)})`);
+  ok(stats.total === 6, `total is 6 (got ${stats.total})`);
+  const row = JSON.parse(execFileSync(wrangler, ["d1", "execute", "plainlab_site", "--local", "--persist-to", state, "--json", "--command",
+    "SELECT detail, consent_at, referrer_host, utm_source, utm_campaign FROM waitlist WHERE project = 'councils'"], { cwd: root, encoding: "utf8" }))[0].results[0];
+  ok(row?.detail === "Medway" && row?.referrer_host === "www.linkedin.com" && row?.utm_campaign === "councils" && /^\d{4}-\d\d-\d\dT/.test(row?.consent_at ?? ""), `stored row has detail, consent time, referrer host and UTM (got ${JSON.stringify(row)})`);
+  const bots = JSON.parse(execFileSync(wrangler, ["d1", "execute", "plainlab_site", "--local", "--persist-to", state, "--json", "--command",
+    "SELECT COUNT(*) AS n FROM waitlist WHERE email IN ('bot@example.co.uk', 'x@example.co.uk', 'big@example.co.uk', 'late@example.co.uk')"], { cwd: root, encoding: "utf8" }))[0].results[0].n;
+  ok(bots === 0, `rejected and honeypot posts stored nothing (got ${bots})`);
+} catch (e) {
+  failures++;
+  console.error(e.stack ?? e);
+} finally {
+  stop();
+}
+
+await new Promise((r) => setTimeout(r, 500));
+let stillUp = false;
+try { await fetch(BASE + "/", { signal: AbortSignal.timeout(1500) }); stillUp = true; } catch {}
+ok(!stillUp, "dev server stopped");
+console.log(`Smoke: ${passes} passed, ${failures} failed`);
+process.exit(failures ? 1 : 0);
