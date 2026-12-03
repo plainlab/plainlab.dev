@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scotland short-term let licence renewals | PlainLab</title>
-<meta name="description" content="In Highland, a full short-term let licence is normally granted for 3 years, then you apply to renew. If your licence was granted in 2023, check its expiry date with your council.">
+<meta name="description" content="In Highland, a short-term let licence is normally granted for 3 years, then you apply to renew. Licensed in 2023? Check your expiry date with your council.">
 <link rel="canonical" href="https://plainlab.dev/short-lets/scotland/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PlainLab">
 <meta property="og:locale" content="en_GB">
 <meta property="og:title" content="Scotland short-term let licence renewals | PlainLab">
-<meta property="og:description" content="In Highland, a full short-term let licence is normally granted for 3 years, then you apply to renew. If your licence was granted in 2023, check its expiry date with your council.">
+<meta property="og:description" content="In Highland, a short-term let licence is normally granted for 3 years, then you apply to renew. Licensed in 2023? Check your expiry date with your council.">
 <meta property="og:url" content="https://plainlab.dev/short-lets/scotland/">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -31,13 +31,13 @@
   <div class="wrap narrow">
     <span class="tag">Early access / waitlist</span>
     <h1>Short-let licence renewals in Scotland</h1>
-    <p class="lede">Short-term let licences in Scotland are granted for a fixed period, and you apply to renew before it ends. Highland Council puts it like this:</p>
+    <p class="lede">Short-term let licences in Scotland are issued by councils. In Highland, a full licence normally lasts 3 years, and then you apply to renew:</p>
     <div class="quote">
       <p>“A full short term let licence is normally granted for a period of 3 years from the date of issue, following which an application must be made to renew”</p>
       <footer>The Highland Council, <a href="https://www.highland.gov.uk/short-term-lets/apply-short-term-let-licence/9" rel="noopener">Apply for a short-term let licence</a>. Checked 3 December 2026.</footer>
     </div>
     <div class="note">
-      <p><strong>If your licence was granted in 2023, check its expiry date with your council.</strong> Each council runs its own process, and the date on your licence is the one that counts.</p>
+      <p><strong>If your licence was granted in 2023, check its expiry date with your council.</strong> Other councils may set different terms, and the date on your licence is the one that counts.</p>
     </div>
     <p>We're building a simple renewal tracker: your licence's expiry date, your council's renewal steps and reminders before it ends.</p>
   </div>
@@ -50,8 +50,10 @@
       <p class="lede">Join the waitlist and we'll email you when the renewal tracker is ready to try.</p>
       <p class="small">We only use your details to email you about Scotland short-let licence renewals. Unsubscribe at any time. See the <a href="/privacy/#waitlist">privacy notice</a>.</p>
     </div>
-    <form class="form js-waitlist" method="post" action="/api/waitlist" aria-labelledby="waitlist-title" novalidate>
+    <form class="form js-waitlist" method="post" action="/api/waitlist" aria-labelledby="waitlist-title">
       <input type="hidden" name="project" value="short-lets-scotland">
+      <p class="status bad nojs-msg" id="waitlist-invalid" tabindex="-1">Your details weren't sent. Please enter a valid email address and tick the consent box, then try again.</p>
+      <p class="status bad nojs-msg" id="waitlist-rate" tabindex="-1">Too many sign-ups from your connection. Please wait 10 minutes and try again.</p>
       <div class="field">
         <label for="wl-email">Email</label>
         <input type="email" id="wl-email" name="email" autocomplete="email" required maxlength="254">

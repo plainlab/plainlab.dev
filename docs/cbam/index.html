@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UK CBAM £50,000 threshold: the monthly check from 2027 | PlainLab</title>
-<meta name="description" content="From 1 January 2027, HMRC says to check on the first day of each month whether you've imported £50,000 or more of CBAM goods in the previous 12 months. Join the waitlist for a free monthly check.">
+<meta name="description" content="From 1 January 2027, HMRC says to check each month whether your CBAM goods imports in the previous 12 months reached £50,000. Join the waitlist.">
 <link rel="canonical" href="https://plainlab.dev/cbam/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PlainLab">
 <meta property="og:locale" content="en_GB">
 <meta property="og:title" content="UK CBAM £50,000 threshold: the monthly check from 2027 | PlainLab">
-<meta property="og:description" content="From 1 January 2027, HMRC says to check on the first day of each month whether you've imported £50,000 or more of CBAM goods in the previous 12 months. Join the waitlist for a free monthly check.">
+<meta property="og:description" content="From 1 January 2027, HMRC says to check each month whether your CBAM goods imports in the previous 12 months reached £50,000. Join the waitlist.">
 <meta property="og:url" content="https://plainlab.dev/cbam/">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -56,8 +56,10 @@
       <p class="lede">Join the waitlist and we'll email you when the monthly check is ready.</p>
       <p class="small">We only use your details to email you about the UK CBAM threshold tracker. Unsubscribe at any time. See the <a href="/privacy/#waitlist">privacy notice</a>.</p>
     </div>
-    <form class="form js-waitlist" method="post" action="/api/waitlist" aria-labelledby="waitlist-title" novalidate>
+    <form class="form js-waitlist" method="post" action="/api/waitlist" aria-labelledby="waitlist-title">
       <input type="hidden" name="project" value="cbam">
+      <p class="status bad nojs-msg" id="waitlist-invalid" tabindex="-1">Your details weren't sent. Please enter a valid email address and tick the consent box, then try again.</p>
+      <p class="status bad nojs-msg" id="waitlist-rate" tabindex="-1">Too many sign-ups from your connection. Please wait 10 minutes and try again.</p>
       <div class="field">
         <label for="wl-email">Email</label>
         <input type="email" id="wl-email" name="email" autocomplete="email" required maxlength="254">

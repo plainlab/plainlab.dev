@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Council landlord licensing pages (coming soon) | PlainLab</title>
-<meta name="description" content="Plain pages on council landlord licensing schemes in England are coming. Medway's new licensing starts on Monday 4 January 2027. Get an email when your council's page is live.">
+<meta name="description" content="Plain pages on council landlord licensing are coming, starting with Medway, from Monday 4 January 2027. Get an email when your council's page is live.">
 <link rel="canonical" href="https://plainlab.dev/rra/councils/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PlainLab">
 <meta property="og:locale" content="en_GB">
 <meta property="og:title" content="Council landlord licensing pages (coming soon) | PlainLab">
-<meta property="og:description" content="Plain pages on council landlord licensing schemes in England are coming. Medway's new licensing starts on Monday 4 January 2027. Get an email when your council's page is live.">
+<meta property="og:description" content="Plain pages on council landlord licensing are coming, starting with Medway, from Monday 4 January 2027. Get an email when your council's page is live.">
 <meta property="og:url" content="https://plainlab.dev/rra/councils/">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -31,7 +31,7 @@
   <div class="wrap narrow">
     <span class="tag">Coming soon</span>
     <h1>Council landlord licensing pages</h1>
-    <p class="lede">Some councils run their own landlord licensing schemes. We're writing one plain page per scheme: who it covers, when it starts and where to apply.</p>
+    <p class="lede">We're writing one plain page per council licensing scheme: who it covers, when it starts and where to apply.</p>
     <h2>First: Medway</h2>
     <div class="quote">
       <p>“From Monday 4 January 2027, landlords, or management agencies on behalf of landlords, may need to apply and pay for an additional HMO licence or selective licence”</p>
@@ -48,8 +48,10 @@
       <p class="lede">Tell us your council and we'll email you when its page is published.</p>
       <p class="small">We only use your details to email you about council licensing pages. Unsubscribe at any time. See the <a href="/privacy/#waitlist">privacy notice</a>.</p>
     </div>
-    <form class="form js-waitlist" method="post" action="/api/waitlist" aria-labelledby="waitlist-title" novalidate>
+    <form class="form js-waitlist" method="post" action="/api/waitlist" aria-labelledby="waitlist-title">
       <input type="hidden" name="project" value="councils">
+      <p class="status bad nojs-msg" id="waitlist-invalid" tabindex="-1">Your details weren't sent. Please enter a valid email address and tick the consent box, then try again.</p>
+      <p class="status bad nojs-msg" id="waitlist-rate" tabindex="-1">Too many sign-ups from your connection. Please wait 10 minutes and try again.</p>
       <div class="field">
         <label for="wl-email">Email</label>
         <input type="email" id="wl-email" name="email" autocomplete="email" required maxlength="254">
