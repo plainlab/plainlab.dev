@@ -14,7 +14,6 @@
     return f;
   }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
-  function localToday() { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
   /** The id in ?id=, or null if it is missing or not a number. */
   function idParam() { var v = q.get("id"); return v && /^\d{1,12}$/.test(v) ? v : null; }
   /** Only ever return to a page inside the tracker after signing in. */
@@ -139,7 +138,7 @@
         '<div class="field"><label for="f-region">Region</label><select id="f-region"><option value="">All regions</option>' + regions.map(function (r) { return "<option" + (r === f.region ? " selected" : "") + ">" + esc(r) + "</option>"; }).join("") + "</select></div>" +
         '<div class="field"><label for="f-status">Status</label><select id="f-status"><option value="">All statuses</option>' + R.STATUSES.map(function (s) { return '<option value="' + s.id + '"' + (s.id === f.status ? " selected" : "") + ">" + s.label + "</option>"; }).join("") + "</select></div>" +
         '<div class="field"><label for="f-sort">Sort by</label><select id="f-sort">' + Object.keys(SORTS).map(function (k) { return '<option value="' + k + '"' + (k === sort.key ? " selected" : "") + ">" + SORTS[k][0] + "</option>"; }).join("") + "</select></div></div>" +
-        '<div class="chips" role="group" aria-label="Quick filters"><button type="button" class="chip" id="c-due30" aria-pressed="' + f.due30 + '">Window closes within 30 days</button><button type="button" class="chip" id="c-od" aria-pressed="' + f.overdue28 + '">28-day clock overdue</button>' +
+        '<div class="chips" role="group" aria-label="Quick filters"><button type="button" class="chip" id="c-due30" aria-pressed="' + f.due30 + '">Window closing or closed</button><button type="button" class="chip" id="c-od" aria-pressed="' + f.overdue28 + '">28-day clock overdue</button>' +
         '<button type="button" class="chip chip-archived" id="c-arch" aria-pressed="' + archived + '">Archived</button></div></section>' +
         '<div class="result-line"><span id="count" role="status" aria-live="polite"></span><button type="button" class="btn btn-quiet" id="clear" hidden>Clear filters</button></div><div id="results"></div>';
       function match(o) { return (!f.region || o.p.region === f.region) && (!f.status || o.p.status === f.status) && (!f.due30 || o.due30) && (!f.overdue28 || o.overdue28); }
@@ -431,7 +430,7 @@
       if (r.status === 404) { root.innerHTML = R.notFoundHtml("landlord", B + "landlords", "Back to landlords"); return; }
       if (r.status !== 200) { fail(root, "this landlord"); return; }
       showFlash();
-      var l = r.data.landlord, props = r.data.properties.map(function (x) { return R.info(x, localToday()); }), arch = r.data.archived_count || 0;
+      var l = r.data.landlord, props = r.data.properties.map(function (x) { return R.info(x, r.data.as_of); }), arch = r.data.archived_count || 0;
       if (!isNew) { document.title = l.name + " · PlainLab RRA Register Tracker"; }
       root.innerHTML = backLink(B + "landlords", "All landlords") + '<div class="page-head"><h1>' + (isNew ? "Add a landlord" : esc(l.name)) + "</h1></div>" +
         '<div class="grid2"><section class="panel" aria-labelledby="h-ll"><h2 id="h-ll">' + (isNew ? "Landlord details" : "Details") + '</h2><form id="llform" novalidate>' +

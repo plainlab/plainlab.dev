@@ -104,6 +104,13 @@ export function validateLandlord(input: Input): Result<Landlord> {
   return { ok: true, value: { name, email, phone: phone || null, landlord_number: landlord_number || null } };
 }
 
+/**
+ * GOV.UK's register opens on 15 December 2026 (Source A, the region table: the first windows open
+ * "15 December 2026"), so no property can have been registered earlier.
+ */
+export const REGISTER_OPENS: ISODate = "2026-12-15";
+export const MSG_BEFORE_REGISTER_OPENS = "GOV.UK's register opens on 15 December 2026. Check the date.";
+
 export interface StatusFields {
   status: Status;
   registered_on: ISODate | null;
@@ -115,7 +122,7 @@ export interface StatusFields {
  * Checks that the status and its dates agree, and clears fields that belong to later steps:
  * "Property registered" needs its date (P-number optional, checked when given);
  * "Record complete" also needs the completion date, on or after the registration date.
- * Dates may not be after `today` (they record what has happened).
+ * Dates may not be after `today` (they record what has happened) or before GOV.UK's register opens.
  */
 export function validateStatusFields(input: Input, today: ISODate): Result<StatusFields> {
   const errors: Errors = {};
@@ -127,6 +134,7 @@ export function validateStatusFields(input: Input, today: ISODate): Result<Statu
     const d = parseUserDate(raw);
     if (!d) errors[key] = `Enter the ${label} as a real date, like 15/12/2026.`;
     else if (d > today) errors[key] = `The ${label} can't be in the future.`;
+    else if (d < REGISTER_OPENS) errors[key] = MSG_BEFORE_REGISTER_OPENS;
     return d;
   };
   const rank = statusRank(status);

@@ -30,9 +30,14 @@ const ok = (cond, msg) => { if (cond) passes++; else { failures++; console.error
 const freePort = () => new Promise((res) => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => res(p)); }); });
 const port = await freePort();
 const BASE = `http://localhost:${port}`;
+// "Today" for this run. GOV.UK's register opens on 15 Dec 2026, so the real date (before that) can't
+// record a registration. 18 Mar 2027 has a closed window (West Midlands, closed 14 Mar 2027) and an open
+// one (East of England), so the board chip and chase list can be compared. The API honours this
+// RRA_TEST_TODAY binding only on localhost.
+const TEST_TODAY = "2027-03-18";
 
 execFileSync(wrangler, ["d1", "migrations", "apply", "rra_app", "--local", "--persist-to", state], { cwd: app, stdio: "ignore" });
-const server = spawn(wrangler, ["pages", "dev", "public", "--port", String(port), "--persist-to", state], { cwd: app, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+const server = spawn(wrangler, ["pages", "dev", "public", "--port", String(port), "--persist-to", state, "--binding", `RRA_TEST_TODAY=${TEST_TODAY}`], { cwd: app, detached: true, stdio: ["ignore", "pipe", "pipe"] });
 let log = "";
 server.stdout.on("data", (d) => (log += d));
 server.stderr.on("data", (d) => (log += d));
@@ -93,7 +98,9 @@ async function apiChecks() {
   const prop = await api("/properties", { body: { landlord_id: landlord.data?.landlord?.id, address: "1 A Road", postcode: "B1 1AA", council: "Birmingham", let_status: "let" } });
   ok(prop.res.status === 201 && prop.data?.property?.region === "West Midlands", `property created with region from council (got ${prop.res.status} ${prop.text})`);
   const id = prop.data?.property?.id;
-  const st = await api(`/properties/${id}/status`, { body: { status: "property_registered", registered_on: "2026-12-01", property_number: "P-1111-2222" } });
+  const early = await api(`/properties/${id}/status`, { body: { status: "property_registered", registered_on: "2026-12-01" } });
+  ok(early.res.status === 400 && early.data?.errors?.registered_on === "GOV.UK's register opens on 15 December 2026. Check the date.", `registered date before 15 Dec 2026 is refused (got ${early.res.status} ${early.text})`);
+  const st = await api(`/properties/${id}/status`, { body: { status: "property_registered", registered_on: "2026-12-15", property_number: "P-1111-2222" } });
   ok(st.res.status === 200 && st.data?.property?.status === "property_registered", `status change saved (got ${st.res.status} ${st.text})`);
 
   const imp = await api("/import", { csv: "landlord_name,landlord_email,address,postcode,council,let_status\nJo Lee,jo@example.co.uk,3 C Road,NW1 1AA,Camden,let\n" });
@@ -104,8 +111,8 @@ async function apiChecks() {
   const board = await api("/board?as_of=2026-12-20");
   const wm = board.data?.rows?.find((r) => r.id === id);
   ok(board.data?.rows?.length === 2, `board has 2 rows (got ${board.data?.rows?.length})`);
-  // Registered 1 Dec 2026: renewal 1 Dec 2027, 16 chargeable days of 365 → floor(6500 × 16 / 365) = 284p.
-  ok(wm?.fee_estimate_pence === 284 && wm?.renewal_date === "2027-12-01" && wm?.record_due === "2026-12-29", `board computes fee £2.84, renewal and 28-day date (got ${JSON.stringify(wm)})`);
+  // Registered 15 Dec 2026: GOV.UK's worked example, £5.34; renewal 15 Dec 2027; record due 28 days on.
+  ok(wm?.fee_estimate_pence === 534 && wm?.renewal_date === "2027-12-15" && wm?.record_due === "2027-01-12", `board computes fee £5.34, renewal and 28-day date (got ${JSON.stringify(wm)})`);
   const csvRes = await api("/export.csv");
   ok(csvRes.res.headers.get("content-type")?.startsWith("text/csv") && csvRes.text.split("\r\n").filter(Boolean).length === 3, "CSV export");
   ok((await api("/chase")).res.status === 200, "chase list");
@@ -248,9 +255,16 @@ async function drive(cdp, tmp) {
   const checkPage = async (label) => {
     step(`check ${label}`);
     await waitFor(ready, `${label} to finish loading`);
-    const wide = await evaluate("document.documentElement.scrollWidth - window.innerWidth");
+    // Measured against 360px, not innerWidth: a mobile viewport grows to fit wide content, which would hide it.
+    const wide = await evaluate("Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - 360");
     ok(wide <= 0, `${label}: no sideways scroll at 360px (overflow ${wide}px)`);
     ok(!problems.length, `${label}: no console or CSP errors (${problems.join(" | ")})`);
+    // Footer, Source and chase-list address links are at least 24px tall (WCAG 2.2 SC 2.5.8).
+    const small = await evaluate(`[...document.querySelectorAll(".foot a, a.src, .chase-item h3 a")].filter((a) => a.offsetParent && a.getBoundingClientRect().height < 24).map((a) => a.textContent.trim().slice(0, 30) + " " + a.getBoundingClientRect().height + "px")`);
+    ok(!small.length, `${label}: footer and inline links are at least 24px tall (${small.join(" | ")})`);
+    // The logo sits inside a landmark, and the page has exactly one h1.
+    ok(await evaluate(`[...document.querySelectorAll(".logo")].every((a) => !!a.closest("header, nav, main, footer, aside, [role]"))`), `${label}: logo is inside a landmark`);
+    ok(await evaluate(`document.querySelectorAll("h1").length === 1`), `${label}: exactly one h1 (got ${await evaluate('document.querySelectorAll("h1").length')})`);
     problems.length = 0;
     pagesChecked.add(label.split(" ")[0]);
     if (process.env.SMOKE_SHOTS) {
@@ -272,7 +286,7 @@ async function drive(cdp, tmp) {
   const at = (p) => `location.pathname + location.search === ${JSON.stringify(p)}`;
   const flash = (s) => `${text("#flash")}.includes(${JSON.stringify(s)})`;
 
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
+  const today = TEST_TODAY;
   const minus = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) - n * 864e5).toISOString().slice(0, 10);
   const registered = minus(today, 25); // 28-day clock has 3 days left, so it is on the chase list
   const email = "browser@example.co.uk";
@@ -360,12 +374,14 @@ async function drive(cdp, tmp) {
   await waitFor(flash("Account saved"), "account saved");
   await checkPage("account (saved)");
   await goto("/rra/chase", "chase", "!!document.querySelector('.chase-item')");
-  ok(await evaluate(`${text("main")}.includes("28-day property record clock (1)") && ${text(".chase-item")}.includes("1 Smoke Street")`), "chase list has the property under the 28-day clock");
-  const msg = await evaluate(`document.querySelector(".chase-item textarea").value`);
+  const clockItem = `[...document.querySelectorAll(".chase-item")].find((li) => li.innerText.includes("1 Smoke Street"))`;
+  ok(await evaluate(`${text("main")}.includes("28-day property record clock (1)") && !!${clockItem}`), "chase list has the property under the 28-day clock");
+  ok(await evaluate(`${text("main")}.includes("Registration window closing or closed (1)") && /Window closed \\d+ days? ago/.test(${text("main")})`), "chase list has the closed-window property in group 1");
+  const msg = await evaluate(`${clockItem}.querySelector("textarea").value`);
   ok(/^Hello Ava Shah,/.test(msg) && msg.includes("Browser Lettings") && /record is due by/.test(msg) && !/compliant/i.test(msg), `chaser message names the landlord, the due date and the agency (got ${JSON.stringify(msg.slice(0, 120))})`);
-  ok(await evaluate(`${text(".app-nav")}.includes("1 to chase") || ${text(".app-nav .count")} === "1 to chase" || /1/.test(${text(".app-nav .count")})`), "nav shows the chase count");
-  await click(".chase-item .copy");
-  await waitFor(`/Copied|copy it/.test(${text(".chase-item .copied")})`, "copy feedback");
+  ok(await evaluate(`/\\b2\\b/.test(${text(".app-nav .count")}) || ${text(".app-nav")}.includes("2 to chase")`), `nav shows the chase count (got ${await evaluate(text(".app-nav .count"))})`);
+  await evaluate(`${clockItem}.querySelector(".copy").click()`);
+  await waitFor(`/Copied|copy it/.test(${clockItem}.querySelector(".copied").innerText)`, "copy feedback");
   problems.length = 0; // a headless clipboard refusal is not a page error
   ok(await evaluate(`!document.querySelector("form[action], a[href^='mailto:'].send")`), "chase list sends nothing");
 
@@ -428,7 +444,10 @@ async function drive(cdp, tmp) {
   ok(await evaluate(`${text("#count")} === "Showing 0 of 4 properties" && ${has("#results", "No properties match")}`), "overdue chip with nothing overdue shows the no-match state");
   await click("#c-od");
   await click("#c-due30");
-  ok(await evaluate(`/^Showing \\d of 4 properties$/.test(${text("#count")})`), "due30 chip filters");
+  // QA F1: the chip shows exactly chase group 1, closed windows included (2 Smoke Street, closed 14 Mar 2027).
+  const group1 = await evaluate(`fetch("/rra/api/chase").then((r) => r.json()).then((d) => d.rows.filter((x) => x.group === "window").map((x) => x.address).sort())`);
+  const chipRows = await evaluate(`[...new Set([...document.querySelectorAll("#results [data-addr], #results .pcard h3, #results tbody th a, #results .pcard a")].map((e) => (e.getAttribute("data-addr") || e.textContent).trim()).filter((t) => /Street|Road/.test(t)))].sort()`);
+  ok(await evaluate(`${text("#count")} === "Showing ${group1.length} of 4 properties"`) && group1.length === 1 && group1[0].startsWith("2 Smoke Street"), `due30 chip count equals chase group 1 (chip ${await evaluate(text("#count"))}, group 1 ${JSON.stringify(group1)}, rows ${JSON.stringify(chipRows)})`);
   await click("#c-due30");
   await checkPage("board (filters)");
 

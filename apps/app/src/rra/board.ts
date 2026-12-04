@@ -124,18 +124,24 @@ export function computeBoard(rows: PropertyRow[], today: ISODate): BoardRow[] {
 export interface BoardFilter {
   region?: string;
   status?: Status;
-  /** Let or becoming let, not registered, and the window closes in 0–30 days. */
+  /**
+   * The same rows as chase group 1: let or becoming let, not registered, and the window closes within
+   * 30 days or has already closed (closed windows are the most urgent, so they are never left out).
+   */
   due30?: boolean;
   /** Registered, record not complete, and past the 28-day date. */
   overdue28?: boolean;
 }
+
+/** Chase group 1 ("Registration window closing or closed"). The board's due30 chip shows exactly these. */
+export const isWindowChase = (r: Pick<BoardRow, "chase">) => r.chase.includes("window_closing") || r.chase.includes("window_closed");
 
 export function filterBoard(rows: BoardRow[], f: BoardFilter): BoardRow[] {
   return rows.filter(
     (r) =>
       (!f.region || r.region === f.region) &&
       (!f.status || r.status === f.status) &&
-      (!f.due30 || (!r.registered && r.let_status !== "not_let" && r.window_days_left !== null && r.window_days_left >= 0 && r.window_days_left <= CHASE_WINDOW_DAYS)) &&
+      (!f.due30 || isWindowChase(r)) &&
       (!f.overdue28 || r.clock === "overdue"),
   );
 }

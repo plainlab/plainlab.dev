@@ -14,12 +14,24 @@ import { FEE_SOURCE_URL, formatPounds, proRatedFee } from "./fee";
 import { boardCsv, importTemplate, landlordDifferences, MAX_IMPORT_BYTES, parseImport, propertyKey, skippedRows } from "./importer";
 import { COUNCIL_SOURCE, COUNCILS, REGION_SOURCE, REGIONS } from "./regions";
 import { csvResponse, fail, HttpError, json, readCsv, readJson, sameOrigin, setCookie, UNSAFE_METHODS } from "./http";
-import { GOVUK_LINK_RE, isStatus, MSG, validateLandlord, validateNote, validateProperty, validateStatusFields, type Input, type Landlord } from "./validate";
+import { GOVUK_LINK_RE, isStatus, MSG, REGISTER_OPENS, validateLandlord, validateNote, validateProperty, validateStatusFields, type Input, type Landlord } from "./validate";
 
 export interface Env {
   RRA_DB: D1Database;
   /** Extra origins allowed to call the API (comma-separated); the request's own origin is always allowed. */
   ALLOWED_ORIGINS?: string;
+  /**
+   * Local testing only: pins "today" (YYYY-MM-DD) so the smoke test can run dates after GOV.UK's
+   * register opens. Ignored unless the request is to localhost, so it can't change a deployed app.
+   */
+  RRA_TEST_TODAY?: string;
+}
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+/** The pinned test date, when set and the request is local; otherwise null. */
+export function testToday(env: Env, url: URL): ISODate | null {
+  const d = env.RRA_TEST_TODAY;
+  return d && isISODate(d) && LOCAL_HOSTS.has(url.hostname) ? d : null;
 }
 
 export const API_PREFIX = "/rra/api";
@@ -42,7 +54,7 @@ export async function handleApi(request: Request, env: Env, now = Date.now()): P
   const path = url.pathname.startsWith(API_PREFIX) ? url.pathname.slice(API_PREFIX.length).replace(/\/+$/, "") || "/" : null;
   if (path === null) return fail(404, "not_found");
   const method = request.method.toUpperCase();
-  const ctx: Ctx = { request, env, db: env.RRA_DB, now, today: londonToday(now), url, ip: request.headers.get("cf-connecting-ip") ?? "unknown" };
+  const ctx: Ctx = { request, env, db: env.RRA_DB, now, today: testToday(env, url) ?? londonToday(now), url, ip: request.headers.get("cf-connecting-ip") ?? "unknown" };
   try {
     if (UNSAFE_METHODS.has(method) && !sameOrigin(request, env.ALLOWED_ORIGINS)) return fail(403, "origin");
 
@@ -260,7 +272,7 @@ async function getLandlord(ctx: Ctx, s: Session, id: number): Promise<Response> 
   const landlord = await findLandlord(ctx, s, id);
   const board = (await fullBoard(ctx, s, ctx.today)).filter((r) => r.landlord_id === id);
   const properties = board.filter((r) => !r.archived_at).sort((a, b) => a.address.localeCompare(b.address, "en-GB"));
-  return json(200, { ok: true, landlord: { ...landlord, renewal_date: board[0]?.renewal_date ?? null }, properties, archived_count: board.length - properties.length });
+  return json(200, { ok: true, as_of: ctx.today, landlord: { ...landlord, renewal_date: board[0]?.renewal_date ?? null }, properties, archived_count: board.length - properties.length });
 }
 
 async function updateLandlord(ctx: Ctx, s: Session, id: number): Promise<Response> {
@@ -415,7 +427,7 @@ async function feeEstimate(ctx: Ctx, s: Session): Promise<Response> {
   const q = ctx.url.searchParams;
   const date = parseUserDate(q.get("registered_on") ?? "");
   if (!date) return invalid({ registered_on: "Enter a real date, like 15/12/2026." });
-  if (date < "2026-12-15") return invalid({ registered_on: "Enter a date on or after 15 Dec 2026." });
+  if (date < REGISTER_OPENS) return invalid({ registered_on: "Enter a date on or after 15 Dec 2026." });
   let first: ISODate = date;
   const pid = q.get("property_id");
   if (pid && /^\d{1,12}$/.test(pid)) {

@@ -83,7 +83,8 @@
     else if (r.clock === "overdue") { o.clock = { state: "overdue", due: r.record_due, left: r.record_days_left }; }
     else if (r.clock === "running") { o.clock = { state: r.record_days_left < 7 ? "soon" : "running", due: r.record_due, left: r.record_days_left }; }
     else { o.clock = { state: "none" }; }
-    o.due30 = o.win === "open" && o.toClose >= 0 && o.toClose <= 30;
+    /* Same rows as chase group 1 (window closing within 30 days, or closed), from the API's chase reasons. */
+    o.due30 = !!(r.chase && (r.chase.indexOf("window_closing") >= 0 || r.chase.indexOf("window_closed") >= 0));
     o.overdue28 = r.clock === "overdue";
     o.fee = r.fee_basis === "registered" ? r.fee_estimate_pence : null;
     o.chase = r.chase && r.chase.length ? (r.chase.indexOf("record_due") >= 0 ? "clock" : "window") : null; /* same grouping as the API */
@@ -180,7 +181,7 @@
       '<div class="actions"><a class="btn" href="' + esc(w.location.pathname + w.location.search) + '">Try again</a></div></div>';
   }
   function notFoundHtml(what, href, label) {
-    return '<div class="state state-error" role="alert"><h2>We can\'t find that ' + esc(what) + "</h2><p>It may have been removed, or the link is wrong.</p>" + '<div class="actions"><a class="btn" href="' + href + '">' + esc(label) + "</a></div></div>";
+    return '<div class="state state-error" role="alert"><h1>We can\'t find that ' + esc(what) + "</h1><p>It may have been removed, or the link is wrong.</p>" + '<div class="actions"><a class="btn" href="' + href + '">' + esc(label) + "</a></div></div>";
   }
 
   /**

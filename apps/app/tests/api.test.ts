@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { handleApi, type Env } from "../src/rra/api";
+import { handleApi, testToday, type Env } from "../src/rra/api";
 import { EMAIL_FAILURE_LIMIT, IP_FAILURE_LIMIT, SESSION_TTL_MS } from "../src/rra/auth";
 import { createD1 } from "./d1-sqlite.mjs";
 
@@ -187,6 +187,9 @@ describe("landlords and properties", () => {
     const st = (body: unknown) => call(`/properties/${id}/status`, as(a, { body }));
     expect((await st({ status: "landlord_registered" })).status).toBe(200);
     expect((await st({ status: "property_registered" })).status).toBe(400);
+    const early = await st({ status: "property_registered", registered_on: "2026-12-01" }); // QA F5 repro
+    expect(early.status).toBe(400);
+    expect(early.data.errors).toEqual({ registered_on: "GOV.UK's register opens on 15 December 2026. Check the date." });
     expect((await st({ status: "property_registered", registered_on: "2027-02-01", property_number: "p-1111-2222", note: "Paid by landlord" })).data.property).toMatchObject({
       status: "property_registered", registered_on: "2027-02-01", property_number: "P-1111-2222", notes: "Paid by landlord",
     });
@@ -441,5 +444,16 @@ describe("routing", () => {
     expect(m.data.regions).toHaveLength(9);
     expect(m.data.councils).toHaveLength(154);
     expect(m.data.note).toMatch(/never stores your GOV.UK password/);
+  });
+});
+
+describe("test clock (local smoke only)", () => {
+  it("pins today only for localhost requests with a valid date", () => {
+    const env = { RRA_TEST_TODAY: "2027-03-18" } as Env;
+    expect(testToday(env, new URL("http://localhost:8789/rra/api/board"))).toBe("2027-03-18");
+    expect(testToday(env, new URL("http://127.0.0.1:8789/rra/api/board"))).toBe("2027-03-18");
+    expect(testToday(env, new URL("https://app.plainlab.dev/rra/api/board"))).toBeNull();
+    expect(testToday({ RRA_TEST_TODAY: "18/03/2027" } as Env, new URL("http://localhost/"))).toBeNull();
+    expect(testToday({} as Env, new URL("http://localhost/"))).toBeNull();
   });
 });
