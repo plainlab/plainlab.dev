@@ -9,6 +9,7 @@
     "db:migrate:local": "wrangler d1 migrations apply plainlab_site --local",
     "db:migrate:remote": "wrangler d1 migrations apply plainlab_site --remote",
     "dev": "npm run build && npm run db:migrate:local && wrangler pages dev docs --port 8788",
+    "preview": "npm run build && node scripts/preview.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "links": "node scripts/check-links.mjs",

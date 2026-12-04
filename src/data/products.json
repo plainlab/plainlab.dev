@@ -8,6 +8,7 @@
       "order": 10,
       "url": "https://mergram.com",
       "logo": "/assets/logos/mergram.svg",
+      "market": "Small businesses",
       "tagline": "PDF mail merge, made simple.",
       "detail": "Upload a PDF template, connect Excel, CSV or Google Sheets, and generate a personalised PDF for every row.",
       "linkText": "Visit mergram.com"

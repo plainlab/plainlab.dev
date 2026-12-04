@@ -65,6 +65,8 @@ p, ul, ol { margin: 0 0 1em; }
 .kicker { text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-bottom: 8px; }
 .lede { font-size: 1.15rem; color: var(--ink); max-width: var(--measure); }
 .prose { max-width: var(--measure); }
+.hero h1 { max-width: 22ch; }
+.prose { max-width: var(--measure); }
 .prose h2 { margin-top: 1.6em; }
 .muted { color: var(--muted); }
 .small { font-size: 0.9rem; color: var(--muted); }
@@ -93,7 +95,7 @@ p, ul, ol { margin: 0 0 1em; }
 .badge { display: inline-block; font-weight: 700; font-size: 0.8rem; border-radius: 999px; padding: 3px 12px; white-space: nowrap; }
 .badge-live { background: var(--ok-soft); color: var(--ok); }
 .badge-experiment { background: var(--tag-bg); color: var(--tag-ink); }
-.cards.feature .card { border-width: 2px; border-color: var(--ok); }
+.cards.feature .card { border-width: 2px; border-color: var(--accent); }
 .cards.feature .card h3 { font-size: 1.5rem; }
 .cards.feature .card-logo { width: 64px; height: 64px; border-radius: 16px; }
 
@@ -141,12 +143,12 @@ input[aria-invalid="true"] { border-color: var(--error); border-width: 2px; }
   .hero { padding: 64px 0 40px; }
   .band { padding: 56px 0; }
   .cards { grid-template-columns: repeat(3, 1fr); }
-  .cards.feature { grid-template-columns: minmax(0, 720px); }
+  .cards.feature { grid-template-columns: repeat(2, 1fr); }
   .cards.grid { grid-template-columns: repeat(2, 1fr); }
   .cards.two { grid-template-columns: repeat(2, 1fr); }
   .signup { grid-template-columns: 1fr 1fr; align-items: start; }
 }
 
 @media (min-width: 1040px) {
-  .cards.grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+  .cards.grid { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 }

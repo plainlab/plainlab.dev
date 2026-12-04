@@ -66,6 +66,14 @@ npm run dev
 
 Builds, applies the D1 migration to a local database in `.wrangler/`, and serves the site with the real waitlist function at <http://localhost:8788>. Stop it with Ctrl+C.
 
+For a quick look at the pages only (no waitlist), with caching turned off:
+
+```sh
+npm run preview            # or: npm run preview -- --port 4321
+```
+
+It prints a localhost address and this machine's network addresses (e.g. `http://192.168.x.x:4173/`). Use a network address in browsers that block `localhost`, such as a sandboxed agent browser. If a browser still shows an old copy, add `?t=1` to the address. Stylesheet and script links carry a content hash (`site.css?v=…`), so visitors get the new files after each deploy.
+
 Sign-ups made locally are counted by:
 
 ```sh

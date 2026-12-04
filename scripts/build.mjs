@@ -19,9 +19,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import crypto from "node:crypto";
 import { hiddenPrefixes, loadProducts, productLinks, productsHtml, redirectLines, retiredPrefixes, validateProducts } from "./products.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// Short content hash appended to asset URLs so browsers fetch a fresh copy after each change.
+const assetVersion = (name) => crypto.createHash("sha256").update(fs.readFileSync(path.join(root, "src/static/assets", name))).digest("hex").slice(0, 8);
 const SITE_URL = (process.env.SITE_URL ?? "https://plainlab.dev").replace(/\/$/, "");
 const out = path.join(root, "docs");
 const pagesDir = path.join(root, "src/pages");
@@ -138,8 +141,8 @@ ${meta.noindex ? '<meta name="robots" content="noindex">\n' : ""}<link rel="cano
 <meta property="og:url" content="${url}">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/site.css">
-<script src="/assets/forms.js" defer></script>
+<link rel="stylesheet" href="/assets/site.css?v=${assetVersion("site.css")}">
+<script src="/assets/forms.js?v=${assetVersion("forms.js")}" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
