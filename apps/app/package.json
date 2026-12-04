@@ -1,0 +1,6 @@
+{
+  "name": "plainlab-app",
+  "private": true,
+  "type": "module",
+  "description": "app.plainlab.dev (Cloudflare Pages). Scripts and dependencies live in the repo root package.json; this file marks the Pages project root so wrangler reads apps/app/wrangler.toml."
+}

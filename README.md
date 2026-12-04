@@ -36,6 +36,7 @@ migrations/         D1 schema
 tests/              unit tests (vitest)
 scripts/            check-links.mjs, smoke.mjs, stats.mjs
 docs/               build output (committed, so GitHub Pages can also serve it)
+apps/app/           app.plainlab.dev (RRA Register Tracker API; see apps/app/README.md)
 ```
 
 No runtime dependencies, no web fonts, no trackers, no third-party scripts, no cookies. The CSP in `src/static/_headers` allows only same-origin scripts, styles and requests.

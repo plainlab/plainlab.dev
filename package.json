@@ -14,9 +14,13 @@
     "typecheck": "tsc --noEmit",
     "links": "node scripts/check-links.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "check": "npm run build && npm run typecheck && npm test && npm run links && npm run smoke",
+    "check": "npm run build && npm run typecheck && npm test && npm run links && npm run smoke && npm run app:smoke",
     "stats": "node scripts/stats.mjs",
-    "deploy": "npm run build && wrangler pages deploy docs --project-name plainlab-dev --branch main"
+    "deploy": "npm run build && wrangler pages deploy docs --project-name plainlab-dev --branch main",
+    "app:councils": "node apps/app/scripts/councils-sql.mjs",
+    "app:migrate:local": "cd apps/app && wrangler d1 migrations apply rra_app --local",
+    "app:dev": "npm run app:migrate:local && cd apps/app && wrangler pages dev public --port 8789",
+    "app:smoke": "node apps/app/scripts/smoke.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.1",

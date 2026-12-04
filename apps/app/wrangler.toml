@@ -1,0 +1,18 @@
+# Cloudflare Pages project for app.plainlab.dev: one project serving /rra/ now and /short-lets/ later,
+# each product with its own D1 database. Nothing here exists on Cloudflare yet: the owner creates the
+# project and the database (see apps/app/README.md, "Deploy"), then pastes the real database_id.
+# Until then only `wrangler pages dev` with a local D1 is used.
+name = "plainlab-app"
+pages_build_output_dir = "public"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "RRA_DB"
+database_name = "rra_app"
+database_id = "00000000-0000-0000-0000-000000000000" # placeholder: replace after `wrangler d1 create rra_app`
+migrations_dir = "migrations/rra"
+
+[vars]
+# Extra origins allowed to call the API with state-changing requests (the request's own origin is
+# always allowed, so local dev on http://localhost:8789 works).
+ALLOWED_ORIGINS = "https://app.plainlab.dev"

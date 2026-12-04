@@ -1,0 +1,791 @@
+{
+  "source": {
+    "title": "Regions of England and their local councils",
+    "publisher": "GOV.UK",
+    "url": "https://assets.publishing.service.gov.uk/media/6adb3b992263175ac2aca36b/Regions_of_England_and_their_local_councils.pdf",
+    "checked": "2026-12-04",
+    "notes": "Linked from https://www.gov.uk/guidance/register-your-rental-property-service-guidance-for-landlords (published 29 Oct 2026). PDF text read directly (Ghostscript text extraction, 5 pages) and checked against rendered pages 3-4. Names as printed except: 'fi' ligature normalised, trailing comma dropped, bullets with two councils split. Region 'Yorkshire and Humber' in the PDF mapped to 'Yorkshire and Humberside'."
+  },
+  "councils": [
+    {
+      "name": "Barking and Dagenham",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Barnet",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Barnsley Metropolitan Borough Council",
+      "region": "Yorkshire and Humberside",
+      "pdfRegionText": "Yorkshire and Humber"
+    },
+    {
+      "name": "Bath & North East Somerset Council",
+      "region": "South West",
+      "pdfRegionText": "South West"
+    },
+    {
+      "name": "Bedford Borough Council",
+      "region": "East of England",
+      "pdfRegionText": "East of England"
+    },
+    {
+      "name": "Bexley",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Birmingham City Council",
+      "region": "West Midlands",
+      "pdfRegionText": "West Midlands"
+    },
+    {
+      "name": "Blackburn with Darwen Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Blackpool Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Bolton Metropolitan Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Bournemouth",
+      "region": "South West",
+      "pdfRegionText": "South West",
+      "note": "Printed as 'Bournemouth' on its own bullet, followed by a separate 'Christchurch and Poole Council' bullet; likely a truncated 'Bournemouth, Christchurch and Poole Council' but kept as printed"
+    },
+    {
+      "name": "Bracknell Forest Borough Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Bradford City Council",
+      "region": "Yorkshire and Humberside",
+      "pdfRegionText": "Yorkshire and Humber"
+    },
+    {
+      "name": "Brent",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Brighton & Hove City Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Bristol City Council",
+      "region": "South West",
+      "pdfRegionText": "South West"
+    },
+    {
+      "name": "Bromley",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Buckinghamshire Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Bury Metropolitan Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Calderdale Metropolitan Borough Council",
+      "region": "Yorkshire and Humberside",
+      "pdfRegionText": "Yorkshire and Humber"
+    },
+    {
+      "name": "Cambridgeshire County Council",
+      "region": "East of England",
+      "pdfRegionText": "East of England"
+    },
+    {
+      "name": "Camden",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Central Bedfordshire Council",
+      "region": "East of England",
+      "pdfRegionText": "East of England"
+    },
+    {
+      "name": "Cheshire East Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Cheshire West and Chester Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Christchurch and Poole Council",
+      "region": "South West",
+      "pdfRegionText": "South West"
+    },
+    {
+      "name": "City of London",
+      "region": "London",
+      "pdfRegionText": "London",
+      "note": "Named in the London intro sentence, not as a bullet"
+    },
+    {
+      "name": "City of York Council",
+      "region": "Yorkshire and Humberside",
+      "pdfRegionText": "Yorkshire and Humber"
+    },
+    {
+      "name": "Cornwall Council",
+      "region": "South West",
+      "pdfRegionText": "South West"
+    },
+    {
+      "name": "Council of the Isles of Scilly",
+      "region": "South West",
+      "pdfRegionText": "South West"
+    },
+    {
+      "name": "Coventry City Council",
+      "region": "West Midlands",
+      "pdfRegionText": "West Midlands",
+      "note": "Trailing comma in PDF removed"
+    },
+    {
+      "name": "Croydon",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Cumberland Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Darlington Borough Council",
+      "region": "North East",
+      "pdfRegionText": "North East"
+    },
+    {
+      "name": "Derby City Council",
+      "region": "East Midlands",
+      "pdfRegionText": "East Midlands"
+    },
+    {
+      "name": "Derbyshire County Council",
+      "region": "East Midlands",
+      "pdfRegionText": "East Midlands"
+    },
+    {
+      "name": "Devon County Council",
+      "region": "South West",
+      "pdfRegionText": "South West"
+    },
+    {
+      "name": "Doncaster Metropolitan Borough Council",
+      "region": "Yorkshire and Humberside",
+      "pdfRegionText": "Yorkshire and Humber"
+    },
+    {
+      "name": "Dorset Council",
+      "region": "South West",
+      "pdfRegionText": "South West"
+    },
+    {
+      "name": "Dudley Metropolitan Borough Council",
+      "region": "West Midlands",
+      "pdfRegionText": "West Midlands"
+    },
+    {
+      "name": "Durham County Council",
+      "region": "North East",
+      "pdfRegionText": "North East"
+    },
+    {
+      "name": "Ealing",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "East Riding of Yorkshire Council",
+      "region": "Yorkshire and Humberside",
+      "pdfRegionText": "Yorkshire and Humber"
+    },
+    {
+      "name": "East Sussex County Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Enfield",
+      "region": "London",
+      "pdfRegionText": "London",
+      "note": "PDF uses the 'fi' ligature glyph; normalised to plain 'fi'"
+    },
+    {
+      "name": "Essex County Council",
+      "region": "East of England",
+      "pdfRegionText": "East of England"
+    },
+    {
+      "name": "Gateshead Council",
+      "region": "North East",
+      "pdfRegionText": "North East"
+    },
+    {
+      "name": "Gloucestershire County Council",
+      "region": "South West",
+      "pdfRegionText": "South West"
+    },
+    {
+      "name": "Greenwich",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Hackney",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Halton Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Hammersmith and Fulham",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Hampshire County Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Haringey",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Harrow",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Hartlepool Borough Council",
+      "region": "North East",
+      "pdfRegionText": "North East"
+    },
+    {
+      "name": "Havering",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Herefordshire Council",
+      "region": "West Midlands",
+      "pdfRegionText": "West Midlands"
+    },
+    {
+      "name": "Hertfordshire County Council",
+      "region": "East of England",
+      "pdfRegionText": "East of England"
+    },
+    {
+      "name": "Hillingdon",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Hounslow",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Isle of Wight Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Islington",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Kensington and Chelsea",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Kent County Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Kingston upon Hull City Council",
+      "region": "Yorkshire and Humberside",
+      "pdfRegionText": "Yorkshire and Humber"
+    },
+    {
+      "name": "Kingston upon Thames",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Kirklees Metropolitan Council",
+      "region": "Yorkshire and Humberside",
+      "pdfRegionText": "Yorkshire and Humber"
+    },
+    {
+      "name": "Knowsley Metropolitan Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Lambeth",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Lancashire County Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Leeds City Council",
+      "region": "Yorkshire and Humberside",
+      "pdfRegionText": "Yorkshire and Humber"
+    },
+    {
+      "name": "Leicester City Council",
+      "region": "East Midlands",
+      "pdfRegionText": "East Midlands"
+    },
+    {
+      "name": "Leicestershire County Council",
+      "region": "East Midlands",
+      "pdfRegionText": "East Midlands"
+    },
+    {
+      "name": "Lewisham",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Lincolnshire County Council",
+      "region": "East Midlands",
+      "pdfRegionText": "East Midlands"
+    },
+    {
+      "name": "Liverpool City Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Luton Borough Council",
+      "region": "East of England",
+      "pdfRegionText": "East of England"
+    },
+    {
+      "name": "Manchester City Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Medway Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Merton",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Middlesbrough Council",
+      "region": "North East",
+      "pdfRegionText": "North East"
+    },
+    {
+      "name": "Milton Keynes Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Newcastle upon Tyne City Council",
+      "region": "North East",
+      "pdfRegionText": "North East"
+    },
+    {
+      "name": "Newham",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Norfolk County Council",
+      "region": "East of England",
+      "pdfRegionText": "East of England"
+    },
+    {
+      "name": "North East Lincolnshire Council",
+      "region": "Yorkshire and Humberside",
+      "pdfRegionText": "Yorkshire and Humber"
+    },
+    {
+      "name": "North Lincolnshire Council",
+      "region": "Yorkshire and Humberside",
+      "pdfRegionText": "Yorkshire and Humber"
+    },
+    {
+      "name": "North Northamptonshire Council",
+      "region": "East Midlands",
+      "pdfRegionText": "East Midlands"
+    },
+    {
+      "name": "North Somerset Council",
+      "region": "South West",
+      "pdfRegionText": "South West",
+      "note": "Two councils shared one bullet in the PDF; split into separate rows"
+    },
+    {
+      "name": "North Tyneside Metropolitan Borough Council",
+      "region": "North East",
+      "pdfRegionText": "North East"
+    },
+    {
+      "name": "North Yorkshire Council",
+      "region": "Yorkshire and Humberside",
+      "pdfRegionText": "Yorkshire and Humber"
+    },
+    {
+      "name": "Northumberland County Council",
+      "region": "North East",
+      "pdfRegionText": "North East"
+    },
+    {
+      "name": "Nottingham City Council",
+      "region": "East Midlands",
+      "pdfRegionText": "East Midlands"
+    },
+    {
+      "name": "Nottinghamshire County Council",
+      "region": "East Midlands",
+      "pdfRegionText": "East Midlands"
+    },
+    {
+      "name": "Oldham Metropolitan Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Oxfordshire County Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Peterborough City Council",
+      "region": "East of England",
+      "pdfRegionText": "East of England"
+    },
+    {
+      "name": "Plymouth City Council",
+      "region": "South West",
+      "pdfRegionText": "South West",
+      "note": "Two councils shared one bullet in the PDF; split into separate rows"
+    },
+    {
+      "name": "Portsmouth City Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Reading Borough Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Redbridge",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Redcar and Cleveland Borough Council",
+      "region": "North East",
+      "pdfRegionText": "North East"
+    },
+    {
+      "name": "Richmond upon Thames",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Rochdale Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Rotherham Borough Council",
+      "region": "Yorkshire and Humberside",
+      "pdfRegionText": "Yorkshire and Humber"
+    },
+    {
+      "name": "Royal Borough of Windsor and Maidenhead",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Rutland County Council",
+      "region": "East Midlands",
+      "pdfRegionText": "East Midlands"
+    },
+    {
+      "name": "Salford City Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Sandwell Metropolitan Borough Council",
+      "region": "West Midlands",
+      "pdfRegionText": "West Midlands"
+    },
+    {
+      "name": "Sefton Metropolitan Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Sheffield City Council",
+      "region": "Yorkshire and Humberside",
+      "pdfRegionText": "Yorkshire and Humber",
+      "note": "Two councils shared one bullet in the PDF; split into separate rows"
+    },
+    {
+      "name": "Shropshire Council",
+      "region": "West Midlands",
+      "pdfRegionText": "West Midlands"
+    },
+    {
+      "name": "Slough Borough Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Solihull Metropolitan Borough Council",
+      "region": "West Midlands",
+      "pdfRegionText": "West Midlands"
+    },
+    {
+      "name": "Somerset Council",
+      "region": "South West",
+      "pdfRegionText": "South West"
+    },
+    {
+      "name": "South Gloucestershire Council",
+      "region": "South West",
+      "pdfRegionText": "South West"
+    },
+    {
+      "name": "South Tyneside Council",
+      "region": "North East",
+      "pdfRegionText": "North East"
+    },
+    {
+      "name": "Southampton City Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Southend-on-Sea City Council",
+      "region": "East of England",
+      "pdfRegionText": "East of England"
+    },
+    {
+      "name": "Southwark",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "St Helens Metropolitan Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Staffordshire County Council",
+      "region": "West Midlands",
+      "pdfRegionText": "West Midlands"
+    },
+    {
+      "name": "Stockport Metropolitan Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Stockton-on-Tees Borough Council",
+      "region": "North East",
+      "pdfRegionText": "North East"
+    },
+    {
+      "name": "Stoke-on-Trent City Council",
+      "region": "West Midlands",
+      "pdfRegionText": "West Midlands"
+    },
+    {
+      "name": "Suffolk County Council",
+      "region": "East of England",
+      "pdfRegionText": "East of England"
+    },
+    {
+      "name": "Sunderland City Metropolitan Borough Council",
+      "region": "North East",
+      "pdfRegionText": "North East"
+    },
+    {
+      "name": "Surrey County Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Sutton",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Swindon Borough Council",
+      "region": "South West",
+      "pdfRegionText": "South West"
+    },
+    {
+      "name": "Tameside Metropolitan Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Telford and Wrekin Council",
+      "region": "West Midlands",
+      "pdfRegionText": "West Midlands"
+    },
+    {
+      "name": "Thurrock Council",
+      "region": "East of England",
+      "pdfRegionText": "East of England"
+    },
+    {
+      "name": "Torbay Council",
+      "region": "South West",
+      "pdfRegionText": "South West"
+    },
+    {
+      "name": "Tower Hamlets",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Trafford Metropolitan Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Wakefield Council",
+      "region": "Yorkshire and Humberside",
+      "pdfRegionText": "Yorkshire and Humber",
+      "note": "Two councils shared one bullet in the PDF; split into separate rows; PDF uses the 'fi' ligature glyph; normalised to plain 'fi'"
+    },
+    {
+      "name": "Walsall Metropolitan Borough Council",
+      "region": "West Midlands",
+      "pdfRegionText": "West Midlands"
+    },
+    {
+      "name": "Waltham Forest",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Wandsworth",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Warrington Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West",
+      "note": "Two councils shared one bullet in the PDF; split into separate rows"
+    },
+    {
+      "name": "Warwickshire County Council",
+      "region": "West Midlands",
+      "pdfRegionText": "West Midlands"
+    },
+    {
+      "name": "West Berkshire Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "West Northamptonshire Council",
+      "region": "East Midlands",
+      "pdfRegionText": "East Midlands"
+    },
+    {
+      "name": "West Sussex County Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Westminster",
+      "region": "London",
+      "pdfRegionText": "London"
+    },
+    {
+      "name": "Westmorland and Furness Council",
+      "region": "North West",
+      "pdfRegionText": "North West",
+      "note": "Two councils shared one bullet in the PDF; split into separate rows"
+    },
+    {
+      "name": "Wigan Metropolitan Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Wiltshire Council",
+      "region": "South West",
+      "pdfRegionText": "South West"
+    },
+    {
+      "name": "Wirral Metropolitan Borough Council",
+      "region": "North West",
+      "pdfRegionText": "North West"
+    },
+    {
+      "name": "Wokingham Council",
+      "region": "South East",
+      "pdfRegionText": "South East"
+    },
+    {
+      "name": "Wolverhampton City Council",
+      "region": "West Midlands",
+      "pdfRegionText": "West Midlands"
+    },
+    {
+      "name": "Worcestershire County Council",
+      "region": "West Midlands",
+      "pdfRegionText": "West Midlands"
+    }
+  ]
+}
