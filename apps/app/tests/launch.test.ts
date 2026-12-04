@@ -291,7 +291,9 @@ describe("Polar", () => {
   it("says plans aren't available when Polar isn't configured", async () => {
     const a = await signup();
     delete env.POLAR_ACCESS_TOKEN;
-    expect((await call("/billing/checkout", as(a, { body: { plan: "rra_150" } }))).status).toBe(503);
+    const off = await call("/billing/checkout", as(a, { body: { plan: "rra_150" } }));
+    expect(off.status).toBe(503);
+    expect(off.data.message).toBe("Plans aren't available to buy yet."); // the plan card's own words
     expect((await call("/billing", { cookie: a.cookie })).data.plans.every((p: any) => !p.available)).toBe(true);
   });
 });

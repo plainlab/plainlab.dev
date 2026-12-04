@@ -184,11 +184,16 @@ export interface Account {
   email: string;
 }
 
+/** The same words as each app's own plan card ("#plans-off"), so checkout and the screen agree. */
+export function notOnSaleMessage(app: BillingApp): string {
+  return app.plans.length === 1 ? "The plan isn't available to buy yet." : "Plans aren't available to buy yet.";
+}
+
 export async function startCheckout(app: BillingApp, env: BillingEnv, db: D1Database, account: Account, planId: unknown, origin: string): Promise<Response> {
   const plan = app.plans.find((p) => p.id === planId);
   if (!plan) return fail(400, "invalid", { errors: { plan: "Choose a plan." } });
   const productId = envValue(env, plan.productEnv);
-  if (!env.POLAR_ACCESS_TOKEN || !productId) return fail(503, "billing_not_configured", { message: "Plans aren't available yet. Please try again later." });
+  if (!env.POLAR_ACCESS_TOKEN || !productId) return fail(503, "billing_not_configured", { message: notOnSaleMessage(app) });
   const live = (await subscriptions(db, account.id)).filter((s) => LIVE_STATUSES.has(s.status));
   if (live.length) return fail(409, "already_subscribed", { message: "You already have a plan. Change or cancel it in the billing portal." });
   try {

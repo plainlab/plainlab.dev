@@ -713,7 +713,7 @@
   function viewPrivacy() {
     return legalPage("Privacy notice",
       "<h2>What we store</h2><ul><li>Your email address and a hashed password (we cannot read your password).</li><li>The property details, licence details, certificate dates and notes you enter.</li><li>Whether reminder emails are on, and which reminders we have sent.</li><li>If you take a plan: which plan, its status and renewal date, and Polar's reference for you as a customer.</li></ul>" +
-      "<p>We use this only to run PlainLab Short-lets.</p>" +
+      "<p>We use this only to run PlainLab Short-lets. It shows the dates you enter. It is not legal or tax advice.</p>" +
       "<h2>Cookies</h2><p>One cookie keeps you signed in. It is not used for tracking or advertising. There are no analytics or third-party scripts, and the app loads nothing from other websites.</p>" +
       "<h2>Who else handles your data</h2><ul><li>Cloudflare runs the app and its database.</li><li>Resend delivers our emails, so it sees your email address and the email's content.</li><li>Polar takes payments, so it sees your email address and the details you give at checkout.</li></ul><p>We don't sell or share your data with anyone else.</p>" +
       "<h2>Deleting your data</h2><p>Deleting a property deletes its details and dates. To delete your whole account and everything in it, email us.</p>");

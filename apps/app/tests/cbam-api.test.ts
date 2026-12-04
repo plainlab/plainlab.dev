@@ -236,6 +236,15 @@ describe("paywall: 45 days free, then £19/month to change anything", () => {
     expect((await h.call("/checks", { cookie: a.cookie, now })).data.checks).toHaveLength(1);
   });
 
+  it("says the plan isn't available to buy yet when Polar isn't configured, in the plan card's words", async () => {
+    const h = harness();
+    await dayOneVault(h);
+    const a = await signinOn(h, DAY46);
+    const r = await h.call("/billing/checkout", h.as(a, { body: { plan: "cbam_month" }, now: DAY46 }));
+    expect(r.status).toBe(503);
+    expect(r.data).toMatchObject({ error: "billing_not_configured", message: "The plan isn't available to buy yet." });
+  });
+
   it("opens a Polar sandbox checkout for the plan, and a live subscription unlocks writing again", async () => {
     const h = harness(POLAR);
     await dayOneVault(h);

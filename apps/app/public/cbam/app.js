@@ -294,7 +294,7 @@
       "</section>";
   }
   function rowsTable(rows) {
-    return '<div class="table-wrap"><table class="data"><caption>' + plural(rows.length, "import") + ' in your log</caption><thead><tr><th scope="col">Tax-point date</th><th scope="col">Commodity code</th><th scope="col">Description</th><th scope="col">Origin</th><th scope="col" class="num">Value</th><th scope="col">Counts?</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>' +
+    return '<div class="table-wrap" tabindex="0" role="region" aria-label="Import log (scrolls sideways)"><table class="data"><caption>' + plural(rows.length, "import") + ' in your log</caption><thead><tr><th scope="col">Tax-point date</th><th scope="col">Commodity code</th><th scope="col">Description</th><th scope="col">Origin</th><th scope="col" class="num">Value</th><th scope="col">Counts?</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>' +
       rows.map(function (x) {
         var why = x.reasons.map(function (re) { return esc(re.text); }).join("; ");
         var confirming = state.confirm === "row-" + x.id;
@@ -461,7 +461,7 @@
       if (!list.length) {
         html += '<section class="panel"><p>No saved checks yet. In the <a href="#/log">import log</a>, choose "Record this check".</p></section>';
       } else {
-        html += '<div class="table-wrap"><table class="data"><caption>' + plural(list.length, "saved check") + '</caption><thead><tr><th scope="col">Recorded</th><th scope="col">As of</th><th scope="col">Monthly check</th><th scope="col">Result</th><th scope="col">Imports</th><th scope="col"><span class="sr">Download</span></th></tr></thead><tbody>' +
+        html += '<div class="table-wrap" tabindex="0" role="region" aria-label="Saved checks (scrolls sideways)"><table class="data"><caption>' + plural(list.length, "saved check") + '</caption><thead><tr><th scope="col">Recorded</th><th scope="col">As of</th><th scope="col">Monthly check</th><th scope="col">Result</th><th scope="col">Imports</th><th scope="col"><span class="sr">Download</span></th></tr></thead><tbody>' +
           list.map(function (c) {
             return "<tr><td>" + esc(fmtTime(c.saved_at)) + "</td><td>" + esc(fmtDate(c.as_of)) + "</td><td>" + esc(c.check_date ? fmtDate(c.check_date) : "None yet") + "</td><td>" + esc(c.words) +
               (c.sentence ? '<p class="why">' + esc(c.sentence) + "</p>" : "") + "</td><td>" + c.counting_count + " of " + c.row_count + " count</td>" +
@@ -599,7 +599,7 @@
     return legalPage("Privacy notice",
       "<p>This notice covers PlainLab CBAM Records. The " + ext("https://plainlab.dev/privacy/", "PlainLab privacy notice") + " covers the rest of plainlab.dev.</p>" +
       "<h2>What we store</h2><ul><li>Your email address and a hashed password (we cannot read your password).</li><li>The import rows you upload or enter: dates, commodity codes, descriptions, values, weights, countries of origin, procedures and notes.</li><li>The checks you record, with the rows behind each one.</li><li>Whether the monthly reminder is on, and which reminders we have sent.</li><li>If you take the plan: its status and renewal date, and Polar's reference for you as a customer.</li></ul>" +
-      "<p>We use this only to run PlainLab CBAM Records.</p>" +
+      "<p>We use this only to run PlainLab CBAM Records. Every result is based on what you entered. It is general information, not legal or tax advice.</p>" +
       "<h2>Cookies</h2><p>One cookie keeps you signed in. It is not used for tracking or advertising. There are no analytics or third-party scripts, and the app loads nothing from other websites.</p>" +
       "<h2>Who else handles your data</h2><ul><li>Cloudflare runs the app and its database.</li><li>Resend delivers our emails, so it sees your email address and the email's content.</li><li>Polar takes payments, so it sees your email address and the details you give at checkout.</li></ul><p>We don't sell or share your data with anyone else.</p>" +
       "<h2>Deleting your data</h2><p>You can delete rows or the whole log at any time, with or without the plan. To delete your whole account, including saved checks, email us.</p>");

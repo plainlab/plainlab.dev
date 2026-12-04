@@ -242,7 +242,7 @@ async function drive(cdp) {
   await cdp.send("Fetch.disable");
 
   // Terms and privacy: published date, no draft banner or placeholders, Polar/Resend named.
-  for (const [hash, h1, must] of [["#/terms", "Terms", ["It is not legal or tax advice.", "£9 a month or £79 a year", "stays readable, editable and exportable"]], ["#/privacy", "Privacy notice", ["Resend delivers our emails", "Polar takes payments"]]]) {
+  for (const [hash, h1, must] of [["#/terms", "Terms", ["It is not legal or tax advice.", "£9 a month or £79 a year", "stays readable, editable and exportable"]], ["#/privacy", "Privacy notice", ["Resend delivers our emails", "Polar takes payments", "It is not legal or tax advice."]]]) {
     await evaluate(`location.hash = ${JSON.stringify(hash)}`);
     await waitFor(h1Is(h1), `the ${h1} page`);
     const body = await evaluate(`document.body.innerText`);
