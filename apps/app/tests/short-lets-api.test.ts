@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { BAD_SIGNIN, handleApi, SIGNUP_REFUSED, type Env } from "../src/short-lets/api";
-import { EMAIL_FAILURE_LIMIT, SESSION_TTL_MS } from "../src/short-lets/auth";
+import { EMAIL_FAILURE_LIMIT, IP_FAILURE_LIMIT, SESSION_TTL_MS, SIGNUP_LIMIT } from "../src/short-lets/auth";
 import { createD1 } from "./d1-sqlite.mjs";
 
 const BASE = "https://app.plainlab.dev";
@@ -99,6 +99,35 @@ describe("accounts", () => {
     expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" }, now: NOW + 15 * 60_000 + 1 })).status).toBe(200);
     for (let i = 0; i < 5; i++) await signup(`u${i}@example.com`, "192.0.2.9");
     expect((await call("/signup", { body: { email: "u9@example.com", password: "a good password" }, ip: "192.0.2.9" })).status).toBe(429);
+  });
+  it("holds the sign-in limit under a burst of 30 concurrent wrong passwords", async () => {
+    await signup();
+    const burst = await Promise.all(
+      Array.from({ length: 30 }, (_, i) => call("/signin", { body: { email: "host@example.com", password: `wrong password ${i}` }, ip: `198.51.100.${i}` })),
+    );
+    const counts = burst.reduce<Record<number, number>>((m, r) => ({ ...m, [r.status]: (m[r.status] ?? 0) + 1 }), {});
+    expect(counts).toEqual({ 401: EMAIL_FAILURE_LIMIT, 429: 30 - EMAIL_FAILURE_LIMIT });
+    expect(EMAIL_FAILURE_LIMIT).toBe(5);
+    expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" } })).status).toBe(429);
+  });
+  it("holds the per-IP limit under a burst, and a success gives its slots back", async () => {
+    for (let i = 0; i < 3; i++) await signup(`u${i}@example.com`, `192.0.2.${i}`);
+    for (let i = 0; i < IP_FAILURE_LIMIT + 2; i++)
+      expect((await call("/signin", { body: { email: "u0@example.com", password: "a good password" }, ip: "198.51.100.200" })).status).toBe(200);
+    const burst = await Promise.all(
+      Array.from({ length: 40 }, (_, i) => call("/signin", { body: { email: `nobody${i}@example.com`, password: "wrong password" }, ip: "198.51.100.200" })),
+    );
+    expect(burst.filter((r) => r.status === 401)).toHaveLength(IP_FAILURE_LIMIT);
+    expect(burst.filter((r) => r.status === 429)).toHaveLength(40 - IP_FAILURE_LIMIT);
+    // A request blocked by the IP limit leaves no slot on the email.
+    expect((await call("/signin", { body: { email: "u1@example.com", password: "a good password" }, ip: "198.51.100.201" })).status).toBe(200);
+  });
+  it("holds the sign-up limit under a burst", async () => {
+    const burst = await Promise.all(
+      Array.from({ length: 12 }, (_, i) => call("/signup", { body: { email: `b${i}@example.com`, password: "a good password" }, ip: "192.0.2.50" })),
+    );
+    expect(burst.filter((r) => r.status === 201)).toHaveLength(SIGNUP_LIMIT);
+    expect(burst.filter((r) => r.status === 429)).toHaveLength(12 - SIGNUP_LIMIT);
   });
   it("expires sessions after 14 days", async () => {
     const a = await signup();

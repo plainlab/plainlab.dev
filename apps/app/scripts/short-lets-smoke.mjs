@@ -138,6 +138,16 @@ try {
   ok(wrong.res.status === 401, "wrong password → 401");
   const back = await api("/signin", { body: { email: "host@example.co.uk", password: "a long password" }, as: {} });
   ok(back.res.status === 200, "sign-in again");
+
+  // 9. Rate limit holds under concurrency: 30 parallel wrong passwords for one email → 5×401, 25×429
+  const burst = await Promise.all(
+    Array.from({ length: 30 }, (_, i) => api("/signin", { body: { email: "host@example.co.uk", password: `wrong password ${i}` }, as: {} })),
+  );
+  const counts = {};
+  for (const r of burst) counts[r.res.status] = (counts[r.res.status] ?? 0) + 1;
+  ok(counts[401] === 5 && counts[429] === 25 && burst.length === 30, `30 concurrent wrong passwords → 5×401 + 25×429 (got ${JSON.stringify(counts)})`);
+  const locked = await api("/signin", { body: { email: "host@example.co.uk", password: "a long password" }, as: {} });
+  ok(locked.res.status === 429 && locked.res.headers.get("retry-after") === "900", "right password while locked → 429 with Retry-After");
 } catch (e) {
   failures++;
   console.error(e.message ?? e);

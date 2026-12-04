@@ -8,7 +8,7 @@ import { SESSION_TTL_MS } from "../rra/auth";
 
 export {
   ATTEMPT_WINDOW_MS, EMAIL_FAILURE_LIMIT, IP_FAILURE_LIMIT, SESSION_TTL_MS, SIGNUP_LIMIT,
-  attemptKey, attemptsSince, clearAttempts, destroySession, recordAttempt,
+  attemptKey, clearAttempts, destroySession, pruneAttempts, releaseAttempts, reserveAttempt,
 } from "../rra/auth";
 
 export const SESSION_COOKIE = "__Host-sl_sid";

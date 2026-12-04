@@ -6,7 +6,7 @@ import { dummyHash, hashPassword, safeEqualString, verifyPassword } from "../rra
 import { londonToday, type ISODate } from "../rra/dates";
 import { fail, HttpError, json, readJson, sameOrigin, setCookie, UNSAFE_METHODS } from "../rra/http";
 import {
-  attemptKey, attemptsSince, clearAttempts, createSession, destroySession, getSession, recordAttempt,
+  attemptKey, clearAttempts, createSession, destroySession, getSession, pruneAttempts, releaseAttempts, reserveAttempt,
   EMAIL_FAILURE_LIMIT, IP_FAILURE_LIMIT, SESSION_COOKIE, SESSION_TTL_MS, SIGNUP_LIMIT, type Session,
 } from "./auth";
 import { councilCard, type CouncilRow } from "./council";
@@ -111,9 +111,11 @@ async function signup(ctx: Ctx): Promise<Response> {
   const { email, password, errors } = validateCredentials(await readJson(ctx.request), "signup");
   if (Object.keys(errors).length) return invalid(errors);
 
-  const ipKey = await attemptKey("signup", ctx.ip);
-  if ((await attemptsSince(ctx.db, ipKey, ctx.now)) >= SIGNUP_LIMIT) return fail(429, "rate_limited", { message: RATE_LIMITED }, { "retry-after": "900" });
-  await recordAttempt(ctx.db, [ipKey], ctx.now);
+  // The count and the insert are one statement (reserveAttempt), so a burst of concurrent sign-ups
+  // from one IP can't all pass the check before any of them is recorded.
+  await pruneAttempts(ctx.db, ctx.now);
+  if ((await reserveAttempt(ctx.db, await attemptKey("signup", ctx.ip), SIGNUP_LIMIT, ctx.now)) === null)
+    return fail(429, "rate_limited", { message: RATE_LIMITED }, { "retry-after": "900" });
 
   const refused = () => fail(409, "signup_refused", { errors: { email: SIGNUP_REFUSED } });
   if (await ctx.db.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first()) {
@@ -139,17 +141,23 @@ async function signin(ctx: Ctx): Promise<Response> {
   if (errors.email === "Enter your email address." || errors.password === "Enter your password.") return invalid(errors);
   const emailKey = await attemptKey("email", email);
   const ipKey = await attemptKey("ip", ctx.ip);
-  if ((await attemptsSince(ctx.db, emailKey, ctx.now)) >= EMAIL_FAILURE_LIMIT || (await attemptsSince(ctx.db, ipKey, ctx.now)) >= IP_FAILURE_LIMIT)
+  // Same order as RRA: every attempt takes an email slot, then an IP slot, before the password is
+  // checked, so concurrent requests get at most EMAIL_FAILURE_LIMIT password checks per email (and
+  // IP_FAILURE_LIMIT per IP). A failed attempt keeps its slots; a successful one gives them back.
+  await pruneAttempts(ctx.db, ctx.now);
+  const emailSlot = await reserveAttempt(ctx.db, emailKey, EMAIL_FAILURE_LIMIT, ctx.now);
+  const ipSlot = emailSlot === null ? null : await reserveAttempt(ctx.db, ipKey, IP_FAILURE_LIMIT, ctx.now);
+  if (emailSlot === null || ipSlot === null) {
+    if (emailSlot !== null) await releaseAttempts(ctx.db, [emailSlot]);
     return fail(429, "rate_limited", { message: RATE_LIMITED }, { "retry-after": "900" });
+  }
 
   const user = Object.keys(errors).length ? null : await ctx.db.prepare("SELECT id, password_hash FROM users WHERE email = ?").bind(email).first<{ id: number; password_hash: string }>();
   // Unknown emails still pay for one PBKDF2 run so response times don't reveal which emails exist.
   const ok = await verifyPassword(password, user?.password_hash ?? (await dummyHash()));
-  if (!user || !ok) {
-    await recordAttempt(ctx.db, [emailKey, ipKey], ctx.now);
-    return fail(401, "invalid_credentials", { message: BAD_SIGNIN });
-  }
+  if (!user || !ok) return fail(401, "invalid_credentials", { message: BAD_SIGNIN });
   await clearAttempts(ctx.db, emailKey);
+  await releaseAttempts(ctx.db, [ipSlot]);
   const { token, csrf } = await createSession(ctx.db, user.id, ctx.now);
   return json(200, { ok: true, csrf, user: { email } }, { "set-cookie": sessionCookie(token) });
 }

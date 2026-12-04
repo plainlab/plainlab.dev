@@ -141,7 +141,7 @@ cd apps/app && npx wrangler pages dev public --port 8789 --local-protocol https 
 | `GET /register`, `PUT /register/alerts` `{on}` | England register log and the alert flag. |
 | `GET /export.ics`, `GET /export.csv` | Downloads. |
 
-Security matches the RRA app: PBKDF2 passwords, a hashed session token in a `__Host-sl_sid` cookie, origin check and `X-CSRF-Token`, hashed rate-limit keys. Every query filters on the signed-in user's id, so another account's row gets a 404 (tested).
+Security matches the RRA app: PBKDF2 passwords, a hashed session token in a `__Host-sl_sid` cookie, origin check and `X-CSRF-Token`, hashed rate-limit keys, and the same atomic attempt reservation (email slot, then IP slot, then the password check; a success gives its slots back), so 30 concurrent wrong passwords for one email get 5 × 401 and 25 × 429 (tested in vitest and the smoke). Every query filters on the signed-in user's id, so another account's row gets a 404 (tested).
 
 ### Deploy (needs the owner's go; not done)
 
