@@ -339,7 +339,11 @@ try {
   ok(page.ok && html.includes('src="app.js"') && html.includes("CBAM Records"), "/cbam/ serves the app page");
   const csp = page.headers.get("content-security-policy") ?? "";
   ok(/default-src 'self'/.test(csp) && !/unsafe-inline/.test(csp), `/cbam/ has a self-only CSP (got ${csp})`);
-  for (const a of ["app.js", "app.css", "favicon.svg"]) ok((await fetch(`${BASE}/cbam/${a}`)).ok, `/cbam/${a} is served`);
+  for (const a of ["app.js", "app.css"]) ok((await fetch(`${BASE}/cbam/${a}`)).ok, `/cbam/${a} is served`);
+  // The favicon, the Outfit font and the design system are the shared ones, linked from /assets/ (shared CSS before the app's).
+  for (const a of ["/favicon.svg", "/assets/plainlab-ui.css", "/assets/fonts/outfit-latin-wght.woff2"]) ok(html.includes(`"${a}"`) && (await fetch(`${BASE}${a}`)).ok, `/cbam/ links ${a} and it is served`);
+  ok(html.indexOf("/assets/plainlab-ui.css") < html.indexOf('href="app.css"'), "/cbam/ loads plainlab-ui.css before app.css");
+  ok(!/<style|\sstyle=|\son[a-z]+=|<script>/.test(html), "/cbam/ has no inline style, script or handler");
 
   // 2. Meta with the pinned day; signed out; sign in to the PlainLab account by email code; Start.
   const meta = await api("/meta");
