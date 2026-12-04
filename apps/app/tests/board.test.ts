@@ -93,22 +93,23 @@ describe("chase list", () => {
   it("flags unregistered properties whose window has closed", () => {
     expect(computeBoard([row()], "2027-03-20")[0].chase).toEqual(["window_closed"]);
   });
-  it("orders by least time left and adds a ready-to-copy message", () => {
+  it("puts window rows first, then 28-day clocks, each by least time left, with a ready-to-copy message", () => {
     const list = chaseList(
-      computeBoard([row({ address: "A" }), row({ address: "B", status: "property_registered", registered_on: "2027-01-01" })], today),
-      "Acme Lettings",
+      computeBoard([row({ address: "B", status: "property_registered", registered_on: "2027-01-01" }), row({ address: "A" })], today),
+      { name: "Acme Lettings" },
     );
-    expect(list.map((r) => r.address)).toEqual(["B", "A"]);
-    expect(list[1].message).toContain("ends on 14 March 2027 (22 days left)");
-    expect(list[1].message).toContain("Our records show: Not started.");
-    expect(list[0].message).toContain("by 29 January 2027 (that date passed 22 days ago)");
-    expect(list[0].message.startsWith("Hi Sam,")).toBe(true);
-    expect(list[0].message.endsWith("Thanks,\nAcme Lettings")).toBe(true);
+    expect(list.map((r) => [r.address, r.group])).toEqual([["A", "window"], ["B", "clock"]]);
+    expect(list[0].message).toMatch(/^Hello Sam Patel,/);
+    expect(list[0].message).toContain("closes on 14 Mar 2027 (22 days from now)");
+    expect(list[0].message).toContain("[agency email]");
+    expect(list[1].message).toContain("that date has passed");
+    expect(list[1].message.endsWith("Thank you,\nAcme Lettings")).toBe(true);
+    expect(chaserMessage(list[0], { name: "Acme", chaser_email: "lets@acme.co.uk" })).toContain("lets@acme.co.uk");
   });
   it("never says compliant or non-compliant", () => {
     const [b] = computeBoard([row()], "2027-03-14");
-    const msg = chaserMessage(b, "Acme");
-    expect(msg).toContain("today is the last day");
+    const msg = chaserMessage(b, { name: "Acme" });
+    expect(msg).toContain("closes on 14 Mar 2027 (today)");
     expect(msg.toLowerCase()).not.toMatch(/compliant|illegal|fine/);
   });
 });

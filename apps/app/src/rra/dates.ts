@@ -71,3 +71,10 @@ export function addYears(s: ISODate, n: number): ISODate {
 export function londonToday(now: number): ISODate {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
 }
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "14 Mar 2027", the format the UI and chaser messages use. */
+export function formatShortDate(s: ISODate): string {
+  const [y, m, d] = s.split("-").map(Number);
+  return `${d} ${SHORT_MONTHS[m - 1]} ${y}`;
+}

@@ -7,14 +7,14 @@ import {
   attemptKey, attemptsSince, clearAttempts, createSession, destroySession, getSession, recordAttempt,
   EMAIL_FAILURE_LIMIT, IP_FAILURE_LIMIT, SESSION_COOKIE, SESSION_TTL_MS, SIGNUP_LIMIT, type Session,
 } from "./auth";
-import { chaseList, computeBoard, filterBoard, isSortKey, sortBoard, totalFeePence, type PropertyRow } from "./board";
+import { chaseList, computeBoard, filterBoard, firstRegistrations, isSortKey, sortBoard, totalFeePence, type BoardRow, type PropertyRow } from "./board";
 import { dummyHash, hashPassword, safeEqualString, verifyPassword } from "./crypto";
-import { isISODate, londonToday, type ISODate } from "./dates";
-import { FEE_SOURCE_URL } from "./fee";
-import { blockingErrors, boardCsv, importTemplate, MAX_IMPORT_BYTES, parseImport } from "./importer";
+import { addYears, isISODate, londonToday, parseUserDate, type ISODate } from "./dates";
+import { FEE_SOURCE_URL, formatPounds, proRatedFee } from "./fee";
+import { boardCsv, importTemplate, MAX_IMPORT_BYTES, parseImport, propertyKey, skippedRows } from "./importer";
 import { COUNCIL_SOURCE, COUNCILS, REGION_SOURCE, REGIONS } from "./regions";
 import { csvResponse, fail, HttpError, json, readCsv, readJson, sameOrigin, setCookie, UNSAFE_METHODS } from "./http";
-import { isStatus, validateLandlord, validateProperty, validateStatusFields, type Input } from "./validate";
+import { isStatus, MSG, validateLandlord, validateNote, validateProperty, validateStatusFields, type Input, type Landlord } from "./validate";
 
 export interface Env {
   RRA_DB: D1Database;
@@ -23,7 +23,7 @@ export interface Env {
 }
 
 export const API_PREFIX = "/rra/api";
-export const PRIVACY_NOTE = "Never enter GOV.UK passwords or the agent links GOV.UK sends you. This app doesn't store them.";
+export const PRIVACY_NOTE = "PlainLab never stores your GOV.UK password or the links GOV.UK sends you. Keep those in your own password manager. Only record the status and dates here.";
 
 interface Ctx {
   request: Request;
@@ -54,12 +54,16 @@ export async function handleApi(request: Request, env: Env, now = Date.now()): P
     const session = await getSession(ctx.db, request, now);
     if (path === "/session") {
       if (method !== "GET") return notAllowed("GET");
-      return json(200, session ? { ok: true, signed_in: true, ...sessionBody(session) } : { ok: true, signed_in: false });
+      if (!session) return json(200, { ok: true, signed_in: false });
+      const chase_count = (await activeBoard(ctx, session, ctx.today)).filter((r) => r.chase.length).length;
+      return json(200, { ok: true, signed_in: true, ...sessionBody(session), chase_count });
     }
     if (!session) return fail(401, "signed_out");
     if (UNSAFE_METHODS.has(method) && !safeEqualString(request.headers.get("x-csrf-token") ?? "", session.csrf)) return fail(403, "csrf");
 
     if (path === "/signout") return method === "POST" ? await signout(ctx, session) : notAllowed("POST");
+    if (path === "/account") return method === "GET" ? account(session) : method === "PATCH" ? await updateAccount(ctx, session) : notAllowed("GET, PATCH");
+    if (path === "/fee") return method === "GET" ? await feeEstimate(ctx, session) : notAllowed("GET");
     if (path === "/landlords") return method === "GET" ? await listLandlords(ctx, session) : method === "POST" ? await createLandlord(ctx, session) : notAllowed("GET, POST");
     let m = /^\/landlords\/(\d{1,12})$/.exec(path);
     if (m) {
@@ -70,9 +74,10 @@ export async function handleApi(request: Request, env: Env, now = Date.now()): P
       return notAllowed("GET, PATCH, DELETE");
     }
     if (path === "/properties") return method === "GET" ? await listProperties(ctx, session) : method === "POST" ? await createProperty(ctx, session) : notAllowed("GET, POST");
-    m = /^\/properties\/(\d{1,12})(\/status|\/history)?$/.exec(path);
+    m = /^\/properties\/(\d{1,12})(\/status|\/history|\/archive|\/restore)?$/.exec(path);
     if (m) {
       const id = Number(m[1]);
+      if (m[2] === "/archive" || m[2] === "/restore") return method === "POST" ? await setArchived(ctx, session, id, m[2] === "/archive") : notAllowed("POST");
       if (m[2] === "/status") return method === "POST" ? await changeStatus(ctx, session, id) : notAllowed("POST");
       if (m[2] === "/history") return method === "GET" ? await history(ctx, session, id) : notAllowed("GET");
       if (method === "GET") return await getProperty(ctx, session, id);
@@ -95,7 +100,7 @@ export async function handleApi(request: Request, env: Env, now = Date.now()): P
 
 const notAllowed = (allow: string) => fail(405, "method_not_allowed", {}, { allow });
 const invalid = (errors: Record<string, string>) => fail(400, "invalid", { errors });
-const sessionBody = (s: Session) => ({ csrf: s.csrf, user: { email: s.email }, agency: { name: s.agencyName }, note: PRIVACY_NOTE });
+const sessionBody = (s: Session) => ({ csrf: s.csrf, user: { email: s.email }, agency: { name: s.agencyName, chaser_email: s.chaserEmail }, note: PRIVACY_NOTE });
 const sessionCookie = (token: string) => setCookie(SESSION_COOKIE, token, Math.floor(SESSION_TTL_MS / 1000));
 
 function meta(): Response {
@@ -121,17 +126,20 @@ async function signup(ctx: Ctx): Promise<Response> {
   const { email, password } = credentials(body);
   const agencyName = typeof body.agency_name === "string" ? body.agency_name.replace(/\s+/g, " ").trim() : "";
   const errors: Record<string, string> = {};
-  if (agencyName.length < 2 || agencyName.length > 150) errors.agency_name = "Enter your agency's name (2–150 characters).";
-  if (email.length > 254 || !EMAIL_RE.test(email)) errors.email = "Enter an email address, like name@example.co.uk.";
-  if (password.length < 10) errors.password = "Use at least 10 characters.";
+  if (!agencyName) errors.agency_name = "Enter your agency name.";
+  else if (agencyName.length > 150) errors.agency_name = "Use 150 characters or fewer.";
+  if (!email) errors.email = "Enter an email address.";
+  else if (email.length > 254 || !EMAIL_RE.test(email)) errors.email = MSG.email;
+  if (password.length < 10) errors.password = "Password must be at least 10 characters.";
   else if (password.length > 256) errors.password = "Use 256 characters or fewer.";
+  if (body.terms !== true) errors.terms = "Tick the box to agree to the terms and privacy notice.";
   if (Object.keys(errors).length) return invalid(errors);
 
   const ipKey = await attemptKey("signup", ctx.ip);
   if ((await attemptsSince(ctx.db, ipKey, ctx.now)) >= SIGNUP_LIMIT) return fail(429, "rate_limited");
   await recordAttempt(ctx.db, [ipKey], ctx.now);
 
-  if (await ctx.db.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first()) return fail(409, "email_taken", { errors: { email: "An account already uses this email. Sign in instead." } });
+  if (await ctx.db.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first()) return fail(409, "email_taken", { errors: { email: TAKEN } });
   const hash = await hashPassword(password);
   const agency = await ctx.db.prepare("INSERT INTO agencies (name, created_at) VALUES (?, ?)").bind(agencyName, iso(ctx.now)).run();
   const agencyId = Number(agency.meta.last_row_id);
@@ -142,12 +150,14 @@ async function signup(ctx: Ctx): Promise<Response> {
   } catch (e) {
     // Lost a race with another sign-up for the same email.
     await ctx.db.prepare("DELETE FROM agencies WHERE id = ?").bind(agencyId).run();
-    if (String(e).includes("UNIQUE")) return fail(409, "email_taken");
+    if (String(e).includes("UNIQUE")) return fail(409, "email_taken", { errors: { email: TAKEN } });
     throw e;
   }
   const { token, csrf } = await createSession(ctx.db, userId, agencyId, ctx.now);
-  return json(201, { ok: true, csrf, user: { email }, agency: { name: agencyName }, note: PRIVACY_NOTE }, { "set-cookie": sessionCookie(token) });
+  return json(201, { ok: true, csrf, user: { email }, agency: { name: agencyName, chaser_email: null }, note: PRIVACY_NOTE }, { "set-cookie": sessionCookie(token) });
 }
+
+const TAKEN = "An account with this email already exists. Sign in instead.";
 
 async function signin(ctx: Ctx): Promise<Response> {
   const { email, password } = credentials(await readJson(ctx.request));
@@ -158,9 +168,9 @@ async function signin(ctx: Ctx): Promise<Response> {
     return fail(429, "rate_limited", {}, { "retry-after": "900" });
 
   const user = await ctx.db
-    .prepare("SELECT u.id, u.agency_id, u.password_hash, a.name AS agency_name FROM users u JOIN agencies a ON a.id = u.agency_id WHERE u.email = ?")
+    .prepare("SELECT u.id, u.agency_id, u.password_hash, a.name AS agency_name, a.chaser_email FROM users u JOIN agencies a ON a.id = u.agency_id WHERE u.email = ?")
     .bind(email)
-    .first<{ id: number; agency_id: number; password_hash: string; agency_name: string }>();
+    .first<{ id: number; agency_id: number; password_hash: string; agency_name: string; chaser_email: string | null }>();
   // Unknown emails still pay for one PBKDF2 run so response times don't reveal which emails exist.
   const ok = await verifyPassword(password, user?.password_hash ?? (await dummyHash()));
   if (!user || !ok) {
@@ -169,7 +179,24 @@ async function signin(ctx: Ctx): Promise<Response> {
   }
   await clearAttempts(ctx.db, emailKey);
   const { token, csrf } = await createSession(ctx.db, user.id, user.agency_id, ctx.now);
-  return json(200, { ok: true, csrf, user: { email }, agency: { name: user.agency_name }, note: PRIVACY_NOTE }, { "set-cookie": sessionCookie(token) });
+  return json(200, { ok: true, csrf, user: { email }, agency: { name: user.agency_name, chaser_email: user.chaser_email }, note: PRIVACY_NOTE }, { "set-cookie": sessionCookie(token) });
+}
+
+const account = (s: Session) => json(200, { ok: true, user: { email: s.email }, agency: { name: s.agencyName, chaser_email: s.chaserEmail } });
+
+/** Agency name and the email quoted in chaser messages. The sign-in email is not editable here. */
+async function updateAccount(ctx: Ctx, s: Session): Promise<Response> {
+  const body = await readJson(ctx.request);
+  const name = typeof body.agency_name === "string" ? body.agency_name.replace(/\s+/g, " ").trim() : s.agencyName;
+  const chaser = typeof body.chaser_email === "string" ? body.chaser_email.trim().toLowerCase() : s.chaserEmail ?? "";
+  const errors: Record<string, string> = {};
+  if (!name) errors.agency_name = "Enter your agency name.";
+  else if (name.length > 150) errors.agency_name = "Use 150 characters or fewer.";
+  if (!chaser) errors.chaser_email = "Enter an email address.";
+  else if (chaser.length > 254 || !EMAIL_RE.test(chaser)) errors.chaser_email = MSG.email;
+  if (Object.keys(errors).length) return invalid(errors);
+  await ctx.db.prepare("UPDATE agencies SET name = ?, chaser_email = ? WHERE id = ?").bind(name, chaser, s.agencyId).run();
+  return json(200, { ok: true, user: { email: s.email }, agency: { name, chaser_email: chaser } });
 }
 
 async function signout(ctx: Ctx, s: Session): Promise<Response> {
@@ -184,11 +211,12 @@ const LANDLORD_COLS = "id, name, email, phone, landlord_number, created_at, upda
 async function listLandlords(ctx: Ctx, s: Session): Promise<Response> {
   const { results } = await ctx.db
     .prepare(`SELECT l.id, l.name, l.email, l.phone, l.landlord_number, l.created_at, l.updated_at,
-                (SELECT COUNT(*) FROM properties p WHERE p.landlord_id = l.id AND p.agency_id = l.agency_id) AS property_count
+                (SELECT COUNT(*) FROM properties p WHERE p.landlord_id = l.id AND p.agency_id = l.agency_id AND p.archived_at IS NULL) AS property_count
               FROM landlords l WHERE l.agency_id = ? ORDER BY l.name COLLATE NOCASE, l.id`)
     .bind(s.agencyId)
-    .all();
-  return json(200, { ok: true, landlords: results });
+    .all<{ id: number }>();
+  const renewals = renewalDates(await agencyRows(ctx, s, "all"));
+  return json(200, { ok: true, landlords: results.map((l) => ({ ...l, renewal_date: renewals.get(l.id) ?? null })) });
 }
 
 async function findLandlord(ctx: Ctx, s: Session, id: number) {
@@ -198,6 +226,12 @@ async function findLandlord(ctx: Ctx, s: Session, id: number) {
 }
 
 const isUniqueError = (e: unknown) => /UNIQUE/i.test(String(e));
+const LANDLORD_TAKEN = "Another landlord already uses this email.";
+
+/** One year from each landlord's first property registration (archived properties still count: archiving only hides a row here). */
+function renewalDates(rows: PropertyRow[]): Map<number, ISODate> {
+  return new Map([...firstRegistrations(rows)].map(([id, first]) => [id, addYears(first, 1)]));
+}
 
 async function createLandlord(ctx: Ctx, s: Session): Promise<Response> {
   const v = validateLandlord(await readJson(ctx.request));
@@ -210,15 +244,16 @@ async function createLandlord(ctx: Ctx, s: Session): Promise<Response> {
       .run();
     return json(201, { ok: true, landlord: await findLandlord(ctx, s, Number(r.meta.last_row_id)) });
   } catch (e) {
-    if (isUniqueError(e)) return fail(409, "duplicate", { errors: { email: "You already have a landlord with this email." } });
+    if (isUniqueError(e)) return fail(409, "duplicate", { errors: { email: LANDLORD_TAKEN } });
     throw e;
   }
 }
 
 async function getLandlord(ctx: Ctx, s: Session, id: number): Promise<Response> {
   const landlord = await findLandlord(ctx, s, id);
-  const { results } = await ctx.db.prepare(`${PROPERTY_SELECT} WHERE p.agency_id = ? AND p.landlord_id = ? ORDER BY p.address COLLATE NOCASE`).bind(s.agencyId, id).all();
-  return json(200, { ok: true, landlord, properties: results });
+  const board = (await fullBoard(ctx, s, ctx.today)).filter((r) => r.landlord_id === id);
+  const properties = board.filter((r) => !r.archived_at).sort((a, b) => a.address.localeCompare(b.address, "en-GB"));
+  return json(200, { ok: true, landlord: { ...landlord, renewal_date: board[0]?.renewal_date ?? null }, properties, archived_count: board.length - properties.length });
 }
 
 async function updateLandlord(ctx: Ctx, s: Session, id: number): Promise<Response> {
@@ -232,7 +267,7 @@ async function updateLandlord(ctx: Ctx, s: Session, id: number): Promise<Respons
       .bind(l.name, l.email, l.phone, l.landlord_number, iso(ctx.now), id, s.agencyId)
       .run();
   } catch (e) {
-    if (isUniqueError(e)) return fail(409, "duplicate", { errors: { email: "You already have a landlord with this email." } });
+    if (isUniqueError(e)) return fail(409, "duplicate", { errors: { email: LANDLORD_TAKEN } });
     throw e;
   }
   return json(200, { ok: true, landlord: await findLandlord(ctx, s, id) });
@@ -249,7 +284,8 @@ async function deleteLandlord(ctx: Ctx, s: Session, id: number): Promise<Respons
 // ---------- properties ----------
 
 const PROPERTY_SELECT = `SELECT p.id, p.landlord_id, l.name AS landlord_name, l.email AS landlord_email, p.address, p.postcode, p.council,
-  p.region, p.let_status, p.status, p.registered_on, p.record_completed_on, p.property_number, p.notes, p.created_at, p.updated_at
+  p.region, p.let_status, p.status, p.registered_on, p.record_completed_on, p.property_number, p.notes, p.archived_at, p.created_at, p.updated_at,
+  l.landlord_number AS landlord_number
   FROM properties p JOIN landlords l ON l.id = p.landlord_id AND l.agency_id = p.agency_id`;
 
 async function findProperty(ctx: Ctx, s: Session, id: number): Promise<PropertyRow & Record<string, unknown>> {
@@ -258,10 +294,35 @@ async function findProperty(ctx: Ctx, s: Session, id: number): Promise<PropertyR
   return row;
 }
 
-async function agencyRows(ctx: Ctx, s: Session): Promise<PropertyRow[]> {
-  const { results } = await ctx.db.prepare(`${PROPERTY_SELECT} WHERE p.agency_id = ? ORDER BY p.id`).bind(s.agencyId).all<PropertyRow>();
+type Row = PropertyRow & { archived_at: string | null; landlord_number: string | null };
+
+/** The agency's properties: "active" (default), "archived" only, or "all". */
+async function agencyRows(ctx: Ctx, s: Session, which: "active" | "archived" | "all" = "active"): Promise<Row[]> {
+  const where = which === "active" ? " AND p.archived_at IS NULL" : which === "archived" ? " AND p.archived_at IS NOT NULL" : "";
+  const { results } = await ctx.db.prepare(`${PROPERTY_SELECT} WHERE p.agency_id = ?${where} ORDER BY p.id`).bind(s.agencyId).all<Row>();
   return results;
 }
+
+/**
+ * The board for every property, archived ones included, so a landlord's renewal date (and fee
+ * estimate) doesn't change when one of their properties is archived; callers then pick what to show.
+ */
+async function fullBoard(ctx: Ctx, s: Session, today: ISODate): Promise<(BoardRow & Row)[]> {
+  return computeBoard(await agencyRows(ctx, s, "all"), today) as (BoardRow & Row)[];
+}
+const activeBoard = async (ctx: Ctx, s: Session, today: ISODate) => (await fullBoard(ctx, s, today)).filter((r) => !r.archived_at);
+
+/** Same address and postcode (ignoring case and spacing) already in this agency, archived ones included. */
+async function duplicateOf(ctx: Ctx, s: Session, address: string, postcode: string, exceptId?: number): Promise<{ id: number; archived_at: string | null } | null> {
+  const { results } = await ctx.db
+    .prepare("SELECT id, address, postcode, archived_at FROM properties WHERE agency_id = ? AND postcode = ?")
+    .bind(s.agencyId, postcode)
+    .all<{ id: number; address: string; postcode: string; archived_at: string | null }>();
+  const key = propertyKey(address, postcode);
+  return results.find((r) => r.id !== exceptId && propertyKey(r.address, r.postcode) === key) ?? null;
+}
+const duplicateError = (d: { archived_at: string | null }) =>
+  d.archived_at ? "A property with this address and postcode is archived. Restore it from the Archived filter on the board." : MSG.duplicate;
 
 /** The landlord must exist and belong to this agency. */
 async function checkLandlordId(ctx: Ctx, s: Session, raw: unknown): Promise<number | null> {
@@ -272,16 +333,49 @@ async function checkLandlordId(ctx: Ctx, s: Session, raw: unknown): Promise<numb
 }
 
 async function listProperties(ctx: Ctx, s: Session): Promise<Response> {
-  return json(200, { ok: true, properties: await agencyRows(ctx, s) });
+  return json(200, { ok: true, properties: await agencyRows(ctx, s, ctx.url.searchParams.get("archived") === "1" ? "archived" : "active") });
 }
 
+/**
+ * Adds a property for an existing landlord (`landlord_id`) or, with `new_landlord: {name, email,
+ * phone, landlord_number}`, for a landlord created at the same time. Errors for the new landlord's
+ * fields come back as `new_landlord.<field>`.
+ */
 async function createProperty(ctx: Ctx, s: Session): Promise<Response> {
   const body = await readJson(ctx.request);
-  const landlordId = await checkLandlordId(ctx, s, body.landlord_id);
+  const errors: Record<string, string> = {};
+  let landlordId: number | null = null;
+  let newLandlord: Landlord | null = null;
+  if (body.new_landlord && typeof body.new_landlord === "object") {
+    const l = validateLandlord(body.new_landlord as Input);
+    if (!l.ok) for (const [k, m] of Object.entries(l.errors)) errors[`new_landlord.${k}`] = m;
+    else if (await ctx.db.prepare("SELECT 1 FROM landlords WHERE agency_id = ? AND email = ?").bind(s.agencyId, l.value.email).first())
+      errors["new_landlord.email"] = "A landlord with this email already exists. Choose them from the list.";
+    else newLandlord = l.value;
+  } else {
+    landlordId = await checkLandlordId(ctx, s, body.landlord_id);
+    if (landlordId === null) errors.landlord_id = "Choose a landlord or add a new one.";
+  }
   const v = validateProperty(body, ctx.today);
-  const errors = { ...(v.ok ? {} : v.errors), ...(landlordId === null ? { landlord_id: "Pick one of your landlords." } : {}) };
-  if (!v.ok || landlordId === null) return invalid(errors);
+  if (!v.ok) Object.assign(errors, v.errors);
+  else {
+    const dup = await duplicateOf(ctx, s, v.value.address, v.value.postcode);
+    if (dup) errors.address = duplicateError(dup);
+  }
+  if (!v.ok || Object.keys(errors).length) return invalid(errors);
   const p = v.value;
+  if (newLandlord) {
+    try {
+      const r = await ctx.db
+        .prepare("INSERT INTO landlords (agency_id, name, email, phone, landlord_number, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind(s.agencyId, newLandlord.name, newLandlord.email, newLandlord.phone, newLandlord.landlord_number, iso(ctx.now), iso(ctx.now))
+        .run();
+      landlordId = Number(r.meta.last_row_id);
+    } catch (e) {
+      if (isUniqueError(e)) return invalid({ "new_landlord.email": "A landlord with this email already exists. Choose them from the list." });
+      throw e;
+    }
+  }
   const r = await ctx.db
     .prepare(`INSERT INTO properties (agency_id, landlord_id, address, postcode, council, region, let_status, status, registered_on,
                 record_completed_on, property_number, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -292,8 +386,33 @@ async function createProperty(ctx: Ctx, s: Session): Promise<Response> {
   return json(201, { ok: true, property: await findProperty(ctx, s, id) });
 }
 
+/** The property with its board facts (window, 28-day clock, renewal date, fee estimate). */
 async function getProperty(ctx: Ctx, s: Session, id: number): Promise<Response> {
-  return json(200, { ok: true, property: await findProperty(ctx, s, id) });
+  await findProperty(ctx, s, id);
+  const today = asOf(ctx);
+  const row = (await fullBoard(ctx, s, today)).find((r) => r.id === id)!;
+  return json(200, { ok: true, as_of: today, property: row });
+}
+
+/**
+ * "If registered on" calculator for the property page: GOV.UK's formula for a trial date, anchored to
+ * the landlord's first registration when that is earlier. Nothing is saved.
+ */
+async function feeEstimate(ctx: Ctx, s: Session): Promise<Response> {
+  const q = ctx.url.searchParams;
+  const date = parseUserDate(q.get("registered_on") ?? "");
+  if (!date) return invalid({ registered_on: "Enter a real date, like 15/12/2026." });
+  if (date < "2026-12-15") return invalid({ registered_on: "Enter a date on or after 15 Dec 2026." });
+  let first: ISODate = date;
+  const pid = q.get("property_id");
+  if (pid && /^\d{1,12}$/.test(pid)) {
+    const p = await findProperty(ctx, s, Number(pid));
+    const others = (await agencyRows(ctx, s, "all")).filter((r) => r.landlord_id === p.landlord_id && r.id !== p.id && (r.status === "property_registered" || r.status === "record_complete"));
+    const earliest = firstRegistrations(others).get(p.landlord_id);
+    if (earliest && earliest < first) first = earliest;
+  }
+  const fee = proRatedFee(date, first);
+  return json(200, { ok: true, registered_on: date, renewal_anchor: first, fee_pence: fee.pence, fee: formatPounds(fee.pence), label: "Estimate, from GOV.UK's formula", source: FEE_SOURCE_URL });
 }
 
 async function updateProperty(ctx: Ctx, s: Session, id: number): Promise<Response> {
@@ -301,8 +420,12 @@ async function updateProperty(ctx: Ctx, s: Session, id: number): Promise<Respons
   const body = await readJson(ctx.request);
   const landlordId = body.landlord_id === undefined ? current.landlord_id : await checkLandlordId(ctx, s, body.landlord_id);
   const v = validateProperty({ ...current, ...body }, ctx.today);
-  const errors = { ...(v.ok ? {} : v.errors), ...(landlordId === null ? { landlord_id: "Pick one of your landlords." } : {}) };
-  if (!v.ok || landlordId === null) return invalid(errors);
+  const errors: Record<string, string> = { ...(v.ok ? {} : v.errors), ...(landlordId === null ? { landlord_id: "Choose a landlord or add a new one." } : {}) };
+  if (v.ok) {
+    const dup = await duplicateOf(ctx, s, v.value.address, v.value.postcode, id);
+    if (dup) errors.address = duplicateError(dup);
+  }
+  if (!v.ok || landlordId === null || Object.keys(errors).length) return invalid(errors);
   const p = v.value;
   await ctx.db
     .prepare(`UPDATE properties SET landlord_id = ?, address = ?, postcode = ?, council = ?, region = ?, let_status = ?, status = ?, registered_on = ?,
@@ -310,6 +433,19 @@ async function updateProperty(ctx: Ctx, s: Session, id: number): Promise<Respons
     .bind(landlordId, p.address, p.postcode, p.council, p.region, p.let_status, p.status, p.registered_on, p.record_completed_on, p.property_number, p.notes, iso(ctx.now), id, s.agencyId)
     .run();
   if (p.status !== current.status) await logStatus(ctx, s, id, current.status, p.status);
+  return json(200, { ok: true, property: await findProperty(ctx, s, id) });
+}
+
+/** Archive (soft delete, can be undone) or restore. Archived properties leave the board, chase list and fees. */
+async function setArchived(ctx: Ctx, s: Session, id: number, archive: boolean): Promise<Response> {
+  const current = await findProperty(ctx, s, id);
+  if (archive) {
+    if (!current.archived_at) await ctx.db.prepare("UPDATE properties SET archived_at = ? WHERE id = ? AND agency_id = ?").bind(iso(ctx.now), id, s.agencyId).run();
+  } else if (current.archived_at) {
+    const dup = await duplicateOf(ctx, s, current.address, current.postcode, id);
+    if (dup) return invalid({ address: "Another property with this address and postcode is on your board, so this one can't be restored." });
+    await ctx.db.prepare("UPDATE properties SET archived_at = NULL WHERE id = ? AND agency_id = ?").bind(id, s.agencyId).run();
+  }
   return json(200, { ok: true, property: await findProperty(ctx, s, id) });
 }
 
@@ -337,9 +473,9 @@ async function changeStatus(ctx: Ctx, s: Session, id: number): Promise<Response>
   const errors: Record<string, string> = v.ok ? {} : { ...v.errors };
   let notes = current.notes;
   if (body.note !== undefined) {
-    const n = typeof body.note === "string" ? body.note.trim() : "";
-    if (n.length > 2000) errors.note = "Use 2,000 characters or fewer.";
-    notes = n || null;
+    const n = validateNote(body.note);
+    if (!n.ok) errors.note = n.error;
+    else notes = n.value;
   }
   if (!v.ok || Object.keys(errors).length) return invalid(errors);
   const f = v.value;
@@ -384,22 +520,27 @@ async function filteredBoard(ctx: Ctx, s: Session) {
   if (status !== undefined && !isStatus(status)) throw new HttpError(400, "invalid", { errors: { status: "Unknown status." } });
   const sort = q.get("sort") || "window_closes";
   if (!isSortKey(sort)) throw new HttpError(400, "invalid", { errors: { sort: "Unknown sort column." } });
-  const rows = filterBoard(computeBoard(await agencyRows(ctx, s), today), {
+  const archived = q.get("archived") === "1";
+  const all = await fullBoard(ctx, s, today);
+  const scope = all.filter((r) => (archived ? !!r.archived_at : !r.archived_at));
+  const rows = filterBoard(scope, {
     region: q.get("region") || undefined,
     status,
     due30: q.get("due30") === "1",
     overdue28: q.get("overdue28") === "1",
   });
-  return { today, rows: sortBoard(rows, sort, q.get("dir") === "desc" ? "desc" : "asc") };
+  return { today, archived, inScope: scope.length, rows: sortBoard(rows, sort, q.get("dir") === "desc" ? "desc" : "asc") };
 }
 
 async function board(ctx: Ctx, s: Session): Promise<Response> {
-  const { today, rows } = await filteredBoard(ctx, s);
+  const { today, rows, inScope, archived } = await filteredBoard(ctx, s);
+  const registered = rows.filter((r) => r.fee_basis === "registered");
   return json(200, {
     ok: true,
     as_of: today,
+    archived,
     rows,
-    totals: { properties: rows.length, fee_estimate_pence: totalFeePence(rows) },
+    totals: { properties: rows.length, in_scope: inScope, registered: registered.length, fee_estimate_pence: totalFeePence(registered) },
     fee_label: "Estimate, from GOV.UK's formula",
     sources: { regions: REGION_SOURCE.url, fee: FEE_SOURCE_URL },
   });
@@ -407,8 +548,9 @@ async function board(ctx: Ctx, s: Session): Promise<Response> {
 
 async function chase(ctx: Ctx, s: Session): Promise<Response> {
   const today = asOf(ctx);
-  const rows = chaseList(computeBoard(await agencyRows(ctx, s), today), s.agencyName);
-  return json(200, { ok: true, as_of: today, rows });
+  const active = await activeBoard(ctx, s, today);
+  const rows = chaseList(active, { name: s.agencyName, chaser_email: s.chaserEmail });
+  return json(200, { ok: true, as_of: today, properties: active.length, chaser_email: s.chaserEmail, rows });
 }
 
 async function exportCsv(ctx: Ctx, s: Session): Promise<Response> {
@@ -417,22 +559,44 @@ async function exportCsv(ctx: Ctx, s: Session): Promise<Response> {
 }
 
 /**
- * Imports landlords and properties from CSV. All-or-nothing: if any row has an error nothing is
- * saved and every error comes back with its line number. `?dry_run=1` only validates.
- * Landlords are matched to existing ones by email (existing details are kept).
+ * Imports landlords and properties from CSV. Rows with problems are skipped and reported with their
+ * spreadsheet row number; the other rows are imported in one batch (one D1 transaction). Every
+ * imported property starts as "Not started". Landlords are matched by email (existing details are
+ * kept). A row whose address and postcode is already on the board is a problem, so an import never
+ * changes an existing property. `?dry_run=1` only checks.
  */
 async function importCsv(ctx: Ctx, s: Session): Promise<Response> {
   const text = await readCsv(ctx.request, MAX_IMPORT_BYTES);
-  const { rows, errors } = parseImport(text, ctx.today);
-  const blocking = blockingErrors(errors);
-  if (blocking.length) return fail(400, "invalid_rows", { errors });
-  const landlords = new Map(rows.map((r) => [r.landlord.email, r.landlord]));
-  if (ctx.url.searchParams.get("dry_run") === "1") return json(200, { ok: true, dry_run: true, landlords: landlords.size, properties: rows.length, warnings: errors });
+  const existing = new Set((await agencyRows(ctx, s, "all")).map((r) => propertyKey(r.address, r.postcode)));
+  const result = parseImport(text, ctx.today, existing);
+  if (result.fatal) return fail(400, "invalid_file", { message: result.fatal });
+  const { rows, errors, total } = result;
+  const emails = [...new Set(rows.map((r) => r.landlord.email))];
+  const known = new Set<string>();
+  for (let i = 0; i < emails.length; i += 50) {
+    const chunk = emails.slice(i, i + 50);
+    const { results } = await ctx.db
+      .prepare(`SELECT email FROM landlords WHERE agency_id = ? AND email IN (${chunk.map(() => "?").join(", ")})`)
+      .bind(s.agencyId, ...chunk)
+      .all<{ email: string }>();
+    for (const r of results) known.add(r.email);
+  }
+  const summary = {
+    total,
+    ready: rows.length,
+    skipped: skippedRows(errors).size,
+    new_landlords: emails.filter((e) => !known.has(e)).length,
+    matched_landlords: emails.filter((e) => known.has(e)).length,
+    errors,
+  };
+  if (ctx.url.searchParams.get("dry_run") === "1" || !rows.length) return json(200, { ok: true, dry_run: ctx.url.searchParams.get("dry_run") === "1", imported: 0, ...summary });
 
   const db = ctx.db;
   const now = iso(ctx.now);
   const stmts: D1PreparedStatement[] = [];
-  for (const l of landlords.values())
+  const firstRow = new Map<string, Landlord>();
+  for (const r of rows) if (!firstRow.has(r.landlord.email)) firstRow.set(r.landlord.email, r.landlord);
+  for (const l of firstRow.values())
     stmts.push(
       db.prepare("INSERT INTO landlords (agency_id, name, email, phone, landlord_number, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (agency_id, email) DO NOTHING")
         .bind(s.agencyId, l.name, l.email, l.phone, l.landlord_number, now, now),
@@ -447,8 +611,7 @@ async function importCsv(ctx: Ctx, s: Session): Promise<Response> {
         .bind(s.agencyId, p.status, s.userId, now),
     );
   }
-  // One batch = one transaction in D1: either every row is saved or none.
+  // One batch = one transaction in D1: the ready rows are saved together or not at all.
   await db.batch(stmts);
-  return json(200, { ok: true, landlords: landlords.size, properties: rows.length, warnings: errors });
+  return json(200, { ok: true, dry_run: false, imported: rows.length, ...summary });
 }
-

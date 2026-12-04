@@ -71,3 +71,10 @@ export function findCouncil(input: string): Council | null {
 }
 
 export const regionForCouncil = (input: string): string | null => findCouncil(input)?.region ?? null;
+
+/** For "not in the council list" messages: the first council whose name starts with the input's first word. */
+export function suggestCouncil(input: string): Council | null {
+  const first = norm(input).split(" ")[0];
+  if (!first) return null;
+  return COUNCILS.find((c) => norm(c.name).startsWith(first)) ?? null;
+}

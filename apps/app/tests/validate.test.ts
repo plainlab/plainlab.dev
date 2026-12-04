@@ -51,7 +51,7 @@ describe("validateProperty", () => {
   it("rejects councils that aren't on GOV.UK's list", () => {
     const r = validateProperty({ ...prop, council: "Cardiff Council" }, TODAY);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.council).toMatch(/GOV.UK's list/);
+    if (!r.ok) expect(r.errors.council).toMatch(/Find your local council/);
   });
   it("accepts let status words with spaces", () => {
     const r = validateProperty({ ...prop, let_status: "Becoming let" }, TODAY);

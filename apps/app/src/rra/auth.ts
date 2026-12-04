@@ -23,6 +23,7 @@ export interface Session {
   csrf: string;
   email: string;
   agencyName: string;
+  chaserEmail: string | null;
 }
 
 export async function createSession(db: D1Database, userId: number, agencyId: number, now: number): Promise<{ token: string; csrf: string }> {
@@ -42,18 +43,18 @@ export async function getSession(db: D1Database, request: Request, now: number):
   const tokenHash = await sha256Hex(token);
   const row = await db
     .prepare(
-      `SELECT s.user_id, s.agency_id, s.csrf_token, s.expires_at, u.email, a.name AS agency_name
+      `SELECT s.user_id, s.agency_id, s.csrf_token, s.expires_at, u.email, a.name AS agency_name, a.chaser_email
        FROM sessions s JOIN users u ON u.id = s.user_id AND u.agency_id = s.agency_id JOIN agencies a ON a.id = s.agency_id
        WHERE s.token_hash = ?`,
     )
     .bind(tokenHash)
-    .first<{ user_id: number; agency_id: number; csrf_token: string; expires_at: number; email: string; agency_name: string }>();
+    .first<{ user_id: number; agency_id: number; csrf_token: string; expires_at: number; email: string; agency_name: string; chaser_email: string | null }>();
   if (!row) return null;
   if (row.expires_at < now) {
     await db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run();
     return null;
   }
-  return { tokenHash, userId: row.user_id, agencyId: row.agency_id, csrf: row.csrf_token, email: row.email, agencyName: row.agency_name };
+  return { tokenHash, userId: row.user_id, agencyId: row.agency_id, csrf: row.csrf_token, email: row.email, agencyName: row.agency_name, chaserEmail: row.chaser_email };
 }
 
 export const destroySession = (db: D1Database, tokenHash: string) => db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run();

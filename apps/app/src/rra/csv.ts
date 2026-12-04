@@ -1,7 +1,11 @@
 // RFC 4180 CSV reading and writing, enough for spreadsheets saved from Excel, Numbers and Sheets.
 
-/** Parses CSV text into rows of cells. Handles quotes, doubled quotes, CRLF/LF/CR and a UTF-8 BOM. */
-export function parseCsv(text: string): string[][] {
+/**
+ * Parses CSV text into rows of cells. Handles quotes, doubled quotes, CRLF/LF/CR and a UTF-8 BOM.
+ * Blank lines are dropped unless `keepBlank` is set (the importer keeps them so row numbers match
+ * the spreadsheet).
+ */
+export function parseCsv(text: string, keepBlank = false): string[][] {
   const s = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const rows: string[][] = [];
   let row: string[] = [];
@@ -28,7 +32,7 @@ export function parseCsv(text: string): string[][] {
   }
   if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
   // Drop blank lines (a row with one empty cell), common at the end of saved files.
-  return rows.filter((r) => !(r.length === 1 && r[0].trim() === ""));
+  return keepBlank ? rows : rows.filter((r) => !(r.length === 1 && r[0].trim() === ""));
 }
 
 /**
@@ -43,3 +47,5 @@ export function csvCell(v: unknown): string {
 }
 
 export const toCsv = (rows: unknown[][]): string => rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+
+export const isBlankRow = (r: string[]) => r.every((c) => c.trim() === "");
