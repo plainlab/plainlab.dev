@@ -2,34 +2,46 @@ import { join } from "node:path";
 import { defineDemo } from "@plaintake/scenario";
 
 /**
- * CBAM: the free threshold calculator, then the CBAM Records vault and its free 45 days, in about 80 seconds.
+ * CBAM Records, v2: the problem and its cost, the job end to end, the free 45 days and the
+ * paywall, then the price against that cost. About 85 seconds.
  *
- * Recorded against `demos/stage.mjs`: the static site (where the calculator lives) on
- * http://localhost:8812, the app on http://localhost:8811. The stage rewrites the site's links to
- * https://app.plainlab.dev so "Start the vault free" opens the local app; nothing reaches the live one.
- * Day 1 of the vault is 4 Jan 2027 (CBAM_TEST_TODAY, localhost only); the `day-46` step moves it to
- * 18 Feb 2027 by POSTing to the stage's `/__demo/day/46`, which restarts wrangler on the same
- * database inside a narrated step, so the video never sits silent and frozen.
+ * Recorded against the local build served by `demos/stage.mjs` (http://localhost:8811), with
+ * fresh local D1s, the localhost-only fake Google picker (FAKE_GOOGLE=1) and the localhost-only
+ * test dates: day 1 of the vault is 4 Jan 2027 (CBAM_TEST_TODAY), and the `day-46` step moves it
+ * to 18 Feb 2027 by POSTing to the stage's `/__demo/day/46`, which restarts wrangler on the same
+ * databases.
  *
- * All data is the calculator's own "Try fake sample data" (every row says "fake sample").
- * assets/cbam-imports.csv is that sample exported with the calculator's "Export CSV" button: the
- * browser in a recording can't keep a download, so the vault uploads the same file from disk.
- * Billing is not configured locally, so the plan shows "The plan isn't available to buy yet" and
- * nothing is charged or faked.
+ * Pinned clock: nothing on screen shows the real date. The browser clock is fixed to the test day
+ * (`page.clock.setFixedTime`), and the one server value that still uses the real clock, a saved
+ * check's `saved_at`, is rewritten to the test day in the API responses the page receives
+ * (`page.route`, this recording only; the app and its database are not changed).
  *
- * Subtitles are captions; the voice reads them through `pronunciations` (checked against
- * PlainTake's phonemizer, see demos/README.md). The narration says nothing about liability or
- * registration dates; it reads only what the app shows, and says "general information, not tax
- * advice" like every screen does.
+ * The opening and closing slides are static pages in demos/slides, served by the stage. Every
+ * number on them is from research/wtp/cbam.md, section 4, re-checked against its source on
+ * 4 December 2026, and each carries its source line. The narration never says "you are liable",
+ * never gives a fine for missing the monthly check (the £500 is for not keeping records), and
+ * quotes no broker prices or hours saved.
+ *
+ * Everything else on screen is invented: Sam Taylor (the fake Google account) and the imports,
+ * which are the calculator's "fake sample" rows (assets/cbam-imports.csv, every row says so).
+ * Billing is not configured locally, so the plan isn't on sale and nothing is charged or faked.
+ *
+ * Subtitles are written as captions; the voice reads them through `pronunciations` below (see
+ * demos/README.md for how each one was checked).
  */
 
 const ASSETS = join(import.meta.dirname, "assets");
 let base = "http://localhost:8811";
 
+/** The test days, as the browser sees them. Day 1 matches CBAM_TEST_TODAY in demos/stage.mjs. */
+const DAY_1 = "2027-01-04";
+const DAY_46 = "2027-02-18";
+const at = (day: string, time: string) => new Date(`${day}T${time}:00Z`);
+
 export default defineDemo({
   schema: "agent-demo.scenario/v1",
-  id: "cbam",
-  title: "UK CBAM threshold check, from free calculator to CBAM Records",
+  id: "cbam-v2",
+  title: "CBAM Records: what the UK CBAM check asks of importers, and what the vault costs",
   language: "en",
   viewport: { width: 1920, height: 1080, deviceScaleFactor: 1 },
   locale: "en-US",
@@ -38,25 +50,27 @@ export default defineDemo({
   reducedMotion: "reduce",
 
   pronunciations: {
+    "app.plainlab.dev": "app dot plain lab dot dev",
+    "1 January 2027": "the first of January, twenty twenty seven",
+    "1 March 2028": "the first of March, twenty twenty eight",
+    PlainLab: "Plain Lab",
     CBAM: "C BAM",
     HMRC: "H M R C",
     CSV: "C S V",
-    PlainLab: "Plain Lab",
     Records: "reckerds",
+    Oremly: "Orrem-lee",
+    Dubrink: "Doo-brink",
+    "1,990": "one thousand, nine hundred and ninety pounds",
     "50,000": "fifty thousand pounds",
-    "42,600": "forty two thousand six hundred pounds",
+    "149": "a hundred and forty-nine pounds",
+    "500": "five hundred pounds",
     "19": "nineteen pounds",
-    "1 March 2028": "the first of March, twenty twenty eight",
-    "12-month": "twelve month",
+    "80": "eighty percent",
   },
 
-  intro: {
-    lines: ["CBAM Records", "For UK importers"],
-    narration: "The UK CBAM threshold, checked and kept on file.",
-    durationMs: 2_500,
-  },
+  speech: { speed: 1.2 },
 
-  camera: { maxZoom: 1.35, minDwellMs: 900 },
+  camera: { maxZoom: 1.2, margin: 0.6, minDwellMs: 1_000 },
 
   // From day 46, recording a check is a 402 from the API, which Chromium logs as a failed resource.
   allowedConsoleErrors: [
@@ -65,130 +79,115 @@ export default defineDemo({
 
   async warmup({ page, demo, baseURL }) {
     base = baseURL;
-    const site = baseURL.replace(/:8811\b/, ":8812");
-    await page.goto(`${site}/cbam/calculator/`, { waitUntil: "load" });
+    await page.clock.setFixedTime(at(DAY_1, "09:30"));
+    // A saved check's time comes from the server's real clock; show it on the test day instead.
+    await page.route("**/cbam/api/**", async (route) => {
+      const response = await route.fetch();
+      if (!(response.headers()["content-type"] ?? "").includes("application/json")) return route.fulfill({ response });
+      const body = (await response.text()).replace(/"saved_at":"\d{4}-\d\d-\d\dT[^"]*"/g, `"saved_at":"${DAY_1}T09:42:00.000Z"`);
+      return route.fulfill({ response, body });
+    });
+    await page.goto(`${baseURL}/__demo/slides/cbam-problem.html`, { waitUntil: "load" });
     await demo.waitFor({
-      id: "calculator-ready",
-      title: "The calculator is up",
+      id: "slide-ready",
+      title: "The problem slide is up",
       timeoutMs: 30_000,
-      until: () => page.getByRole("button", { name: "Try fake sample data" }).waitFor({ state: "visible", timeout: 0 }),
+      until: () => page.locator("#n3").waitFor({ state: "visible", timeout: 0 }),
     });
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
   },
 
   async run({ page, demo }) {
-    const nav = (name: string) => page.locator("header nav a, nav a").filter({ hasText: name }).first();
+    const nav = (name: string) => page.locator(".app-tabs a").filter({ hasText: name }).first();
+    // Slide steps declare no target: the camera stays on the whole 1920x1080 slide (a zoom crops
+    // the side cards), and the card being read is lit by the URL hash instead.
+    const highlight = (id: string) => page.evaluate((h) => { location.hash = h; }, id);
 
-    await demo.chapter("The free calculator");
+    await demo.chapter("The problem");
 
-    const sample = page.getByRole("button", { name: "Try fake sample data" });
     await demo.step({
-      id: "calc-sample",
-      title: "Load fake sample imports",
-      subtitle: "The free CBAM calculator needs no account. Load fake sample imports.",
+      id: "cost-check",
+      title: "£50,000 in 12 months, checked every month",
+      subtitle: "From 1 January 2027, importers check on the 1st of every month: £50,000 of CBAM goods in 12 months?",
+      holdMs: 400,
+      run: () => highlight("n1"),
+    });
+
+    await demo.step({
+      id: "cost-records",
+      title: "£500 fixed penalty for not keeping records",
+      subtitle: "Not keeping CBAM records can mean a £500 fixed penalty.",
+      holdMs: 400,
+      run: () => highlight("n2"),
+    });
+
+    await demo.step({
+      id: "cost-most-below",
+      title: "Over 80% fall below the threshold",
+      subtitle: "HMRC estimates over 80% of otherwise affected importers fall below the threshold.",
       holdMs: 600,
-      target: sample,
-      action: "click",
+      run: () => highlight("n3"),
+    });
+
+    await demo.step({
+      id: "launcher",
+      title: "PlainLab sign-in",
+      subtitle: "Start at app.plainlab.dev.",
+      holdMs: 300,
       run: async () => {
-        await sample.click();
-        await page.locator("#rows-status").filter({ hasText: "Added 10 fake sample imports" }).waitFor();
+        await page.goto(`${base}/`, { waitUntil: "load" });
+        await page.locator("#google").waitFor({ state: "visible" });
       },
     });
 
-    const germany = page.getByText("Why: goods originate in the EU (Germany)").first();
     await demo.step({
-      id: "calc-not-counting",
-      title: "Imports that don't count say why",
-      subtitle: "Rows that don't count say why, from HMRC's rules.",
-      holdMs: 800,
-      target: germany,
-      action: "point",
-      run: () => germany.evaluate((el) => el.scrollIntoView({ block: "center" })),
-    });
-
-    await demo.step({
-      id: "calc-result",
-      title: "The 12-month check",
-      subtitle: "The 12-month check, as of 1 March 2028: £42,600, below £50,000.",
-      holdMs: 1_200,
-      target: page.locator("#result-card"),
-      action: "point",
-      run: () => page.locator("#result-card").evaluate((el) => el.scrollIntoView({ block: "center" })),
-    });
-
-    const record = page.locator("#record-btn");
-    await demo.step({
-      id: "calc-record",
-      title: "Record the check, export the CSV",
-      subtitle: "Record the check, and export a CSV.",
-      holdMs: 600,
-      target: record,
+      id: "google",
+      title: "Continue with Google",
+      subtitle: "Sign in once with Google, for every PlainLab tool.",
+      holdMs: 300,
+      target: page.locator("#google"),
       action: "click",
       run: async () => {
-        // Export first: its status message is up by the imports list, so recording last leaves the
-        // result, the record and the vault offer on screen.
-        const download = page.waitForEvent("download");
-        await page.locator("#export-btn").evaluate((el: HTMLElement) => el.click());
-        const file = await download;
-        if (!file.suggestedFilename().endsWith(".csv")) throw new Error(`export gave ${file.suggestedFilename()}`);
-        await record.scrollIntoViewIfNeeded();
-        await record.click();
-        await page.locator("#record-status").filter({ hasText: "Recorded:" }).waitFor();
-        await page.locator("#vault").waitFor({ state: "visible" });
-        await page.locator("#records-region").evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await page.locator("#google").click();
+        await page.getByRole("button", { name: /^Sam Taylor/ }).waitFor();
       },
     });
 
-    await demo.chapter("CBAM Records");
-
-    const start = page.locator("#vault-start");
+    const sam = page.getByRole("button", { name: /^Sam Taylor/ });
     await demo.step({
-      id: "vault-start",
-      title: "Start the vault free",
-      subtitle: "To keep it on file, start the vault free.",
-      holdMs: 600,
+      id: "pick-account",
+      title: "Pick the Google account",
+      subtitle: "A stand-in picker, on this test build.",
+      holdMs: 300,
+      target: sam,
+      action: "click",
+      run: async () => {
+        await sam.click();
+        await page.locator('[data-app="cbam"] button[data-start]').waitFor({ state: "visible" });
+      },
+    });
+
+    const start = page.locator('[data-app="cbam"] button[data-start]');
+    await demo.step({
+      id: "start",
+      title: "Start free",
+      subtitle: "Start free: 45 days, everything unlocked.",
+      holdMs: 300,
       target: start,
       action: "click",
       run: async () => {
-        await start.scrollIntoViewIfNeeded();
         await start.click();
-        await page.waitForURL(/localhost:8811\/cbam\/#\/signup/);
-        await page.locator("#auth-form #email").waitFor({ state: "visible" });
+        await page.waitForFunction(() => location.pathname.startsWith("/cbam") && location.hash === "#/log");
+        await page.locator("#plan-note").filter({ hasText: "45 days left" }).waitFor();
       },
-    });
-
-    await demo.step({
-      id: "signup",
-      title: "Create an account",
-      subtitle: "Sign up. No card needed.",
-      holdMs: 600,
-      target: page.locator("#auth-form #email"),
-      action: "type",
-      run: async () => {
-        await page.locator("#email").fill("dana@harbourfixings.example.com");
-        await page.locator("#password").fill("demo password 2027");
-        await page.locator("#auth-form button[type=submit]").click();
-        await page.waitForFunction(() => location.hash === "#/log");
-        await page.locator("#plan-note").waitFor({ state: "visible" });
-      },
-    });
-
-    await demo.step({
-      id: "free-days",
-      title: "45 free days",
-      subtitle: "45 free days, with every feature unlocked.",
-      holdMs: 800,
-      target: page.locator("#plan-note"),
-      action: "point",
-      run: () => page.locator("#plan-note").filter({ hasText: "45 days left" }).waitFor(),
     });
 
     const upload = page.locator('#main a[href="#/import"]').first();
     await demo.step({
       id: "upload",
-      title: "Upload the calculator's CSV",
-      subtitle: "Upload the calculator's CSV, and check the rows.",
-      holdMs: 600,
+      title: "Upload the imports CSV",
+      subtitle: "Upload your imports as a CSV.",
+      holdMs: 300,
       target: upload,
       action: "click",
       run: async () => {
@@ -204,8 +203,8 @@ export default defineDemo({
     await demo.step({
       id: "add-rows",
       title: "Add the rows",
-      subtitle: "Add all ten to the log.",
-      holdMs: 600,
+      subtitle: "Add the ten rows to the log.",
+      holdMs: 300,
       target: add,
       action: "click",
       run: async () => {
@@ -217,15 +216,15 @@ export default defineDemo({
     const check = page.locator("#res-h").locator("xpath=..");
     await demo.step({
       id: "vault-check",
-      title: "The same monthly check",
-      subtitle: "The same rules as the calculator. General information, not tax advice.",
-      holdMs: 1_000,
+      title: "The monthly check",
+      subtitle: "The monthly check, as of 1 March 2028. General information, not tax advice.",
+      holdMs: 600,
       target: check,
       action: "point",
       run: async () => {
         await page.locator("#asof").fill("2028-03-01");
         await page.locator("#asof-form button[type=submit]").click();
-        await page.getByText("Monthly check for 1 March 2028").first().waitFor();
+        await page.getByText(/Monthly check (on|for) 1 March 2028/).first().waitFor();
       },
     });
 
@@ -233,8 +232,8 @@ export default defineDemo({
     await demo.step({
       id: "vault-record",
       title: "Record this check",
-      subtitle: "Record this check. It can't be changed later.",
-      holdMs: 800,
+      subtitle: "Record it; a saved check can't be changed.",
+      holdMs: 400,
       target: recordVault,
       action: "click",
       run: async () => {
@@ -246,28 +245,28 @@ export default defineDemo({
     await demo.step({
       id: "saved-checks",
       title: "Saved checks",
-      subtitle: "Saved checks keeps each one, with its rows.",
+      subtitle: "Saved checks keeps each one, with its rows and the time.",
       holdMs: 1_000,
-      target: nav("Saved checks"),
-      action: "click",
+      // The whole page, so the camera zooms out and the saved check's row is never cropped.
+      target: page.locator("#main"),
+      action: "point",
       run: async () => {
         await nav("Saved checks").click();
         await page.getByText("1 saved check").first().waitFor();
       },
     });
 
-    await demo.chapter("After 45 days");
-
     await demo.step({
       id: "day-46",
       title: "Day 46",
-      subtitle: "On day 46, the free days are over.",
-      holdMs: 800,
+      subtitle: "On day 46, the free days end.",
+      holdMs: 400,
       target: nav("Import log"),
       action: "click",
       run: async () => {
         const r = await fetch(`${base}/__demo/day/46`, { method: "POST" });
         if (!r.ok) throw new Error(`could not move to day 46: ${r.status} ${await r.text()}`);
+        await page.clock.setFixedTime(at(DAY_46, "09:30"));
         await nav("Import log").click();
         await page.locator("#plan-note").filter({ hasText: "free days ended" }).waitFor();
       },
@@ -276,8 +275,8 @@ export default defineDemo({
     await demo.step({
       id: "paywall",
       title: "A new check asks for the plan",
-      subtitle: "Recording a new check now asks for the £19 a month plan.",
-      holdMs: 600,
+      subtitle: "A new check now asks for the £19 a month plan.",
+      holdMs: 300,
       target: recordVault,
       action: "click",
       run: async () => {
@@ -286,48 +285,52 @@ export default defineDemo({
       },
     });
 
-    // A separate step so the camera moves from the button down here to the plan card at the top.
     await demo.step({
       id: "not-on-sale",
       title: "Not available to buy yet",
-      subtitle: "The plan isn't available to buy yet, so nothing is charged.",
-      holdMs: 800,
+      subtitle: "Plans aren't on sale yet; nothing is charged.",
+      holdMs: 400,
       target: page.locator("#pay-slot"),
       action: "point",
       run: () => page.locator("#plans-off").waitFor(),
     });
 
-    const exportLog = page.getByRole("link", { name: "Download the log (.csv)" });
     await demo.step({
-      id: "export",
-      title: "Still readable and exportable",
-      subtitle: "Your log and saved checks stay readable and exportable.",
-      holdMs: 800,
-      target: exportLog,
-      action: "click",
+      id: "price-ours",
+      title: "£19 a month",
+      subtitle: "CBAM Records is £19 a month.",
+      // Pointing at the whole page first zooms the camera out, so the slide is never cropped.
+      target: page.locator("body"),
+      action: "point",
+      holdMs: 400,
       run: async () => {
-        await exportLog.scrollIntoViewIfNeeded();
-        const download = page.waitForEvent("download");
-        await exportLog.click();
-        const file = await download;
-        if (!file.suggestedFilename().endsWith(".csv")) throw new Error(`export gave ${file.suggestedFilename()}`);
+        await page.goto(`${base}/__demo/slides/cbam-price.html#n1`, { waitUntil: "load" });
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
       },
     });
 
-    const del = page.getByRole("button", { name: "Delete the 17 Nov 2027 import" });
     await demo.step({
-      id: "delete",
-      title: "Deleting rows still works",
-      subtitle: "And deleting a row still works.",
-      holdMs: 1_000,
-      target: del,
-      action: "click",
-      run: async () => {
-        await del.click();
-        await page.locator('button[id^="del-"]').click();
-        await page.getByText("Import deleted.").first().waitFor();
-        await page.getByText("9 imports in your log").first().evaluate((el) => el.scrollIntoView({ block: "center" }));
-      },
+      id: "price-theirs",
+      title: "Oremly £149 a month, Dubrink Starter £1,990 a year",
+      subtitle: "Oremly's full platform is £149 a month; Dubrink Starter, £1,990 a year.",
+      holdMs: 600,
+      run: () => highlight("n2"),
+    });
+
+    await demo.step({
+      id: "price-caveat",
+      title: "Price only, and the arithmetic is ours",
+      subtitle: "Those do much more. This tool only checks the threshold and keeps records. Arithmetic is ours.",
+      holdMs: 600,
+      run: () => highlight("none"),
+    });
+
+    await demo.step({
+      id: "price-recall",
+      title: "Against the cost of not keeping records",
+      subtitle: "Against a £500 fixed penalty for not keeping CBAM records.",
+      holdMs: 800,
+      run: () => page.waitForTimeout(150),
     });
   },
 });
