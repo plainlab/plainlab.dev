@@ -16,6 +16,10 @@
 // with the site's own CSP from docs/_headers. Links to https://app.plainlab.dev in the site's pages are
 // rewritten to http://localhost:8811, so "Start the vault free" opens the local app, never the live one.
 //
+// For the v2 demos it also binds FAKE_GOOGLE=1, so "Continue with Google" opens the app's localhost-only
+// stand-in picker (no Google account, no network), applies the shared plainlab_accounts migrations, and
+// serves the title slides in demos/slides at http://localhost:8811/__demo/slides/<name>.html.
+//
 // Usage:
 //   node demos/stage.mjs                      serve until Ctrl+C
 //   node demos/stage.mjs -- <command...>      serve, run the command, stop everything, exit with its code
@@ -74,6 +78,7 @@ function start(d) {
     await kill();
     const args = ["pages", "dev", "dist", "--ip", "127.0.0.1", "--port", String(INNER), "--inspector-port", String(INNER + 500), "--persist-to", state];
     for (const [k, v] of Object.entries(DAYS[d])) args.push("--binding", `${k}=${v}`);
+    args.push("--binding", "FAKE_GOOGLE=1"); // the local stand-in for Google sign-in (localhost only)
     const s = spawn(wrangler, args, { cwd: app, detached: true, stdio: ["ignore", "pipe", "pipe"] });
     s.log = "";
     s.stdout.on("data", (x) => { s.log += x; });
@@ -102,6 +107,20 @@ function forward(req, res, body) {
   p.end(body);
 }
 
+// Title slides for the narrated "why" sections (demos/slides/*.html), served on the app's own origin
+// so they can use the app's stylesheet. Recording only: the live app has no such route.
+const slides = path.join(root, "demos/slides");
+const SLIDE_CSP = `default-src 'none'; style-src 'self' ${PLAINTAKE_CSS}; font-src 'self'; img-src 'self' data:`;
+function serveSlide(req, res) {
+  const name = decodeURIComponent(new URL(req.url, "http://localhost").pathname.slice("/__demo/slides/".length));
+  const file = path.normalize(path.join(slides, name));
+  if (!file.startsWith(slides + path.sep)) { res.writeHead(403); res.end(); return; }
+  let body;
+  try { body = readFileSync(file); } catch { res.writeHead(404, { "content-type": "text/plain" }); res.end("not found"); return; }
+  res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream", "content-security-policy": SLIDE_CSP, "cache-control": "no-store" });
+  res.end(body);
+}
+
 function startRelay() {
   relay = http.createServer(async (req, res) => {
     const chunks = [];
@@ -120,6 +139,7 @@ function startRelay() {
       }
       return;
     }
+    if (req.method === "GET" && (req.url ?? "").startsWith("/__demo/slides/")) { serveSlide(req, res); return; }
     if (starting) { try { await starting; } catch { /* reported below by the 502 */ } }
     forward(req, res, body);
   });
@@ -162,7 +182,7 @@ async function main() {
   const cmd = sep === -1 ? null : process.argv.slice(sep + 1);
 
   execFileSync(process.execPath, [path.join(app, "scripts/build.mjs")], { cwd: root, stdio: "ignore" });
-  for (const db of ["rra_app", "shortlets_app", "cbam_app"]) {
+  for (const db of ["plainlab_accounts", "rra_app", "shortlets_app", "cbam_app"]) {
     execFileSync(wrangler, ["d1", "migrations", "apply", db, "--local", "--persist-to", state], { cwd: app, stdio: "ignore" });
   }
   await startRelay();

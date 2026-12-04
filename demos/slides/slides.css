@@ -1,0 +1,23 @@
+/* Title slides for the demo videos: the "why" before and after the product. 1920×1080, with the
+   bottom 240px left clear for the burned-in subtitles. Uses the app's own tokens and font. */
+html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); }
+body { font-family: var(--font); }
+.slide { box-sizing: border-box; width: 1920px; height: 1080px; padding: 72px 160px 240px; display: flex; flex-direction: column; }
+.brand { display: flex; align-items: center; gap: 14px; font: 700 30px/1 var(--font-display); color: var(--ink); }
+.brand b { color: var(--teal-600); font-weight: 700; }
+.brand span { font: 500 22px/1 var(--font); color: var(--ink-3); padding-left: 14px; border-left: 2px solid var(--line); }
+.eyebrow { margin: 56px 0 0; font: 600 24px/1.2 var(--font); letter-spacing: .02em; text-transform: uppercase; color: var(--teal-700); }
+h1 { margin: 14px 0 0; font: 700 64px/1.08 var(--font-display); letter-spacing: -.01em; max-width: 1500px; }
+.stats { margin-top: 48px; display: grid; grid-template-columns: repeat(var(--cols, 3), 1fr); gap: 32px; }
+.stat { position: relative; padding: 32px 32px 28px; background: var(--mist); border-radius: 14px; border-top: 8px solid var(--line); display: flex; flex-direction: column; }
+.stat:target, .stat.on { border-top-color: var(--marigold); background: var(--teal-50); }
+.num { font: 700 84px/1 var(--font-display); color: var(--ink); letter-spacing: -.01em; }
+.num small { font-size: 40px; font-weight: 600; }
+.what { margin-top: 16px; font: 500 30px/1.3 var(--font); color: var(--ink); }
+.note { margin-top: 10px; font: 400 23px/1.35 var(--font); color: var(--ink-2); }
+.src { margin-top: auto; padding-top: 20px; font: 500 21px/1.3 var(--font); color: var(--ink-3); }
+.vs { margin-top: 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+.vs .stat.ours { background: var(--teal-50); border-top-color: var(--teal-700); }
+.caveat { margin-top: 28px; padding: 18px 24px; border-left: 6px solid var(--marigold); background: var(--mist); font: 500 25px/1.4 var(--font); color: var(--ink); max-width: 1560px; }
+.recall { margin-top: 20px; font: 400 23px/1.4 var(--font); color: var(--ink-2); }
+.stats.two { --cols: 2; }
