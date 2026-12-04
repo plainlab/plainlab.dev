@@ -17,6 +17,9 @@
 // The build fails on: missing meta, duplicate titles or descriptions, not exactly one <h1>,
 // inline style attributes, inline or third-party scripts, and unknown directives.
 //
+// {{PUBLISH_DATE}} becomes the build date in the UK ("4 December 2026"), or PUBLISH_DATE=YYYY-MM-DD
+// when set (to rebuild an exact copy). Any other {{PLACEHOLDER}} left in a page fails the build.
+//
 // Usage: npm run build    (SITE_URL=... overrides https://plainlab.dev)
 import fs from "node:fs";
 import path from "node:path";
@@ -42,6 +45,18 @@ export const WAITLISTS = {
   cbam: "the UK CBAM threshold tracker",
   "cbam-vault": "the PlainLab CBAM records vault",
 };
+
+/** The publish date for {{PUBLISH_DATE}}: PUBLISH_DATE (YYYY-MM-DD) if set, else today in London. */
+export function publishDate(env = process.env, now = new Date()) {
+  const set = env.PUBLISH_DATE?.trim();
+  if (set) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(set) || Number.isNaN(Date.parse(`${set}T00:00:00Z`)))
+      throw new Error(`PUBLISH_DATE must be YYYY-MM-DD, got "${set}"`);
+    return longDate(set);
+  }
+  return now.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" });
+}
+let PUBLISH = "";
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const longDate = (iso) =>
@@ -205,7 +220,10 @@ function render(file, hidden = []) {
     .replace(/<!--@waitlist\s+([\s\S]*?)-->/g, (_, j) => waitlistHtml(JSON.parse(j)))
     .replace(/<!--@rra-regions-->/g, () => regionsHtml())
     .replace(/<!--@products\s+([\s\S]*?)-->/g, (_, j) => productsHtml(PRODUCTS, JSON.parse(j)))
-    .replace(/<!--@product-links-->/g, () => productLinks(PRODUCTS).join("\n      "));
+    .replace(/<!--@product-links-->/g, () => productLinks(PRODUCTS).join("\n      "))
+    .replaceAll("{{PUBLISH_DATE}}", PUBLISH);
+  const left = [...new Set(body.match(/\{\{[A-Z_]+\}\}/g) ?? [])];
+  if (left.length) throw new Error(`${name}: placeholder ${left.join(", ")} left in the page`);
   const unknown = body.match(/<!--@[\w-]+/);
   if (unknown) throw new Error(`${name}: unknown directive ${unknown[0]}`);
   const html = layout(meta, body, route);
@@ -217,6 +235,7 @@ function render(file, hidden = []) {
 }
 
 export function build() {
+  PUBLISH = publishDate();
   fs.rmSync(out, { recursive: true, force: true });
   fs.cpSync(path.join(root, "src/static"), out, { recursive: true });
   fs.copyFileSync(path.join(root, "CNAME"), path.join(out, "CNAME"));
@@ -259,9 +278,5 @@ export function build() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { pages, indexable } = build();
-  for (const p of pages) {
-    const left = [...new Set(p.html.match(/\{\{[A-Z_]+\}\}/g) ?? [])];
-    if (left.length) console.log(`Placeholders on ${p.route}: ${left.join(", ")}`);
-  }
-  console.log(`Built docs/ for ${SITE_URL}: ${pages.length} pages, ${indexable.length} in sitemap.xml`);
+  console.log(`Built docs/ for ${SITE_URL}: ${pages.length} pages, ${indexable.length} in sitemap.xml, publish date ${PUBLISH}`);
 }
