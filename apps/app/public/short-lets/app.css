@@ -55,7 +55,7 @@ p, ul, ol, dl { margin: 0 0 var(--s4); }
 
 /* Navigation: bottom tab bar on phones, tab row on desktop (as RRA) */
 .app-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--paper); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
-.app-nav ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); }
+.app-nav ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); }
 .app-nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 60px; padding: 6px 2px; font-size: 0.75rem; font-weight: 600; color: var(--muted); text-decoration: none; text-align: center; }
 .app-nav a svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .app-nav a[aria-current="page"] { color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
@@ -231,4 +231,15 @@ fieldset[aria-invalid="true"] .choice { border-color: var(--error); }
   .panel { padding: var(--s5); }
   .auth-wrap .panel { padding: var(--s6); }
 }
+/* ---------- plans and the paywall ---------- */
+.plans { list-style: none; padding: 0; margin: 0 0 var(--s3); display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
+.plan { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s3) var(--s4); background: var(--paper); display: flex; flex-direction: column; }
+.plan h3 { margin-bottom: 4px; font-size: 1rem; }
+.plan .price { font-size: 1.35rem; font-weight: 700; margin-bottom: var(--s2); font-variant-numeric: tabular-nums; }
+.plan .btn { margin-top: auto; }
+.paywall { border-left: 4px solid var(--accent); }
+#plan-body h3 { margin-top: var(--s4); }
+.doc h2 { margin-top: var(--s4); }
+.doc h2:first-child { margin-top: 0; }
+
 @media print { .app-nav, .actions, .skip { display: none; } }

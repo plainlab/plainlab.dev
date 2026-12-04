@@ -1,8 +1,9 @@
 /* PlainLab Short-lets front end. Plain JS, no build step, no external requests.
    The server works out every status, label and council card; this file only renders what the API
    returns and sends what the host types. No inline styles or scripts (CSP: same-origin only).
-   Screens: #/signin, #/signup, #/dashboard, #/add, #/edit/:id, #/property/:id, #/register, #/export,
-   #/terms, #/privacy. */
+   Screens: #/signin, #/signup, #/forgot, #/reset/:token, #/dashboard, #/add, #/edit/:id, #/property/:id,
+   #/register, #/export, #/account, #/unsubscribe/:token, #/terms, #/privacy.
+   Plans: the API enforces every limit (402 plan_required); this file only shows the note and the paywall. */
 (function () {
   "use strict";
 
@@ -93,14 +94,20 @@
   // ---------- routing ----------
   function route() {
     var h = location.hash.replace(/^#\/?/, "");
-    var parts = h.split("/");
-    return { name: parts[0] || "", id: parts[1] ? Number(parts[1]) : null };
+    var q = h.indexOf("?");
+    var query = q < 0 ? "" : h.slice(q + 1);
+    var parts = (q < 0 ? h : h.slice(0, q)).split("/");
+    return { name: parts[0] || "", id: /^\d+$/.test(parts[1] || "") ? Number(parts[1]) : null, token: parts[1] || "", query: query };
   }
   function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 
   var VIEWS = {
     signin: { auth: false, fn: viewSignin },
     signup: { auth: false, fn: viewSignup },
+    forgot: { auth: null, fn: viewForgot },
+    reset: { auth: null, fn: viewReset },
+    unsubscribe: { auth: null, fn: viewUnsubscribe },
+    account: { auth: true, fn: viewAccount },
     dashboard: { auth: true, fn: viewDashboard },
     add: { auth: true, fn: viewPropertyForm },
     edit: { auth: true, fn: viewPropertyForm },
@@ -176,8 +183,7 @@
       (up ? '<p class="small actions">By creating an account you agree to the <a href="#/terms">terms</a> and the <a href="#/privacy">privacy notice</a>.</p>' : "") +
       "</form>" +
       (up ? '<p>Already have an account? <a href="#/signin">Sign in</a></p>'
-          : '<p>New here? <a href="#/signup">Create an account</a></p>' +
-            '<div class="notice notice-info">' + ICONS.info + '<div><p><strong>Forgot your password?</strong></p><p>Password reset by email isn\'t available yet. <a href="mailto:' + CONTACT + '?subject=Short-lets%20password">Contact PlainLab</a> at ' + CONTACT + " and we'll help you get back in.</p></div></div>") +
+          : '<p><a href="#/forgot">Forgot your password?</a></p><p>New here? <a href="#/signup">Create an account</a></p>') +
       "</div>";
     return { title: up ? "Create account" : "Sign in", html: html };
   }
@@ -232,7 +238,7 @@
           ? '<ul class="plist" aria-label="Properties, soonest date first">' + list.map(propRow).join("") + "</ul>"
           : '<div class="state"><h2>Nothing due in the next 90 days</h2><p>Every date you have entered is further away. Show all properties to see them.</p><div class="actions"><button class="btn btn-line" type="button" data-action="filter" data-v="all">Show all properties</button></div></div>';
       }
-      return { title: "Your properties", html: flashHtml() + head + '<div class="layout with-aside"><div>' + body + "</div><div>" + registerAside(d.register) + "</div></div>" };
+      return { title: "Your properties", html: flashHtml() + head + planNoteHtml(d.billing) + '<div class="layout with-aside"><div>' + body + "</div><div>" + registerAside(d.register) + "</div></div>" };
     });
   }
   function propRow(p) {
@@ -240,7 +246,8 @@
     var next = n
       ? '<span class="what">' + esc(n.what) + ": " + esc(n.date_label) + "</span>" + badge(n.status) + '<span class="days">' + esc(n.status.detail) + (n.extra ? " · " + esc(n.extra) : "") + "</span>"
       : badge({ key: "none", badge: "No date entered" }) + '<span class="days">Add a licence or certificate date</span>';
-    return '<li class="prow"><div><h2><a href="#/property/' + p.id + '">' + esc(p.name) + '</a></h2><p class="where">' + esc(p.where) + "</p></div>" +
+    return '<li class="prow"><div><h2><a href="#/property/' + p.id + '">' + esc(p.name) + '</a></h2><p class="where">' + esc(p.where) + "</p>" +
+      (p.reminders_covered === false ? '<p class="small">No reminder emails for this property on your plan. <a href="#/account">See plans</a></p>' : "") + "</div>" +
       '<p class="next"><span class="sr">Next date: </span>' + next + "</p></li>";
   }
 
@@ -249,8 +256,9 @@
   function viewPropertyForm(r, o) {
     var editing = r.name === "edit";
     var load = editing ? api("GET", "/properties/" + r.id) : Promise.resolve(null);
-    return Promise.all([loadMeta(), load]).then(function (res) {
-      var meta = res[0], pd = res[1];
+    var plan = editing ? Promise.resolve(null) : api("GET", "/billing").catch(function () { return null; });
+    return Promise.all([loadMeta(), load, plan]).then(function (res) {
+      var meta = res[0], pd = res[1], bill = res[2] && res[2].ok ? res[2] : null;
       if (editing && (!pd || !pd.ok)) return notFound();
       var p = pd ? pd.property : null;
       var v = o.vals || (p ? { name: p.name, nation: p.nation, address1: p.address1, town: p.town || "", postcode: p.postcode, council: p.council || "", max_guests: p.max_guests, let_type: p.let_type || "" }
@@ -260,7 +268,7 @@
       var back = editing ? "#/property/" + p.id : "#/dashboard";
       var sc = v.nation === "scotland", en = v.nation === "england";
       var html = '<p class="crumbs"><a href="' + back + '">‹ ' + (editing ? esc(p.name) : "Your properties") + "</a></p>" +
-        "<h1>" + (editing ? "Edit property" : "Add a property") + "</h1>" + errSummary(errors, ids, o.message) +
+        "<h1>" + (editing ? "Edit property" : "Add a property") + "</h1>" + (bill ? planNoteHtml(bill) : "") + '<div id="paywall-slot"></div>' + errSummary(errors, ids, o.message) +
         '<form class="panel narrow" id="prop-form" data-id="' + (editing ? p.id : "") + '" novalidate>' +
         '<div class="field"><label for="name">Property name</label><span class="hint" id="name-hint">A name only you need to recognise, like "Harbour Flat".</span><input id="name" name="name" type="text" autocomplete="off" maxlength="100" value="' + esc(v.name) + '"' + ariaFor(errors, "name", "name-hint") + ">" + fieldErr(errors, "name") + "</div>" +
         "<fieldset" + (errors.nation ? ' aria-invalid="true" aria-describedby="nation-err"' : "") + "><legend>Which nation is it in?</legend>" +
@@ -326,6 +334,7 @@
       }
       busy(form, false);
       if (d.status === 404) { go("#/dashboard"); return; }
+      if (d.status === 402) { showPaywall(document.getElementById("paywall-slot"), d); return; }
       render({ keep: true, errors: d.errors || {}, message: d.errors ? null : "We couldn't save the property. Try again.", vals: Object.assign({}, body, { let_type: body.let_type || "" }) });
     }).catch(failSave(form));
   }
@@ -539,23 +548,175 @@
         '<p class="muted measure">Take your dates with you.' + (can ? " You have " + plural(n, "date") + " across " + plural(d.counts.total, "property", "properties") + "." : "") + "</p>" +
         (can ? "" : '<div class="notice">' + ICONS.info + "<div><p><strong>No dates to export yet.</strong> Add a licence or certificate date to a property first.</p></div></div>") +
         '<div class="layout"><section class="panel" aria-labelledby="ics-h"><h2 id="ics-h">Calendar file (.ics)</h2><p>One all-day event for every licence and certificate date you have entered. Open it in Apple Calendar, Google Calendar or Outlook to get reminders from your own calendar.</p>' +
-        '<p class="small">Each event has reminders 90, 30 and 7 days before, if your calendar app supports them. We don\'t send any email.</p><div class="actions">' + dl("/export.ics", d.export_names.ics, "Download calendar file (.ics)", "") + "</div></section>" +
+        '<p class="small">Each event has reminders 90, 30 and 7 days before, if your calendar app supports them. PlainLab can also email you at those points: see <a href="#/account">Account</a>.</p><div class="actions">' + dl("/export.ics", d.export_names.ics, "Download calendar file (.ics)", "") + "</div></section>" +
         '<section class="panel" aria-labelledby="csv-h"><h2 id="csv-h">Spreadsheet (.csv)</h2><p>Every date with its property, nation, council, status and note. Opens in Excel, Numbers or Google Sheets.</p><div class="actions">' + dl("/export.csv", d.export_names.csv, "Download spreadsheet (.csv)", " btn-line") + "</div></section></div>";
       return { title: "Export", html: html };
     });
   }
 
-  // ---------- terms / privacy placeholders ----------
-  function draftPage(title, body) {
+  // ---------- plans and the paywall ----------
+  function planNoteHtml(billing) {
+    if (!billing || !billing.note) return "";
+    return '<div class="notice notice-info" id="plan-note">' + ICONS.info + "<div><p>" + esc(billing.note) + ' <a href="#/account">See plans</a></p></div></div>';
+  }
+  /** One button per plan. Plans not set up yet show as unavailable instead of failing at checkout. */
+  function plansHtml(b) {
+    var plans = (b && b.plans) || [], any = plans.some(function (p) { return p.available; });
+    return '<ul class="plans">' + plans.map(function (p) {
+      return '<li class="plan"><h3>' + esc(p.name) + '</h3><p class="price">' + esc(p.price) + '</p><p class="small">Up to ' + plural(p.limit, "property", "properties") + ", with reminder emails for each.</p>" +
+        '<button type="button" class="btn" data-action="checkout" data-plan="' + esc(p.id) + '"' + (p.available ? "" : ' disabled aria-describedby="plans-off"') + ">Choose" + '<span class="sr"> ' + esc(p.name) + " (" + esc(p.price) + ")</span></button></li>";
+    }).join("") + "</ul>" + (any ? '<p class="small">Payment is handled by Polar. You can change or cancel your plan at any time from Account.</p>'
+      : '<p class="small" id="plans-off">Plans aren\'t available to buy yet. Everything you have added stays readable, editable and exportable.</p>');
+  }
+  function planMsg(root, text) {
+    var box = root.querySelector(".plan-msg");
+    if (box) box.innerHTML = '<div class="notice notice-bad" role="alert">' + ICONS.err + "<div><p>" + esc(text) + "</p></div></div>";
+    else announce(text);
+  }
+  /** A 402 from the API: the plan is full. Shows the plans with checkout above the form. */
+  function showPaywall(slot, data) {
+    if (!slot) return;
+    slot.innerHTML = '<section class="panel paywall" aria-labelledby="pw-h"><h2 id="pw-h" tabindex="-1">Choose a plan to add more</h2><p>' + esc(data.message || "Your free plan is full.") + "</p>" +
+      '<div class="plan-msg"></div>' + plansHtml(data.billing) + "</section>";
+    var h = document.getElementById("pw-h"); h.focus(); h.scrollIntoView({ block: "start" });
+  }
+  function startCheckout(b) {
+    var root = b.closest(".paywall, #plan-body") || main;
+    b.disabled = true; b.setAttribute("aria-busy", "true");
+    api("POST", "/billing/checkout", { plan: b.getAttribute("data-plan") }).then(function (d) {
+      if (d.ok && d.url) { location.href = d.url; return; }
+      b.disabled = false; b.setAttribute("aria-busy", "false");
+      planMsg(root, d.message || "We couldn't start checkout. Try again.");
+    }).catch(function (e) {
+      if (e && e.message === "signed_out") return;
+      b.disabled = false; b.setAttribute("aria-busy", "false");
+      planMsg(root, "We couldn't reach PlainLab. Check your connection and try again.");
+    });
+  }
+
+  // ---------- account ----------
+  function viewAccount(r) {
+    return Promise.all([api("GET", "/account"), api("GET", "/billing")]).then(function (res) {
+      var a = res[0], b = res[1];
+      if (!a.ok || !b.ok) throw new Error("load");
+      if (/(^|&)checkout=done(&|$)/.test(r.query)) state.flash = { text: "Thanks. Your plan starts as soon as Polar confirms the payment, usually within a minute. Reload this page to see it." };
+      var e = b.entitlement, used = plural(b.used, "property", "properties");
+      var now = e.phase === "paid"
+        ? "<p><strong>" + esc(e.plan.name) + "</strong>: up to " + plural(e.plan.limit, "property", "properties") + ". You have " + used + "." +
+          (e.plan.renews_on ? " " + (e.plan.cancels_at_period_end ? "Ends" : "Renews") + " on " + esc(e.plan.renews_on) + "." : "") +
+          (e.plan.status === "past_due" ? " <strong>The last payment failed.</strong> Update your card in the billing portal." : "") + "</p>"
+        : e.phase === "trial" ? "<p><strong>Free trial</strong>: every feature, with no limit, for " + plural(e.trial_days_left, "more day", "more days") + ". You have " + used + ".</p>"
+        : "<p><strong>Free plan</strong>: " + plural(e.free_limit, "property", "properties") + " with reminder emails. You have " + used + ".</p>";
+      var html = flashHtml() + "<h1>Account</h1>" +
+        '<section class="panel narrow" aria-labelledby="plan-h" id="plan"><h2 id="plan-h">Plan</h2><div id="plan-body">' + now +
+        (b.note ? '<p class="small">' + esc(b.note) + "</p>" : "") +
+        (b.portal ? '<div class="actions"><button type="button" class="btn btn-line" data-action="portal">Manage plan, card and invoices</button></div>' : "") +
+        '<div class="plan-msg"></div>' + (e.phase === "paid" ? "" : '<h3>Plans</h3>' + plansHtml(b)) + "</div></section>" +
+        '<section class="panel narrow" aria-labelledby="rem-h"><h2 id="rem-h">Reminder emails</h2>' +
+        '<div class="choice choice-plain"><input type="checkbox" id="reminders" data-action="reminders"' + (a.reminders ? " checked" : "") + ' aria-describedby="rem-hint"><label for="reminders">Email me before a licence or certificate date</label></div>' +
+        '<p class="hint" id="rem-hint">At most one email a day, to ' + esc(a.user.email) + ", 90, 30 and 7 days before each licence expiry and certificate date you have entered." +
+        (e.phase === "free" ? " On the free plan this covers your first property." : "") + " A licence with a renewal submitted gets no expiry reminder.</p></section>" +
+        '<section class="panel narrow" aria-labelledby="pwd-h"><h2 id="pwd-h">Password</h2><p>To change your password, we email you a link that works once, for one hour.</p><div class="actions"><a class="btn btn-line" href="#/forgot">Reset password by email</a></div></section>' +
+        '<p class="small"><a href="#/terms">Terms</a> · <a href="#/privacy">Privacy notice</a> · To close your account, email <a href="mailto:' + CONTACT + '">' + CONTACT + "</a>.</p>";
+      return { title: "Account", html: html };
+    });
+  }
+
+  // ---------- password reset ----------
+  function simpleForm(id, label, inputHtml, button) {
+    return '<form class="panel" id="' + id + '" novalidate>' + inputHtml + '<button class="btn btn-full" type="submit">' + button + "</button></form>";
+  }
+  function viewForgot(r, o) {
+    var errors = o.errors || {};
+    var email = o.vals ? o.vals.email : state.session ? state.session.email : "";
+    if (o.done) {
+      return { title: "Check your email", html: '<div class="auth-wrap"><h1>Check your email</h1><div class="notice notice-info" role="status">' + ICONS.info + "<div><p>" + esc(o.done) + '</p></div></div><p><a href="#/signin">Back to sign in</a></p></div>' };
+    }
+    var html = '<div class="auth-wrap">' + flashHtml() + "<h1>Reset your password</h1>" +
+      '<p class="muted">Enter the email you sign in with. If it has an account, we\'ll email you a link to set a new password. The link works once, for one hour.</p>' +
+      errSummary(errors, { email: "email" }, o.message) +
+      simpleForm("forgot-form", "", '<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" inputmode="email" spellcheck="false" maxlength="254" value="' + esc(email) + '"' + ariaFor(errors, "email") + ">" + fieldErr(errors, "email") + "</div>", "Email me a reset link") +
+      '<p><a href="' + (state.session ? "#/account" : "#/signin") + '">' + (state.session ? "Back to account" : "Back to sign in") + "</a></p></div>";
+    return { title: "Reset your password", html: html };
+  }
+  function submitForgot(form) {
+    var email = form.email.value.trim();
+    if (!email) { render({ errors: { email: "Enter your email address." }, vals: { email: email } }); return; }
+    busy(form, true);
+    api("POST", "/password/forgot", { email: email }).then(function (d) {
+      if (d.ok) { render({ done: d.message }); return; }
+      busy(form, false);
+      render({ errors: d.errors || {}, message: d.errors ? null : d.message || "Something went wrong. Try again.", vals: { email: email } });
+    }).catch(function () { busy(form, false); render({ message: "We couldn't reach PlainLab. Check your connection and try again.", vals: { email: email } }); });
+  }
+  // The token leaves the address bar (and history) as soon as the page opens; it is kept here instead.
+  var resetToken = "";
+  function viewReset(r, o) {
+    var errors = o.errors || {};
+    if (r.token) { resetToken = r.token; history.replaceState(null, "", "#/reset"); }
+    if (!/^[A-Za-z0-9_-]{43}$/.test(resetToken) || o.invalid) {
+      return { title: "Reset link not valid", html: '<div class="auth-wrap"><h1>This link has expired or was already used</h1><p>Reset links work once, for one hour. Ask for a new one.</p><div class="actions"><a class="btn" href="#/forgot">Email me a new link</a></div></div>' };
+    }
+    var html = '<div class="auth-wrap"><h1>Choose a new password</h1>' + errSummary(errors, { password: "password" }, o.message) +
+      '<form class="panel" id="reset-form" novalidate><div class="field"><label for="password">New password</label><span class="hint" id="pw-hint">At least 8 characters. Signing in elsewhere will stop working.</span>' +
+      '<div class="pw"><input id="password" name="password" type="password" maxlength="256" autocomplete="new-password"' + ariaFor(errors, "password", "pw-hint") + '><button type="button" class="btn btn-line" data-action="togglepw" aria-controls="password" aria-pressed="false">Show</button></div>' + fieldErr(errors, "password") + "</div>" +
+      '<button class="btn btn-full" type="submit">Save new password</button></form></div>';
+    return { title: "Choose a new password", html: html };
+  }
+  function submitReset(form) {
+    var pw = form.password.value;
+    if (pw.length < 8) { render({ errors: { password: "Use at least 8 characters for your password." } }); return; }
+    busy(form, true);
+    api("POST", "/password/reset", { token: resetToken, password: pw }).then(function (d) {
+      if (d.ok) {
+        state.session = { csrf: d.csrf, email: d.user.email };
+        resetToken = "";
+        state.flash = { text: "Password changed. You're signed in, and other devices have been signed out." };
+        history.replaceState(null, "", "#/dashboard");
+        render();
+        return;
+      }
+      busy(form, false);
+      if (d.error === "invalid_token") { render({ invalid: true }); return; }
+      render({ errors: d.errors || {}, message: d.errors ? null : "Something went wrong. Try again." });
+    }).catch(function () { busy(form, false); render({ message: "We couldn't reach PlainLab. Check your connection and try again." }); });
+  }
+
+  // ---------- unsubscribe (link in reminder emails) ----------
+  function viewUnsubscribe(r) {
+    var t = /^[0-9a-f]{32}$/.test(r.token) ? r.token : "";
+    var done = '<div class="auth-wrap"><h1>Reminder emails are off</h1><p>We won\'t email you about licence or certificate dates. You can turn reminders back on from Account.</p><p><a href="' + (state.session ? "#/account" : "#/signin") + '">' + (state.session ? "Go to Account" : "Sign in") + "</a></p></div>";
+    if (!t) return { title: "Unsubscribe", html: '<div class="auth-wrap"><h1>This unsubscribe link isn\'t complete</h1><p>Copy the whole link from the email, or sign in and turn reminders off in Account.</p></div>' };
+    return api("POST", "/unsubscribe?t=" + t, {}).then(function (d) {
+      if (!d.ok) throw new Error("load");
+      return { title: "Reminder emails are off", html: done };
+    });
+  }
+
+  // ---------- terms / privacy ----------
+  // PUBLISHED is set by scripts/build.mjs when the app is built.
+  var PUBLISHED = "{{PUBLISHED}}";
+  function legalPage(title, body) {
     var back = state.session ? '<a href="#/dashboard">‹ Your properties</a>' : '<a href="#/signin">‹ Sign in</a>';
-    return { title: title, html: '<p class="crumbs">' + back + "</p><h1>" + title + '</h1><div class="notice notice-bad">' + ICONS.err + "<div><p><strong>Draft, not yet reviewed.</strong> This page is a placeholder. It hasn't been reviewed and isn't final.</p></div></div>" +
-      '<section class="panel measure">' + body + '<p>Questions: <a href="mailto:' + CONTACT + '">' + CONTACT + "</a></p></section>" };
+    return { title: title, html: '<p class="crumbs">' + back + "</p><h1>" + title + '</h1><p class="muted">PlainLab Short-lets. Published ' + esc(PUBLISHED) + ".</p>" +
+      '<section class="panel measure doc">' + body + '<h2>Questions</h2><p>Email <a href="mailto:' + CONTACT + '">' + CONTACT + "</a>.</p></section>" };
   }
   function viewTerms() {
-    return draftPage("Terms", "<p>PlainLab Short-lets is a reminder tool for the licence and certificate dates you type in. It isn't legal advice and doesn't tell you whether a property needs a licence or a registration.</p><p>You are responsible for the dates you enter and for checking your council's and GOV.UK's own pages. PlainLab never works out an expiry date for you.</p>");
+    return legalPage("Terms",
+      "<h2>What PlainLab Short-lets does</h2><p>It keeps the licence and certificate dates you type in for your short-term lets, shows what is due next, and can email you before those dates. It shows the dates you enter. PlainLab never works out an expiry date for you, and it doesn't tell you whether a property needs a licence or a registration. It is not legal or tax advice.</p>" +
+      "<p>You are responsible for the dates you enter and for checking your council's and GOV.UK's own pages.</p>" +
+      "<h2>Plans and payment</h2><p>Every feature is unlocked, with no limit, for 14 days from sign-up. After that the free plan keeps 1 property, with reminder emails for it. Paid plans are £9 a month or £79 a year for up to 5 properties, and £19 a month for up to 20.</p>" +
+      "<p>If you have more properties than your plan allows, everything you have added stays readable, editable and exportable. Only adding more properties needs a plan, and reminder emails cover the properties your plan allows (the ones you added first).</p>" +
+      "<p>Payments are handled by Polar on its own checkout page. PlainLab never sees your card details. You can change or cancel your plan at any time from Account.</p>" +
+      "<h2>Emails</h2><p>We email you only for password resets you ask for and, unless you turn them off, reminders before your licence and certificate dates. Every reminder has a link to turn them off.</p>");
   }
   function viewPrivacy() {
-    return draftPage("Privacy notice", "<p>We store your email address, a hashed password, and the property details, licence details, certificate dates and notes you enter. We use them only to run this tool.</p><p>We set one cookie to keep you signed in. There are no analytics or advertising cookies, and the app loads nothing from other websites.</p><p>Deleting a property deletes its details and dates. To close your account, email us.</p>");
+    return legalPage("Privacy notice",
+      "<h2>What we store</h2><ul><li>Your email address and a hashed password (we cannot read your password).</li><li>The property details, licence details, certificate dates and notes you enter.</li><li>Whether reminder emails are on, and which reminders we have sent.</li><li>If you take a plan: which plan, its status and renewal date, and Polar's reference for you as a customer.</li></ul>" +
+      "<p>We use this only to run PlainLab Short-lets.</p>" +
+      "<h2>Cookies</h2><p>One cookie keeps you signed in. It is not used for tracking or advertising. There are no analytics or third-party scripts, and the app loads nothing from other websites.</p>" +
+      "<h2>Who else handles your data</h2><ul><li>Cloudflare runs the app and its database.</li><li>Resend delivers our emails, so it sees your email address and the email's content.</li><li>Polar takes payments, so it sees your email address and the details you give at checkout.</li></ul><p>We don't sell or share your data with anyone else.</p>" +
+      "<h2>Deleting your data</h2><p>Deleting a property deletes its details and dates. To delete your whole account and everything in it, email us.</p>");
   }
 
   // ---------- events ----------
@@ -565,6 +726,8 @@
     else if (f.id === "prop-form") { e.preventDefault(); submitProperty(f); }
     else if (f.id === "lic-form") { e.preventDefault(); submitLicence(f); }
     else if (f.hasAttribute("data-cert")) { e.preventDefault(); submitCert(f); }
+    else if (f.id === "forgot-form") { e.preventDefault(); submitForgot(f); }
+    else if (f.id === "reset-form") { e.preventDefault(); submitReset(f); }
   });
 
   document.addEventListener("change", function (e) {
@@ -572,6 +735,15 @@
     if (t.name === "nation" && t.form && t.form.id === "prop-form") setNation(t.form, t.value);
     else if (t.id === "council-sc") loadMeta().then(function (m) { document.getElementById("council-status").innerHTML = councilHint(m, t.value); });
     else if (t.name === "status" && t.form && t.form.id === "lic-form") setLicenceStatus(t.value);
+    else if (t.getAttribute("data-action") === "reminders") {
+      var rem = t.checked;
+      t.disabled = true;
+      api("PATCH", "/account", { reminders: rem }).then(function (d) {
+        t.disabled = false;
+        if (!d.ok) { t.checked = !rem; announce("We couldn't save your choice. Try again."); return; }
+        announce(d.reminders ? "Saved. Reminder emails are on." : "Saved. Reminder emails are off.");
+      }).catch(function () { t.disabled = false; t.checked = !rem; announce("We couldn't save your choice. Try again."); });
+    }
     else if (t.getAttribute("data-action") === "optin") {
       var on = t.checked;
       t.disabled = true;
@@ -605,6 +777,15 @@
       api("POST", "/signout", {}).catch(function () { return null; }).then(function () {
         state.session = null; state.flash = { text: "You're signed out." }; go("#/signin");
       });
+    } else if (a === "checkout") {
+      startCheckout(b);
+    } else if (a === "portal") {
+      b.disabled = true;
+      api("POST", "/billing/portal", {}).then(function (d) {
+        if (d.ok && d.url) { location.href = d.url; return; }
+        b.disabled = false;
+        planMsg(document.getElementById("plan-body"), d.message || "We couldn't open the billing portal. Try again.");
+      }).catch(function () { b.disabled = false; });
     } else if (a === "filter") {
       state.filter = b.getAttribute("data-v");
       render({ keep: true });
