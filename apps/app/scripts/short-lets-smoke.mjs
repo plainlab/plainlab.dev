@@ -2,8 +2,11 @@
 // End-to-end check of PlainLab Short-lets under `wrangler pages dev` with a throwaway local D1: applies
 // both apps' migrations, then signs up, adds a Scottish property (Highland, a verified council), saves a
 // licence and a certificate, reads the property page and dashboard, downloads the .ics and CSV, checks
-// account scoping, CSRF and origin rejection, deletes the property, signs out and back in, then stops
-// the server. Then, in headless Chrome, checks keyboard focus on first load (the skip link is the first Tab
+// account scoping, CSRF and origin rejection, deletes the property, signs out and back in, resets a
+// password by email (locally the email is printed to the server log), and checks the terms and privacy
+// pages. "Today" is pinned with the localhost-only SHORTLETS_TEST_TODAY binding: day 1 of the 14-day
+// trial (no limit), then the server restarts on day 15 (free plan: 1 property; adding a 2nd shows the
+// paywall, while data over the line stays readable, editable and exportable). Then stops the server. Then, in headless Chrome, checks keyboard focus on first load (the skip link is the first Tab
 // stop) and that a failed session check shows "We couldn't reach PlainLab" with Try again, never the
 // sign-in form. Leaves nothing running or on disk. SHORTLETS_SMOKE_BROWSER=0 skips the Chrome part;
 // CHROME_PATH picks the browser (default: Google Chrome, Chromium or Playwright's Chromium).
@@ -24,16 +27,37 @@ const ok = (cond, msg) => { if (cond) passes++; else { failures++; console.error
 const port = await new Promise((res) => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => res(p)); }); });
 const BASE = `http://localhost:${port}`;
 
+// Sign-up day is day 1 of the 14-day trial; day 15 is the first day on the free plan.
+const DAY_1 = "2027-01-04";
+const DAY_15 = "2027-01-18";
+
 for (const db of ["rra_app", "shortlets_app"]) execFileSync(wrangler, ["d1", "migrations", "apply", db, "--local", "--persist-to", state], { cwd: app, stdio: "ignore" });
-const server = spawn(wrangler, ["pages", "dev", "dist", "--port", String(port), "--persist-to", state], { cwd: app, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+let server = null;
 let log = "";
-server.stdout.on("data", (d) => (log += d));
-server.stderr.on("data", (d) => (log += d));
+function startServer(today) {
+  server = spawn(wrangler, ["pages", "dev", "dist", "--port", String(port), "--persist-to", state, "--binding", `SHORTLETS_TEST_TODAY=${today}`], { cwd: app, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+  server.stdout.on("data", (d) => (log += d));
+  server.stderr.on("data", (d) => (log += d));
+}
+/** Stops the server and starts it again on the same local D1 with another "today". */
+async function restartServer(today) {
+  const old = server;
+  const exited = new Promise((r) => old.on("exit", r));
+  killGroup(old);
+  await Promise.race([exited, sleep(5000)]);
+  for (let i = 0; i < 40; i++) {
+    try { await fetch(`${BASE}/short-lets/api/meta`); await sleep(250); } catch { break; }
+  }
+  startServer(today);
+  if (!(await ready())) throw new Error(`wrangler pages dev did not restart:\n${log.slice(-2000)}`);
+}
+startServer(DAY_1);
 let chrome = null;
 const killGroup = (p) => { if (p) try { process.kill(-p.pid, "SIGTERM"); } catch {} };
 const stop = () => { killGroup(chrome); killGroup(server); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 process.on("exit", () => { stop(); fs.rmSync(state, { recursive: true, force: true }); });
+process.on("SIGINT", () => process.exit(130));
 
 async function ready() {
   for (let i = 0; i < 120; i++) {
@@ -216,6 +240,51 @@ async function drive(cdp) {
   await waitFor(h1Is("Sign in"), "the sign-in screen after Try again");
   ok(await evaluate(`document.activeElement === document.querySelector("#main h1")`), `Try again then focuses the new h1 (got ${await evaluate(active)})`);
   await cdp.send("Fetch.disable");
+
+  // Terms and privacy: published date, no draft banner or placeholders, Polar/Resend named.
+  for (const [hash, h1, must] of [["#/terms", "Terms", ["It is not legal or tax advice.", "£9 a month or £79 a year", "stays readable, editable and exportable"]], ["#/privacy", "Privacy notice", ["Resend delivers our emails", "Polar takes payments"]]]) {
+    await evaluate(`location.hash = ${JSON.stringify(hash)}`);
+    await waitFor(h1Is(h1), `the ${h1} page`);
+    const body = await evaluate(`document.body.innerText`);
+    ok(/Published \d{1,2} [A-Z][a-z]+ \d{4}\./.test(body) && !/draft|not yet reviewed|\{\{/i.test(body) && must.every((m) => body.includes(m)), `${h1}: published date, no draft text or placeholders, says ${must.join(" / ")}`);
+  }
+
+  // A reset link with a bad token, and the unsubscribe page.
+  await evaluate(`location.hash = "#/reset/not-a-token"`);
+  await waitFor(h1Is("This link has expired or was already used"), "the bad reset link screen");
+  ok(await evaluate(`location.hash === "#/reset"`), "the reset token is dropped from the address bar");
+  await evaluate(`location.hash = "#/unsubscribe/${"0".repeat(32)}"`);
+  await waitFor(h1Is("Reminder emails are off"), "the unsubscribe screen");
+  ok(true, "unsubscribe link page answers");
+  await evaluate(`location.hash = "#/signin"`);
+  await waitFor(h1Is("Sign in"), "sign-in");
+  ok(await evaluate(`document.querySelector('#main a[href="#/forgot"]') !== null && !document.body.innerText.includes("isn't available yet")`), "sign-in links to password reset by email");
+
+  // Day 15 as free@ (1 property, the free plan's limit): note, paywall on the 2nd, account.
+  await evaluate(`(() => { const f = document.querySelector("#auth-form"); f.email.value = "free@example.co.uk"; f.password.value = "a long password"; f.requestSubmit(); return true; })()`);
+  await waitFor(h1Is("Your properties"), "the dashboard after sign-in");
+  const note = await evaluate(`document.querySelector("#plan-note")?.innerText ?? ""`);
+  ok(note.includes("You're on the free plan: 1 of 1 property used. Adding more needs a plan."), `day 15: dashboard shows the free-plan note (got ${note})`);
+  await evaluate(`location.hash = "#/add"`);
+  await waitFor(`!!document.querySelector("#prop-form")`, "the add form");
+  await evaluate(`(() => {
+    const f = document.querySelector("#prop-form");
+    document.querySelector("#n-scotland").click();
+    f.name.value = "Second Cottage"; f.address1.value = "2 Shore Road"; f.postcode.value = "IV99 9ZZ"; f.max_guests.value = "4";
+    const c = document.querySelector("#council-sc"); c.value = "Highland Council"; c.dispatchEvent(new Event("change", { bubbles: true }));
+    document.querySelector("#lt-secondary_letting").click();
+    f.requestSubmit(); return true;
+  })()`);
+  await waitFor(`!!document.querySelector("#pw-h")`, "the paywall on the 2nd property");
+  ok(await evaluate(`document.activeElement?.id === "pw-h" && document.querySelectorAll(".paywall [data-plan]").length === 3 && [...document.querySelectorAll(".paywall [data-plan]")].every((b) => b.disabled) && document.querySelector(".paywall").innerText.includes("Plans aren't available to buy yet")`), "paywall takes focus, lists 3 plans, and says plans aren't on sale without Polar settings");
+  ok(await evaluate(`document.querySelector("#name").value === "Second Cottage"`), "the form keeps what was typed behind the paywall");
+  await evaluate(`location.hash = "#/account"`);
+  await waitFor(h1Is("Account"), "the account screen");
+  const plan = await evaluate(`document.querySelector("#plan-body")?.innerText ?? ""`);
+  ok(plan.includes("Free plan: 1 property with reminder emails. You have 1 property."), `account shows the free plan (got ${plan.slice(0, 120)})`);
+  await evaluate(`document.querySelector("#reminders").click()`);
+  await waitFor(`document.querySelector("#live").textContent.includes("Reminder emails are off")`, "reminders turned off");
+  ok(true, "reminders can be turned off from Account");
 }
 
 try {
@@ -300,7 +369,40 @@ try {
   const back = await api("/signin", { body: { email: "host@example.co.uk", password: "a long password" }, as: {} });
   ok(back.res.status === 200, "sign-in again");
 
-  // 9. Rate limit holds under concurrency: 30 parallel wrong passwords for one email → 5×401, 25×429
+  // 9. Day 1 of the trial: no limit. trial@ adds 2 properties; free@ adds 1.
+  const PROP = (name) => ({ name, nation: "scotland", address1: "1 Shore Road", town: "Ullapool", postcode: "IV99 9ZZ", council: "Highland Council", max_guests: "4", let_type: "secondary_letting" });
+  const trial = { cookie: "", csrf: "" };
+  const free = { cookie: "", csrf: "" };
+  await signUp("trial@example.co.uk", trial);
+  await signUp("free@example.co.uk", free);
+  const b1 = await api("/billing", { as: trial });
+  ok(b1.data?.entitlement?.phase === "trial" && b1.data.entitlement.limit === null && b1.data.entitlement.trial_ends_on === DAY_15, `day 1: trial, no limit, ends on day 15 (got ${JSON.stringify(b1.data?.entitlement)})`);
+  ok(/Every feature is unlocked, with no limit/.test(b1.data?.note ?? "") && /free plan keeps 1 property,/.test(b1.data.note), `day 1: trial note (got ${b1.data?.note})`);
+  const t1 = await api("/properties", { body: PROP("Trial One"), as: trial });
+  const t2 = await api("/properties", { body: PROP("Trial Two"), as: trial });
+  const f1 = await api("/properties", { body: PROP("Free One"), as: free });
+  ok([t1, t2, f1].every((r) => r.res.status === 201), `day 1: adding during the trial → 201 (got ${[t1, t2, f1].map((r) => r.res.status)})`);
+  ok((await api("/session", { as: trial })).data?.today === DAY_1, "the API uses the pinned day on localhost");
+
+  // 10. Password reset by email (no RESEND_API_KEY locally: printed to the server log).
+  const logStart = log.length;
+  const forgot = await api("/password/forgot", { body: { email: "host@example.co.uk" }, as: {} });
+  const forgotNone = await api("/password/forgot", { body: { email: "nobody@example.co.uk" }, as: {} });
+  ok(forgot.res.status === 200 && forgotNone.res.status === 200 && forgot.data?.message === forgotNone.data?.message, "forgot password: same answer for a known and an unknown email");
+  let token = null;
+  for (let i = 0; i < 40 && !token; i++) { token = /http:\/\/localhost:\d+\/short-lets\/#\/reset\/([A-Za-z0-9_-]{43})/.exec(log.slice(logStart))?.[1] ?? null; if (!token) await sleep(250); }
+  ok(!!token, "reset email (local console mailer) has a /short-lets/#/reset/<token> link");
+  ok(!log.slice(logStart).includes("nobody@example.co.uk"), "no email for an unknown address");
+  const short = await api("/password/reset", { body: { token, password: "short" }, as: {} });
+  ok(short.res.status === 400 && /at least 8/.test(short.data?.errors?.password ?? ""), "reset: a short password is refused, the token is kept");
+  const reset = await api("/password/reset", { body: { token, password: "a new long password" }, as: {} });
+  ok(reset.res.status === 200 && typeof reset.data?.csrf === "string" && /^__Host-sl_sid=/.test(reset.res.headers.get("set-cookie") ?? ""), `reset: new password set and signed in (got ${reset.res.status} ${reset.text})`);
+  const again = await api("/password/reset", { body: { token, password: "a third long password" }, as: {} });
+  ok(again.res.status === 400 && again.data?.error === "invalid_token", "reset: the link works once");
+  ok((await api("/signin", { body: { email: "host@example.co.uk", password: "a new long password" }, as: {} })).res.status === 200, "sign in with the new password");
+  ok((await api("/unsubscribe?t=" + "0".repeat(32), { method: "POST", origin: "https://mail.example" })).res.status === 200, "unsubscribe answers any origin (one-click from mail apps)");
+
+  // 11. Rate limit holds under concurrency: 30 parallel wrong passwords for one email → 5×401, 25×429
   const burst = await Promise.all(
     Array.from({ length: 30 }, (_, i) => api("/signin", { body: { email: "host@example.co.uk", password: `wrong password ${i}` }, as: {} })),
   );
@@ -309,6 +411,31 @@ try {
   ok(counts[401] === 5 && counts[429] === 25 && burst.length === 30, `30 concurrent wrong passwords → 5×401 + 25×429 (got ${JSON.stringify(counts)})`);
   const locked = await api("/signin", { body: { email: "host@example.co.uk", password: "a long password" }, as: {} });
   ok(locked.res.status === 429 && locked.res.headers.get("retry-after") === "900", "right password while locked → 429 with Retry-After");
+
+  // 12. Day 15: the trial is over; the free plan keeps 1 property.
+  await restartServer(DAY_15);
+  const b15 = await api("/billing", { as: free });
+  ok(b15.data?.entitlement?.phase === "free" && b15.data.entitlement.limit === 1, `day 15: free plan, limit 1 (got ${JSON.stringify(b15.data?.entitlement)})`);
+  ok(b15.data?.note === "You're on the free plan: 1 of 1 property used. Adding more needs a plan.", `day 15: note at the line (got ${b15.data?.note})`);
+  const pw = await api("/properties", { body: PROP("Free Two"), as: free });
+  ok(pw.res.status === 402 && pw.data?.error === "plan_required" && pw.data.billing?.plans?.length === 3 && pw.data.billing.plans.every((p) => p.available === false), `day 15: 2nd property → 402 plan_required with 3 plans, none on sale without Polar (got ${pw.res.status} ${pw.text.slice(0, 200)})`);
+  ok(JSON.stringify(pw.data?.billing?.plans?.map((p) => [p.id, p.price, p.limit])) === JSON.stringify([["sl_5_month", "£9/month", 5], ["sl_5_year", "£79/year", 5], ["sl_20_month", "£19/month", 20]]), `plans and prices (got ${JSON.stringify(pw.data?.billing?.plans)})`);
+  // trial@ has 2: over the line, everything stays readable, editable and exportable.
+  const d15 = await api("/dashboard", { as: trial });
+  ok(d15.data?.properties?.length === 2 && d15.data.billing?.note === "You're on the free plan: 1 of 1 property used (2 saved; all stay readable, editable and exportable). Adding more needs a plan.", `day 15 over the line: both properties listed, note (got ${d15.data?.billing?.note})`);
+  ok(d15.data?.properties?.length === 2 && d15.data.properties.filter((p) => p.reminders_covered === false).length === 1, "day 15: reminder emails cover 1 property, the other is marked not covered");
+  const tid = t1.data?.property?.id;
+  const edit = await api(`/properties/${tid}`, { method: "PUT", body: { ...PROP("Trial One renamed") }, as: trial });
+  const cert = await api(`/properties/${tid}/certificates/gas`, { method: "PUT", body: { date: "2027-06-30" }, as: trial });
+  const x1 = await api("/export.csv", { as: trial });
+  const x2 = await api("/export.ics", { as: trial });
+  const more = await api("/properties", { body: PROP("Trial Three"), as: trial });
+  const co = await api("/billing/checkout", { body: { plan: "sl_5_month" }, as: trial });
+  ok([edit.res.status, cert.res.status, x1.res.status, x2.res.status, more.res.status, co.res.status].join(" ") === "200 200 200 200 402 503" && co.data?.error === "billing_not_configured",
+    `day 15 over the line: edit 200, certificate 200, CSV 200, .ics 200, add 402, checkout 503 without Polar (got ${[edit, cert, x1, x2, more, co].map((r) => r.res.status).join(" ")} ${co.data?.error})`);
+  const off = await api("/account", { method: "PATCH", body: { reminders: false }, as: trial });
+  const badPatch = await api("/account", { method: "PATCH", body: { reminders: "no" }, as: trial });
+  ok(off.data?.reminders === false && badPatch.res.status === 400, "account: reminders off is saved; a non-boolean is refused");
 
   await browserChecks();
 } catch (e) {
