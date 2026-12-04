@@ -47,7 +47,7 @@ const norm = (s: string) =>
 
 // Words people often leave off when typing a council name ("Birmingham" for "Birmingham City Council").
 const SUFFIXES = /\s+(metropolitan borough council|city council|borough council|district council|county council|council)$/;
-const PREFIXES = /^(royal borough of|london borough of|city of)\s+/;
+const PREFIXES = /^(royal borough of|london borough of|council of the|city of)\s+/;
 const short = (n: string) => n.replace(SUFFIXES, "").replace(PREFIXES, "");
 
 const exact = new Map<string, Council>();
@@ -58,11 +58,28 @@ for (const c of COUNCILS) {
   loose.set(k, loose.has(k) && loose.get(k) !== c ? null : c);
 }
 
+// Names people use that GOV.UK's PDF prints differently (QA 2026-12-04 m-9). Keys are normalised
+// names, matched before or after the "Council" suffix is removed.
+// "Newcastle" and "Richmond" alone stay unmatched: they could mean Newcastle-under-Lyme (Staffordshire)
+// or Richmondshire (North Yorkshire), which are in other regions.
+const ALIASES: Record<string, string> = {
+  "bournemouth christchurch and poole": "Bournemouth",
+  bcp: "Bournemouth",
+  "newcastle city": "Newcastle upon Tyne City Council",
+  "newcastle city council": "Newcastle upon Tyne City Council",
+};
+for (const [alias, name] of Object.entries(ALIASES)) {
+  const c = COUNCILS.find((x) => x.name === name);
+  if (!c) throw new Error(`council alias ${alias} points at unknown council ${name}`);
+  if (!loose.has(alias)) loose.set(alias, c);
+}
+
 /**
  * Finds a council from GOV.UK's list by its printed name, ignoring case, punctuation, "&" vs "and"
  * and a trailing "Council"/"City Council"/etc. Returns null when nothing (or more than one) matches.
- * TODO: the PDF prints "Bournemouth" and "Christchurch and Poole Council" as two bullets (probably one
- * council, "Bournemouth, Christchurch and Poole Council"); that full name does not match until confirmed.
+ * The PDF prints "Bournemouth" and "Christchurch and Poole Council" as two bullets (one council,
+ * "Bournemouth, Christchurch and Poole Council", in the South West either way); the full name and
+ * "BCP Council" match the "Bournemouth" entry.
  */
 export function findCouncil(input: string): Council | null {
   const n = norm(input);

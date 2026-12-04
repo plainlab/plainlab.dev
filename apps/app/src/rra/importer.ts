@@ -4,7 +4,7 @@ import { csvCell, isBlankRow, parseCsv, toCsv } from "./csv";
 import type { BoardRow } from "./board";
 import { suggestCouncil } from "./regions";
 import type { ISODate } from "./dates";
-import { LET_STATUS_LABELS, STATUS_LABELS, validateLandlord, validateProperty, type Landlord, type Property } from "./validate";
+import { LET_STATUS_LABELS, MSG, STATUS_LABELS, validateLandlord, validateProperty, type Landlord, type Property } from "./validate";
 
 export const IMPORT_COLUMNS = [
   "landlord_name",
@@ -43,6 +43,8 @@ export interface ImportResult {
   rows: ImportRow[];
   /** Row problems (those rows are skipped) and file-level warnings (row 1). */
   errors: RowError[];
+  /** Rows that are imported but where some cells are not used (a repeated landlord's different details). */
+  warnings: RowError[];
   /** Set when the whole file can't be imported (empty, missing columns, too many rows). */
   fatal?: string;
 }
@@ -51,9 +53,9 @@ const LET_BY_LABEL = new Map<string, string>(Object.entries(LET_STATUS_LABELS).f
 const q = (v: string) => `"${v.length > 60 ? `${v.slice(0, 57)}...` : v}"`;
 
 /** The import's own wording (design flows.md, section 10), which quotes the cell that is wrong. */
-function landlordMessage(field: string, raw: Record<string, string>): [string, string] {
+function landlordMessage(field: string, raw: Record<string, string>, fallback: string): [string, string] {
   switch (field) {
-    case "name": return ["landlord_name", raw.landlord_name ? "Landlord name is too long (150 characters at most)." : "Landlord name is required."];
+    case "name": return ["landlord_name", !raw.landlord_name ? "Landlord name is required." : fallback === MSG.govukLink ? fallback : "Landlord name is too long (150 characters at most)."];
     case "email": return ["landlord_email", raw.landlord_email ? `${q(raw.landlord_email)} is not a valid email address.` : "Landlord email is required."];
     case "phone": return ["landlord_phone", "Phone number can only use digits, spaces and + ( ) -."];
     default: return ["landlord_number", `${q(raw.landlord_number)} is not in the format L-1234-5678.`];
@@ -84,21 +86,22 @@ export function parseImport(text: string, today: ISODate, existing: Set<string> 
   const errors: RowError[] = [];
   const table = parseCsv(text, true);
   while (table.length && isBlankRow(table[table.length - 1])) table.pop();
-  if (!table.length || isBlankRow(table[0])) return { total: 0, rows: [], errors, fatal: "This file is empty. Download the template and fill it in." };
+  if (!table.length || isBlankRow(table[0])) return { total: 0, rows: [], errors, warnings: [], fatal: "This file is empty. Download the template and fill it in." };
   const header = table[0].map((h) => h.trim().toLowerCase().replace(/\s+/g, "_"));
   const missing = REQUIRED.filter((c) => !header.includes(c));
   if (missing.length)
-    return { total: table.length - 1, rows: [], errors, fatal: `The file is missing ${missing.length === 1 ? "this column" : "these columns"}: ${missing.join(", ")}. Download the template to see the columns.` };
+    return { total: table.length - 1, rows: [], errors, warnings: [], fatal: `The file is missing ${missing.length === 1 ? "this column" : "these columns"}: ${missing.join(", ")}. Download the template to see the columns.` };
   if (table.length - 1 > MAX_IMPORT_ROWS)
-    return { total: table.length - 1, rows: [], errors, fatal: "This file has more than 1,000 rows. Split it into smaller files and import them one at a time." };
+    return { total: table.length - 1, rows: [], errors, warnings: [], fatal: "This file has more than 1,000 rows. Split it into smaller files and import them one at a time." };
   const total = table.slice(1).filter((r) => !isBlankRow(r)).length;
-  if (!total) return { total: 0, rows: [], errors, fatal: "The file has a header but no rows." };
+  if (!total) return { total: 0, rows: [], errors, warnings: [], fatal: "The file has a header but no rows." };
   const unknown = header.filter((h) => h && !(IMPORT_COLUMNS as readonly string[]).includes(h));
   if (unknown.length)
     errors.push({ row: 1, column: unknown.join(", "), message: `${unknown.length > 1 ? "These columns are" : "This column is"} not imported: ${unknown.join(", ")}. Every imported property starts as Not started.` });
 
   const rows: ImportRow[] = [];
-  const landlordByEmail = new Map<string, { name: string; row: number }>();
+  const warnings: RowError[] = [];
+  const landlordByEmail = new Map<string, { name: string; row: number; landlord: Landlord }>();
   const seen = new Map<string, number>();
   for (let i = 1; i < table.length; i++) {
     const line = i + 1;
@@ -115,7 +118,7 @@ export function parseImport(text: string, today: ISODate, existing: Set<string> 
     }
     const rowErrors: RowError[] = [];
     const l = validateLandlord({ name: raw.landlord_name, email: raw.landlord_email, phone: raw.landlord_phone, landlord_number: raw.landlord_number });
-    if (!l.ok) for (const k of Object.keys(l.errors)) { const [column, message] = landlordMessage(k, raw); rowErrors.push({ row: line, column, message }); }
+    if (!l.ok) for (const [k, m] of Object.entries(l.errors)) { const [column, message] = landlordMessage(k, raw, m); rowErrors.push({ row: line, column, message }); }
     const letRaw = raw.let_status.toLowerCase().replace(/_/g, " ").replace(/\s+/g, " ");
     const p = validateProperty(
       { address: raw.address, postcode: raw.postcode, council: raw.council, let_status: LET_BY_LABEL.get(letRaw) ?? letRaw, status: "not_started" },
@@ -136,11 +139,27 @@ export function parseImport(text: string, today: ISODate, existing: Set<string> 
       errors.push(...rowErrors);
       continue;
     }
-    if (!landlordByEmail.has(l.value.email)) landlordByEmail.set(l.value.email, { name: l.value.name, row: line });
+    const first = landlordByEmail.get(l.value.email);
+    if (!first) landlordByEmail.set(l.value.email, { name: l.value.name, row: line, landlord: l.value });
+    else warnings.push(...landlordDifferences(line, l.value, first.landlord, `row ${first.row}`));
     seen.set(propertyKey(p.value.address, p.value.postcode), line);
     rows.push({ row: line, landlord: l.value, property: p.value });
   }
-  return { total, rows, errors };
+  return { total, rows, errors, warnings };
+}
+
+/**
+ * Warnings for a row whose landlord is already known (from an earlier row, or already saved) with a
+ * different phone or landlord number. The known details are kept, so the row's cells are not used.
+ */
+export function landlordDifferences(row: number, given: Landlord, known: Pick<Landlord, "phone" | "landlord_number">, where: string): RowError[] {
+  const out: RowError[] = [];
+  const digits = (p: string | null) => (p ?? "").replace(/\D/g, "");
+  if (given.phone && digits(given.phone) !== digits(known.phone))
+    out.push({ row, column: "landlord_phone", message: `${given.email} already has ${known.phone ? `phone ${known.phone}` : "no phone"} (${where}). This row's phone was not used. Edit the landlord to change it.` });
+  if (given.landlord_number && given.landlord_number !== known.landlord_number)
+    out.push({ row, column: "landlord_number", message: `${given.email} already has ${known.landlord_number ? `landlord number ${known.landlord_number}` : "no landlord number"} (${where}). This row's number was not used. Edit the landlord to change it.` });
+  return out;
 }
 
 /** Rows (line numbers) that have at least one problem; row 1 warnings don't count. */

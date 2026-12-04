@@ -62,14 +62,24 @@ export const destroySession = (db: D1Database, tokenHash: string) => db.prepare(
 /** Keys are hashed so the table never holds an IP or email address. */
 export const attemptKey = (kind: "ip" | "email" | "signup", value: string) => sha256Hex(`${kind}|${value.toLowerCase()}`);
 
-export async function attemptsSince(db: D1Database, key: string, now: number): Promise<number> {
-  const row = await db.prepare("SELECT COUNT(*) AS n FROM auth_attempts WHERE key = ? AND ts > ?").bind(key, now - ATTEMPT_WINDOW_MS).first<{ n: number }>();
-  return row?.n ?? 0;
+/**
+ * Takes one slot under `limit` for `key`, or returns null when the limit is already reached. The
+ * count and the insert are one SQL statement, so concurrent requests can't all see "under the limit"
+ * (QA 2026-12-04 M-1). Returns the new row's id so a caller can give the slot back.
+ */
+export async function reserveAttempt(db: D1Database, key: string, limit: number, now: number): Promise<number | null> {
+  const row = await db
+    .prepare("INSERT INTO auth_attempts (key, ts) SELECT ?, ? WHERE (SELECT COUNT(*) FROM auth_attempts WHERE key = ? AND ts > ?) < ? RETURNING rowid AS id")
+    .bind(key, now, key, now - ATTEMPT_WINDOW_MS, limit)
+    .first<{ id: number }>();
+  return row ? Number(row.id) : null;
 }
 
-export async function recordAttempt(db: D1Database, keys: string[], now: number): Promise<void> {
-  await db.prepare("DELETE FROM auth_attempts WHERE ts < ?").bind(now - 4 * ATTEMPT_WINDOW_MS).run();
-  await db.batch(keys.map((k) => db.prepare("INSERT INTO auth_attempts (key, ts) VALUES (?, ?)").bind(k, now)));
+/** Gives back slots taken by reserveAttempt (for a request that turned out not to count). */
+export async function releaseAttempts(db: D1Database, ids: number[]): Promise<void> {
+  if (ids.length) await db.prepare(`DELETE FROM auth_attempts WHERE rowid IN (${ids.map(() => "?").join(", ")})`).bind(...ids).run();
 }
+
+export const pruneAttempts = (db: D1Database, now: number) => db.prepare("DELETE FROM auth_attempts WHERE ts < ?").bind(now - 4 * ATTEMPT_WINDOW_MS).run();
 
 export const clearAttempts = (db: D1Database, key: string) => db.prepare("DELETE FROM auth_attempts WHERE key = ?").bind(key).run();

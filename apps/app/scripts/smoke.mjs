@@ -99,7 +99,7 @@ async function apiChecks() {
   const imp = await api("/import", { csv: "landlord_name,landlord_email,address,postcode,council,let_status\nJo Lee,jo@example.co.uk,3 C Road,NW1 1AA,Camden,let\n" });
   ok(imp.res.status === 200 && imp.data?.imported === 1, `CSV import (got ${imp.res.status} ${imp.text})`);
   const badImp = await api("/import", { csv: "landlord_name,landlord_email,address,postcode,council,let_status\nX,bad,1 Road,ZZ,Nowhere,let\n" });
-  ok(badImp.res.status === 200 && badImp.data?.imported === 0 && badImp.data?.errors?.[0]?.row === 2, "CSV import reports row problems and imports nothing");
+  ok(badImp.res.status === 200 && badImp.data?.imported === 0 && badImp.data?.errors?.[0]?.row === 2, `CSV import row errors (got ${badImp.res.status} ${badImp.text})`);
 
   const board = await api("/board?as_of=2026-12-20");
   const wm = board.data?.rows?.find((r) => r.id === id);
