@@ -21,7 +21,7 @@ describe("sign-in page and launcher at app.plainlab.dev/", () => {
   const html = renderLauncher(fs.readFileSync(path.join(publicDir, "index.html"), "utf8"), loadApps("."));
 
   it("lists one item per app, from products.json, in order, with Open and Start", () => {
-    const items = [...html.matchAll(/<li class="app" data-app="([^"]+)" data-path="([^"]+)">\s*<span class="app-mark" aria-hidden="true">\w<\/span>\s*<span class="app-text"><h3 class="app-name"><a href="[^"]+">([^<]+)<\/a><\/h3><span class="app-line">([^<]+)<\/span>/g)];
+    const items = [...html.matchAll(/<li class="app" data-app="([^"]+)" data-path="([^"]+)">\s*<span class="app-mark" aria-hidden="true">\w<\/span>\s*<div class="app-text"><h3 class="app-name"><a href="[^"]+">([^<]+)<\/a><\/h3><span class="app-line">([^<]+)<\/span>/g)];
     expect(items.map((m) => [m[1], m[2], m[3]])).toEqual([["rra", "/rra/", "RRA Register Tracker"], ["short-lets", "/short-lets/", "Short-lets"], ["cbam", "/cbam/", "CBAM Records"]]);
     for (const m of items) expect(m[4].length).toBeGreaterThan(20);
     expect(html.match(/data-start hidden>Start free with /g)).toHaveLength(3);

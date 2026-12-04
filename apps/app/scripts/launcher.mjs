@@ -33,7 +33,7 @@ export function appCards(apps) {
     .map(
       (a) => `<li class="app" data-app="${esc(a.id)}" data-path="${esc(a.path)}">
       <span class="app-mark" aria-hidden="true">${esc(a.name[0])}</span>
-      <span class="app-text"><h3 class="app-name"><a href="${esc(a.path)}">${esc(a.name)}</a></h3><span class="app-line">${esc(a.oneLine)}</span></span>
+      <div class="app-text"><h3 class="app-name"><a href="${esc(a.path)}">${esc(a.name)}</a></h3><span class="app-line">${esc(a.oneLine)}</span></div>
       <span class="app-state" data-state hidden><span class="badge" data-status></span><a class="btn btn-sm" data-open href="${esc(a.path)}" hidden>Open ${esc(a.name)}</a><button class="btn btn-line btn-sm" type="button" data-start hidden>Start free with ${esc(a.name)}</button></span>
     </li>`,
     )

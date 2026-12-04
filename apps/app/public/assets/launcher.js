@@ -75,6 +75,14 @@
       h.tabIndex = -1;
       old.parentNode.replaceChild(h, old);
       old = h;
+      // App names sit one level below it: h3 under "Your PlainLab apps" (h2), h2 under "Your apps" (h1) (QA L4).
+      var sub = tag === "h1" ? "h2" : "h3";
+      Array.prototype.forEach.call(document.querySelectorAll(".app-name"), function (n) {
+        var m = document.createElement(sub);
+        m.className = n.className;
+        while (n.firstChild) m.appendChild(n.firstChild);
+        n.parentNode.replaceChild(m, n);
+      });
     }
     old.textContent = text;
     show($("home-lede"), lede);

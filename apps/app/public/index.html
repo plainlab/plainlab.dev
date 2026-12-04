@@ -42,7 +42,8 @@
         <div class="field"><label for="code">Sign-in code</label><input class="code-input" id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" spellcheck="false" required aria-describedby="code-err"><p class="err" id="code-err" role="alert" hidden></p></div>
         <button class="btn btn-block" type="submit">Sign in</button>
       </form>
-      <p class="small step-back"><button class="btn-link" type="button" id="code-back">Use a different email</button>. Nothing arrived? Check spam, then <button class="btn-link" type="button" id="code-resend">send a new code</button>.</p>
+      <p class="small step-back">Nothing arrived? Check your spam folder first.</p>
+      <div class="step-links"><button class="btn-link btn-tap" type="button" id="code-resend">Send a new code</button><button class="btn-link btn-tap" type="button" id="code-back">Use a different email</button></div>
     </div>
     <p class="fine">By continuing you agree to the <a href="https://plainlab.dev/terms/">Terms</a> and <a href="https://plainlab.dev/privacy/">Privacy notice</a>. We never see your Google password.</p>
   </section>
@@ -54,7 +55,7 @@
     <ul class="apps" id="apps">
     <!--@apps-->
     </ul>
-    <p class="small" id="home-terms" hidden>Starting an app means you agree to its terms and privacy notice, linked inside each app. <button class="btn-link" type="button" id="signout-all">Sign out on every device</button></p>
+    <div id="home-terms" hidden><p class="small">Starting an app means you agree to its terms and privacy notice, linked inside each app.</p><p class="small"><button class="btn-link btn-tap" type="button" id="signout-all">Sign out on every device</button></p></div>
   </div>
 </main>
 <footer class="foot">

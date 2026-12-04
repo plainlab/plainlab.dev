@@ -11,7 +11,8 @@ main { flex: 1; }
 .gate { display: grid; gap: var(--sp-7); padding-block: var(--sp-6) var(--sp-9); align-content: start; }
 .gate-main > .gate-h { margin-bottom: var(--sp-3); }
 h2.gate-h { font-size: var(--fs-h3); }
-.gate-main > .small { margin-top: var(--sp-5); }
+.gate-main > .small, #home-terms { margin-top: var(--sp-5); }
+#home-terms p { margin: 0; }
 .gate-main > .lede { margin-bottom: var(--sp-6); }
 
 /* Apps: ruled rows. Name and what it does on the left, plan status and one action on the right. */
@@ -21,7 +22,7 @@ h2.gate-h { font-size: var(--fs-h3); }
 .app-name a { color: var(--ink); text-decoration: none; }
 .app-name a:hover { color: var(--teal-800); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .app-mark { grid-row: span 2; width: 44px; height: 44px; border-radius: var(--r-md); display: grid; place-items: center; background: var(--teal-50); color: var(--teal-800); font: 700 1.25rem var(--font-display); align-self: start; }
-.app-text { display: block; }
+.app-text { display: block; min-width: 0; }
 .app-name { display: block; margin: 0; font: 600 1.1875rem/1.25 var(--font-display); letter-spacing: -0.01em; }
 .app-line { display: block; color: var(--ink-2); font-size: var(--fs-small); margin-top: 2px; max-width: 52ch; }
 .app-state { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-2); }
@@ -35,7 +36,11 @@ h2.gate-h { font-size: var(--fs-h3); }
 .auth form .btn { margin-top: var(--sp-2); }
 .auth .fine { font-size: var(--fs-micro); color: var(--ink-3); margin: var(--sp-5) 0 0; }
 .code-input { font: 600 1.75rem/1 var(--font-display); letter-spacing: 0.4em; text-align: center; font-variant-numeric: tabular-nums; }
-.auth .step-back { margin-top: var(--sp-4); }
+.auth .step-back { margin-top: var(--sp-4); margin-bottom: 0; }
+.step-links { display: flex; flex-wrap: wrap; gap: 0 var(--sp-5); }
+/* Long addresses wrap instead of pushing the card sideways (QA L1). */
+#code-sent, #who-email { overflow-wrap: anywhere; }
+.who-bar .btn-sm { min-height: var(--tap); }
 .auth h1 { font-size: 1.75rem; margin-bottom: var(--sp-2); }
 .auth .notice { margin: var(--sp-4) 0; }
 .auth > div > p:first-of-type, .auth #code-sent { color: var(--ink-2); }

@@ -273,10 +273,11 @@
     });
   }
   // One dated row per property, for its next date: the server sorts soonest first, so overdue rows lead.
+  // The row heading is an h2: the list sits straight under the page's h1 (QA 2026-12-04 L4).
   function propRow(p) {
     var n = p.next;
     return "<li>" + tile(n && n.date, n && n.status) +
-      '<h3><a class="row-link" href="#/property/' + p.id + '">' + (n ? esc(n.what) + ", " + esc(p.name) : esc(p.name)) + "</a></h3>" +
+      '<h2><a class="row-link" href="#/property/' + p.id + '">' + (n ? esc(n.what) + ", " + esc(p.name) : esc(p.name)) + "</a></h2>" +
       "<p>" + (n ? dueText(n.date_label, n.status, n.extra) : "No dates entered yet. Add a licence or certificate date.") + "</p>" +
       '<p class="row-meta">' + esc(whereText(p.where)) + "</p>" +
       badge(n ? n.status : null) +
@@ -672,6 +673,8 @@
       '<p><a href="' + (state.session ? "#/account" : "/?next=" + encodeURIComponent("/short-lets/#/account")) + '">' + (state.session ? "Go to Account" : "Sign in") + "</a></p></div>";
     if (!t) return { title: "Unsubscribe", html: '<div class="start">' + pageHead("This unsubscribe link isn't complete") + "<p>Copy the whole link from the email, or sign in and turn reminders off in Account.</p></div>" };
     return api("POST", "/unsubscribe?t=" + t, {}).then(function (d) {
+      if (d.status === 404) return { title: "Unsubscribe", html: '<div class="start">' + pageHead("This unsubscribe link isn't valid") + "<p>It doesn't match a PlainLab account, so nothing has changed. Sign in and turn reminder emails off in Account instead.</p>" +
+        '<p><a href="' + (state.session ? "#/account" : "/?next=" + encodeURIComponent("/short-lets/#/account")) + '">' + (state.session ? "Go to Account" : "Sign in") + "</a></p></div>" };
       if (!d.ok) throw new Error("load");
       return { title: "Reminder emails are off", html: done };
     });
