@@ -1,0 +1,23 @@
+# Scheduled Worker that sends reminder emails once a day. Pages Functions can't run on a schedule
+# (Cron Triggers are a Workers feature), so this small Worker shares the Pages project's D1 databases.
+# Nothing here exists on Cloudflare yet; see apps/app/README.md, "Reminder emails", for the owner's steps.
+name = "plainlab-reminders"
+main = "index.ts"
+compatibility_date = "2026-11-01"
+
+[triggers]
+# 07:00 UTC daily (07:00 in winter, 08:00 in summer, UK time).
+crons = ["0 7 * * *"]
+
+[[d1_databases]]
+binding = "RRA_DB"
+database_name = "rra_app"
+database_id = "00000000-0000-0000-0000-000000000000" # placeholder: the same id as apps/app/wrangler.toml
+migrations_dir = "../../migrations/rra"
+
+[vars]
+APP_URL = "https://app.plainlab.dev"
+MAIL_FROM = "PlainLab <no-reply@mail.plainlab.dev>"
+# Each app's sends per UTC day; Resend's free tier allows 100/day across the account.
+MAIL_DAILY_LIMIT = "50"
+# RESEND_API_KEY is a secret: `npx wrangler secret put RESEND_API_KEY` in this folder. Never put it here.
