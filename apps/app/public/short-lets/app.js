@@ -112,6 +112,9 @@
   };
 
   var renderSeq = 0;
+  // The first screen after page load keeps the browser's own focus, so the skip link stays the first Tab stop.
+  // Later route changes move focus to the new h1 so screen readers hear the new screen.
+  var firstPaint = true;
   function render(opts) {
     opts = opts || {};
     var r = route();
@@ -126,6 +129,8 @@
       if (seq !== renderSeq || !out) return;
       document.title = out.title + " · PlainLab Short-lets";
       main.innerHTML = out.html;
+      var initial = firstPaint;
+      firstPaint = false;
       if (opts.focus) {
         var el = document.getElementById(opts.focus);
         if (el) { el.focus(); return; }
@@ -133,7 +138,7 @@
       if (document.getElementById("errsum")) { focusErrors(); return; }
       if (!opts.keep) {
         var h1 = main.querySelector("h1");
-        if (h1) { h1.setAttribute("tabindex", "-1"); h1.focus(); }
+        if (h1) { h1.setAttribute("tabindex", "-1"); if (!initial) h1.focus(); }
         window.scrollTo(0, 0);
       }
     }).catch(function (e) {
@@ -648,10 +653,18 @@
   });
 
   // ---------- start ----------
+  // Only a 200 (signed in or not) or a 401 (signed out) is an answer. Anything else, like a 500 or a network
+  // failure, must not look like "signed out", or a signed-in host would think their account is gone.
+  function unreachable() {
+    main.innerHTML = '<div class="state state-error" role="alert"><h1>We couldn\'t reach PlainLab</h1><p>Your dates are safe. Check your connection, then reload the page.</p></div>';
+  }
   api("GET", "/session").then(function (d) {
+    if (d.status === 401) { state.session = null; render(); return; }
+    if (d.status !== 200 || d.ok !== true) { unreachable(); return; }
     state.session = d.signed_in ? { csrf: d.csrf, email: d.user.email } : null;
     render();
-  }).catch(function () {
-    main.innerHTML = '<div class="state state-error" role="alert"><h1>We couldn\'t reach PlainLab</h1><p>Check your connection, then reload the page.</p></div>';
+  }).catch(function (e) {
+    if (e && e.message === "signed_out") return; // api() already sent the host to sign in
+    unreachable();
   });
 })();
