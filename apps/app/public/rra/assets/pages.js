@@ -283,7 +283,7 @@
       var o = R.info(p, asOf), cur = o.step;
       document.title = p.address + " · PlainLab RRA Register Tracker";
       var head = backLink(B + "board" + (p.archived_at ? "?archived=1" : ""), p.archived_at ? "Back to archived properties" : "Back to all properties") +
-        '<div class="page-head"><div><h1>' + esc(p.address) + '</h1><p class="sub">' + esc(p.postcode) + ", " + esc(p.council) + ", " + esc(p.region) + '.</p><p class="sub">Landlord: <a href="' + B + "landlord?id=" + p.landlord_id + '">' + esc(p.landlord_name) + "</a></p></div>" + R.statusBadge(o) + "</div>";
+        '<div class="page-head"><div><h1>' + esc(p.address) + '</h1><p class="sub">' + esc(p.postcode) + ", " + esc(p.council) + ", " + esc(p.region) + '.</p><p class="sub">Landlord: <a href="' + B + "landlord?id=" + p.landlord_id + '">' + esc(p.landlord_name) + "</a></p><p class=\"sub\">Status: " + R.statusBadge(o) + "</p></div></div>";
       var stepper = '<ol class="stepper" aria-label="Registration progress">' + R.STATUSES.map(function (s) {
         var cls = s.step < cur ? "done" : s.step === cur ? "current" : "todo";
         return '<li class="' + cls + '"' + (cls === "current" ? ' aria-current="step"' : "") + '><span class="step-mark" aria-hidden="true">' + (cls === "done" ? "" : s.step) + "</span><span>" + s.label + '<span class="sr-only">' + (cls === "done" ? " (done)" : cls === "current" ? " (current step)" : " (not yet)") + "</span></span></li>";

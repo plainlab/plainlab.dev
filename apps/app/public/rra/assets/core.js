@@ -280,7 +280,7 @@
     if (!billing || !billing.note) { return ""; }
     var e = billing.entitlement || {}, text = esc(billing.note);
     if (e.phase === "trial" && e.trial_ends_on) {
-      text = "<strong>Trial, " + days(e.trial_days_left) + " left.</strong> Every feature is unlocked, with no limit, until the end of " + fmt(addDays(e.trial_ends_on, -1)) + ". After that the free plan keeps up to " + e.free_limit + " " + esc(billing.unit) + ", and everything you've added stays readable, editable and exportable.";
+      text = "<strong>Trial, " + days(e.trial_days_left) + " left.</strong> <span>Every feature is unlocked, with no limit, until the end of " + fmt(addDays(e.trial_ends_on, -1)) + ".</span>";
     }
     return '<p class="strip trial">' + text + (withLink === false ? "" : ' <a href="' + BASE + 'account#plan">See paid plans</a>') + "</p>";
   }
