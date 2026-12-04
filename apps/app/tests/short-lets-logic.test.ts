@@ -105,6 +105,15 @@ describe("certificate guidance", () => {
     expect(section("eicr")).toBe("If you have electrical fittings or items in the premises");
     expect(section("insurance")).toBe("Insurance for buildings and public liability");
   });
+
+  it("names the section in the link text, so the three Scotland links are told apart even without text fragments", () => {
+    expect(guidanceFor("eicr", "scotland").text).toBe("Scottish Government, “Electrical safety” section");
+    expect(guidanceFor("fire", "scotland").text).toBe("Scottish Government, “Fire safety: general” section");
+    expect(guidanceFor("insurance", "scotland").text).toBe("Scottish Government, “Insurance for buildings and public liability” section");
+    expect(guidanceFor("epc", "scotland").text).toBe("Scottish Government");
+    const urls = (["eicr", "fire", "insurance"] as const).map((k) => guidanceFor(k, "scotland").url);
+    expect(new Set(urls).size).toBe(3);
+  });
 });
 
 const props: ExportProperty[] = [

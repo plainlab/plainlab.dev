@@ -102,7 +102,10 @@ From the repo root:
 npm run app:shortlets:dev      # migrates both local D1s, serves http://localhost:8789/short-lets/
 npm test                       # includes the short-lets tests
 npm run app:shortlets:smoke    # throwaway D1 + wrangler pages dev on a free port: sign up, Scottish property, licence,
-                               # certificate, dashboard, .ics, CSV, scoping, delete, sign out. Stops the server.
+                               # certificate, dashboard, .ics, CSV, scoping, delete, sign out. Then headless Chrome:
+                               # skip link is the first Tab stop; a 500 or network failure on the session check shows
+                               # "We couldn't reach PlainLab" with Try again. SHORTLETS_SMOKE_BROWSER=0 skips Chrome;
+                               # CHROME_PATH picks it. Stops everything it started.
 npm run app:shortlets:seed     # regenerate migrations/short-lets/0002_seed.sql after the JSON changes
 npm run check                  # runs everything, including the short-lets smoke
 ```
@@ -121,7 +124,17 @@ cd apps/app && npx wrangler pages dev public --port 8789 --local-protocol https 
 - The host types every date. The app never works out an expiry or renewal date.
 - Status: "Date passed", "Due in 90 days" (90 days or less, passed dates included), "More than 90 days", "No date entered". Each badge has an icon and words.
 - Council card (Scotland): councils we have read show only the council's own words, quoted, with source links, the date we checked and the page dates. Lists over 3 quotes fold behind "Show all". "Submit before your expiry date" shows only where a verified quote says so (`SUBMIT_BEFORE_RE` in the seed script). Every other council shows "Check with your council" and the council's licensing link, never rules.
-- Certificate guidance links go to official pages only (HSE, GOV.UK, gov.scot).
+- Certificate guidance links go to official pages only (HSE, GOV.UK, gov.scot). They never say how often a certificate is needed. The URLs are in `src/short-lets/guidance.ts`:
+
+  | Certificate | England | Scotland |
+  |---|---|---|
+  | Gas safety | [HSE, gas safety for landlords](https://www.hse.gov.uk/gas/landlords/) | same HSE page |
+  | Electrical (EICR) | [GOV.UK self-catering rules, `#electrical-safety`](https://www.gov.uk/guidance/letting-out-a-self-catering-holiday-home-in-england-rules-and-regulations#electrical-safety) | [gov.scot host guidance part 2, "Electrical safety" (para 2.40)](https://www.gov.scot/publications/short-term-lets-licensing-scheme-part-1-guidance-hosts-operators/pages/2/#:~:text=If%20you%20have%20electrical%20fittings%20or%20items%20in%20the%20premises) |
+  | EPC | [GOV.UK self-catering rules, `#energy-performance-certificate-epc`](https://www.gov.uk/guidance/letting-out-a-self-catering-holiday-home-in-england-rules-and-regulations#energy-performance-certificate-epc) | [gov.scot EPC guide](https://www.gov.scot/publications/energy-performance-certificates-guide/) |
+  | Fire risk | [GOV.UK self-catering rules, `#fire-safety`](https://www.gov.uk/guidance/letting-out-a-self-catering-holiday-home-in-england-rules-and-regulations#fire-safety) | [gov.scot host guidance part 2, "Fire safety: general" (para 2.25)](https://www.gov.scot/publications/short-term-lets-licensing-scheme-part-1-guidance-hosts-operators/pages/2/#:~:text=Fire%20safety%3A%20general) |
+  | Insurance | [GOV.UK self-catering rules, `#insurance`](https://www.gov.uk/guidance/letting-out-a-self-catering-holiday-home-in-england-rules-and-regulations#insurance) | [gov.scot host guidance part 2, "Insurance for buildings and public liability" (para 2.63)](https://www.gov.scot/publications/short-term-lets-licensing-scheme-part-1-guidance-hosts-operators/pages/2/#:~:text=Insurance%20for%20buildings%20and%20public%20liability) |
+
+  The three gov.scot part 2 links were re-read in a browser on 4 Dec 2026. Each section exists under "(d) Mandatory conditions", and each link scrolled to its heading. The headings have no ids, so the links use text fragments. Browsers without text-fragment support open the top of the page, so the link text names the section. gov.scot answers automated fetches with HTTP 202, so `npm run links` can't check these.
 - Exports: `/short-lets/api/export.ics` (all-day events, reminders 90, 30 and 7 days before) and `/short-lets/api/export.csv`.
 - "Tell me when it changes" (England register) only stores a flag. No email is sent.
 - No password reset: the sign-in page says to contact PlainLab. Sign-up with an existing email gets a generic refusal, so it doesn't say the account exists. Full non-disclosure would need email verification.

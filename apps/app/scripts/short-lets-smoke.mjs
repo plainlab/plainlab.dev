@@ -3,7 +3,10 @@
 // both apps' migrations, then signs up, adds a Scottish property (Highland, a verified council), saves a
 // licence and a certificate, reads the property page and dashboard, downloads the .ics and CSV, checks
 // account scoping, CSRF and origin rejection, deletes the property, signs out and back in, then stops
-// the server. Leaves nothing running or on disk.
+// the server. Then, in headless Chrome, checks keyboard focus on first load (the skip link is the first Tab
+// stop) and that a failed session check shows "We couldn't reach PlainLab" with Try again, never the
+// sign-in form. Leaves nothing running or on disk. SHORTLETS_SMOKE_BROWSER=0 skips the Chrome part;
+// CHROME_PATH picks the browser (default: Google Chrome, Chromium or Playwright's Chromium).
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -26,7 +29,10 @@ const server = spawn(wrangler, ["pages", "dev", "public", "--port", String(port)
 let log = "";
 server.stdout.on("data", (d) => (log += d));
 server.stderr.on("data", (d) => (log += d));
-const stop = () => { try { process.kill(-server.pid, "SIGTERM"); } catch {} };
+let chrome = null;
+const killGroup = (p) => { if (p) try { process.kill(-p.pid, "SIGTERM"); } catch {} };
+const stop = () => { killGroup(chrome); killGroup(server); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 process.on("exit", () => { stop(); fs.rmSync(state, { recursive: true, force: true }); });
 
 async function ready() {
@@ -55,6 +61,161 @@ async function signUp(email, as) {
   as.cookie = (r.res.headers.get("set-cookie") ?? "").split(";")[0];
   as.csrf = r.data?.csrf ?? "";
   return r;
+}
+
+// ---------------------------------------------------------------- browser (Chrome DevTools protocol)
+
+function findChrome() {
+  const env = process.env.CHROME_PATH;
+  if (env) return fs.existsSync(env) ? env : null;
+  const fixed = [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser",
+  ];
+  for (const p of fixed) if (fs.existsSync(p)) return p;
+  for (const dir of [path.join(os.homedir(), "Library/Caches/ms-playwright"), path.join(os.homedir(), ".cache/ms-playwright")]) {
+    if (!fs.existsSync(dir)) continue;
+    for (const d of fs.readdirSync(dir).filter((n) => /^chromium-\d+$/.test(n)).sort().reverse()) {
+      for (const rel of ["chrome-mac/Chromium.app/Contents/MacOS/Chromium", "chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium", "chrome-linux/chrome", "chrome-linux64/chrome"]) {
+        const p = path.join(dir, d, rel);
+        if (fs.existsSync(p)) return p;
+      }
+    }
+  }
+  return null;
+}
+
+async function startChrome(bin, profile) {
+  chrome = spawn(bin, [
+    "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
+    "--disable-extensions", "--disable-gpu", "--disable-background-networking", "--disable-sync", "--mute-audio", "about:blank",
+  ], { detached: true, stdio: ["ignore", "ignore", "pipe"] });
+  let err = "";
+  const wsUrl = await new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error(`Chrome did not start:\n${err}`)), 30000);
+    chrome.stderr.on("data", (d) => {
+      err += d;
+      const m = /DevTools listening on (ws:\/\/\S+)/.exec(err);
+      if (m) { clearTimeout(t); res(m[1]); }
+    });
+    chrome.on("exit", () => rej(new Error(`Chrome exited:\n${err}`)));
+  });
+  const http = wsUrl.replace(/^ws:\/\/([^/]+).*/, "http://$1");
+  for (let i = 0; i < 50; i++) {
+    const target = (await (await fetch(`${http}/json/list`)).json()).find((t) => t.type === "page");
+    if (target) return target.webSocketDebuggerUrl;
+    await sleep(100);
+  }
+  throw new Error("No Chrome page target");
+}
+
+class Cdp {
+  constructor(url) {
+    this.ws = new WebSocket(url);
+    this.id = 0;
+    this.pending = new Map();
+    this.handlers = [];
+    this.ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.id && this.pending.has(m.id)) {
+        const { res, rej } = this.pending.get(m.id);
+        this.pending.delete(m.id);
+        if (m.error) rej(new Error(m.error.message)); else res(m.result);
+      } else if (m.method) for (const h of this.handlers) h(m.method, m.params);
+    };
+  }
+  open() { return new Promise((res, rej) => { this.ws.onopen = res; this.ws.onerror = rej; }); }
+  send(method, params = {}) {
+    const id = ++this.id;
+    this.ws.send(JSON.stringify({ id, method, params }));
+    return new Promise((res, rej) => this.pending.set(id, { res, rej }));
+  }
+  on(h) { this.handlers.push(h); }
+  close() { try { this.ws.close(); } catch {} }
+}
+
+async function browserChecks() {
+  if (process.env.SHORTLETS_SMOKE_BROWSER === "0") { console.log("short-lets smoke: browser part skipped (SHORTLETS_SMOKE_BROWSER=0)"); return; }
+  const bin = findChrome();
+  if (!bin) { ok(false, "Chrome not found: set CHROME_PATH, or SHORTLETS_SMOKE_BROWSER=0 to skip the browser part"); return; }
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "plainlab-shortlets-smoke-chrome-"));
+  const cdp = new Cdp(await startChrome(bin, profile));
+  await cdp.open();
+  try {
+    await drive(cdp);
+  } finally {
+    cdp.close();
+    killGroup(chrome);
+    chrome = null;
+    await sleep(300);
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+}
+
+async function drive(cdp) {
+  await cdp.send("Page.enable");
+  await cdp.send("Runtime.enable");
+  const evaluate = async (expr) => {
+    const r = await cdp.send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(`eval failed: ${expr.slice(0, 80)}: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
+    return r.result.value;
+  };
+  const waitFor = async (expr, what, ms = 10000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      try { if (await evaluate(expr)) return true; } catch {}
+      await sleep(100);
+    }
+    throw new Error(`timed out waiting for ${what}; page text: ${(await evaluate("document.body && document.body.innerText").catch(() => "")).slice(0, 400)}`);
+  };
+  const h1Is = (t) => `(document.querySelector("#main h1")?.textContent ?? "") === ${JSON.stringify(t)}`;
+  const active = `(() => { const a = document.activeElement; return a ? a.tagName + (a.className ? "." + a.className : "") + " " + (a.textContent || "").trim().slice(0, 30) : "none"; })()`;
+  const load = async (url) => { await cdp.send("Page.navigate", { url }); await sleep(200); };
+  const tab = async () => {
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+  };
+
+  // QA M1: on first load nothing grabs focus, so the first Tab lands on the skip link.
+  await load(`${BASE}/short-lets/`);
+  await waitFor(h1Is("Sign in"), "the sign-in screen");
+  ok(await evaluate(`document.activeElement === document.body`), `first load leaves focus on the page (got ${await evaluate(active)})`);
+  await tab();
+  ok(await evaluate(`document.activeElement?.classList.contains("skip")`), `first Tab stop is the skip link (got ${await evaluate(active)})`);
+  // Later route changes still move focus to the new screen's h1.
+  await evaluate(`location.hash = "#/signup"`);
+  await waitFor(h1Is("Create your account"), "the sign-up screen");
+  ok(await evaluate(`document.activeElement === document.querySelector("#main h1")`), `route change focuses the h1 (got ${await evaluate(active)})`);
+
+  // QA M2: only 200 or 401 from the session check is an answer. A 500 or a network failure shows the
+  // "couldn't reach" state with Try again, never the sign-in form.
+  let mode = "pass";
+  cdp.on((method, p) => {
+    if (method !== "Fetch.requestPaused") return;
+    const id = p.requestId;
+    if (mode === "500") cdp.send("Fetch.fulfillRequest", { requestId: id, responseCode: 500, responseHeaders: [{ name: "content-type", value: "application/json" }], body: Buffer.from('{"error":"server_error"}').toString("base64") });
+    else if (mode === "fail") cdp.send("Fetch.failRequest", { requestId: id, errorReason: "ConnectionRefused" });
+    else cdp.send("Fetch.continueRequest", { requestId: id });
+  });
+  await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*/short-lets/api/session*", requestStage: "Request" }] });
+  for (const [m, label] of [["500", "a 500"], ["fail", "a network failure"]]) {
+    mode = m;
+    await load(`${BASE}/short-lets/?check=${m}#/signin`);
+    await waitFor(h1Is("We couldn't reach PlainLab"), `the couldn't-reach screen after ${label}`);
+    ok(await evaluate(`!document.querySelector("#main input, #main form") && !!document.querySelector('#main [role="alert"] button[data-action="recheck"]')`), `${label} from the session check: couldn't-reach state with Try again, no sign-in form`);
+  }
+  // Try again while the session check still fails stays on the error, focused on its heading.
+  mode = "500";
+  await evaluate(`document.querySelector('[data-action="recheck"]').click()`);
+  await waitFor(`!!document.querySelector('[data-action="recheck"]') && !document.querySelector('[data-action="recheck"]').disabled && document.activeElement === document.querySelector("#main h1")`, "the error again after a failed retry");
+  ok(await evaluate(h1Is("We couldn't reach PlainLab")), "Try again with the API still failing keeps the couldn't-reach state");
+  // Once the API answers, Try again shows the sign-in screen and moves focus to its h1.
+  mode = "pass";
+  await evaluate(`document.querySelector('[data-action="recheck"]').click()`);
+  await waitFor(h1Is("Sign in"), "the sign-in screen after Try again");
+  ok(await evaluate(`document.activeElement === document.querySelector("#main h1")`), `Try again then focuses the new h1 (got ${await evaluate(active)})`);
+  await cdp.send("Fetch.disable");
 }
 
 try {
@@ -148,6 +309,8 @@ try {
   ok(counts[401] === 5 && counts[429] === 25 && burst.length === 30, `30 concurrent wrong passwords → 5×401 + 25×429 (got ${JSON.stringify(counts)})`);
   const locked = await api("/signin", { body: { email: "host@example.co.uk", password: "a long password" }, as: {} });
   ok(locked.res.status === 429 && locked.res.headers.get("retry-after") === "900", "right password while locked → 429 with Retry-After");
+
+  await browserChecks();
 } catch (e) {
   failures++;
   console.error(e.message ?? e);

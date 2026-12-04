@@ -611,6 +611,11 @@
       announce(state.filter === "due" ? "Showing properties with a date due in 90 days or passed." : "Showing all properties.");
     } else if (a === "retry") {
       render();
+    } else if (a === "recheck") {
+      // A retry is a screen change the host asked for, so the next screen's h1 takes focus.
+      b.disabled = true;
+      firstPaint = false;
+      checkSession(true);
     } else if (a === "editlicence") {
       state.editLicence = true; state.editCert = null; render({ keep: true, focus: "s-licensed" });
     } else if (a === "cancellicence") {
@@ -655,16 +660,22 @@
   // ---------- start ----------
   // Only a 200 (signed in or not) or a 401 (signed out) is an answer. Anything else, like a 500 or a network
   // failure, must not look like "signed out", or a signed-in host would think their account is gone.
-  function unreachable() {
-    main.innerHTML = '<div class="state state-error" role="alert"><h1>We couldn\'t reach PlainLab</h1><p>Your dates are safe. Check your connection, then reload the page.</p></div>';
+  function unreachable(retry) {
+    main.innerHTML = '<div class="state state-error" role="alert"><h1>We couldn\'t reach PlainLab</h1><p>Your dates are safe. Check your connection, then try again.</p><div class="actions"><button class="btn" type="button" data-action="recheck">Try again</button></div></div>';
+    var h1 = main.querySelector("h1");
+    h1.setAttribute("tabindex", "-1");
+    if (retry) h1.focus();
   }
-  api("GET", "/session").then(function (d) {
-    if (d.status === 401) { state.session = null; render(); return; }
-    if (d.status !== 200 || d.ok !== true) { unreachable(); return; }
-    state.session = d.signed_in ? { csrf: d.csrf, email: d.user.email } : null;
-    render();
-  }).catch(function (e) {
-    if (e && e.message === "signed_out") return; // api() already sent the host to sign in
-    unreachable();
-  });
+  function checkSession(retry) {
+    api("GET", "/session").then(function (d) {
+      if (d.status === 401) { state.session = null; render(); return; }
+      if (d.status !== 200 || d.ok !== true) { unreachable(retry); return; }
+      state.session = d.signed_in ? { csrf: d.csrf, email: d.user.email } : null;
+      render();
+    }).catch(function (e) {
+      if (e && e.message === "signed_out") return; // api() already sent the host to sign in
+      unreachable(retry);
+    });
+  }
+  checkSession();
 })();
