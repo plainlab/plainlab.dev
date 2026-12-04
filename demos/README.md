@@ -5,8 +5,8 @@ videos are for the owner to review. **Never run `plaintake publish` from this fo
 
 | Demo | Scenario | Length | What it shows |
 | --- | --- | --- | --- |
-| RRA Register Tracker | `rra-tracker.demo.ts` | 88.4 s | sign up, CSV import of 20 properties, board, mark registered, £5.34 fee estimate, chase list and chaser message, fees page, day 15 free plan (5 active), paywall, plans not on sale, editing still works, CSV export |
-| Short-let licence reminders | `short-lets.demo.ts` | 83.2 s | sign up, add a Highland cottage, licence dates, Highland Council's own renewal wording, certificate dates, Due in 90 days, `.ics` export, day 15 free plan (1 property), paywall, plans not on sale, the first property stays usable |
+| RRA Register Tracker | `rra-tracker.demo.ts` | 88.6 s | sign up, CSV import of 20 properties, board, mark registered, £5.34 fee estimate, chase list and chaser message, fees page, day 15 free plan (5 active), paywall, plans not on sale, editing still works, CSV export |
+| Short-let licence reminders | `short-lets.demo.ts` | 82.9 s | sign up, add a Highland cottage, licence dates, Highland Council's own renewal wording, certificate dates, Due in 90 days, `.ics` export, day 15 free plan (1 property), paywall, plans not on sale, the first property stays usable |
 
 Both are 1920×1080 (16:9) with hard subtitles, an English voice (Kokoro `af_heart`), the cursor shown,
 camera zoom, and a 2.5 s teal PlainLab card at the end.

@@ -139,6 +139,8 @@ export default defineDemo({
         await page.locator("#expiry_date").fill("2027-03-31");
         await page.locator("#lic-form button[type=submit]").click();
         await page.getByText("Licence details saved.").first().waitFor();
+        // Saving re-renders the page lower down; bring the saved licence back while the line is read.
+        await page.getByText("HI-00123-F").first().evaluate((el) => el.scrollIntoView({ block: "center" }));
       },
     });
 

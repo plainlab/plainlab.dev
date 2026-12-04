@@ -88,6 +88,11 @@ export default defineDemo({
         await page.locator("#signup button[type=submit]").click();
         await page.waitForURL(/\/rra\/board/);
         await page.locator("#plan-note").waitFor({ state: "visible" });
+        // Off camera: the email chaser messages quote, so the copied message has no "[agency email]" gap.
+        const saved = await page.evaluate(() =>
+          (window as any).RRA.api("/account", { method: "PATCH", body: { agency_name: "Northgate Lettings", chaser_email: "lettings@northgate.example.com" } }),
+        );
+        if (saved.status !== 200) throw new Error(`could not set the chaser email: ${saved.status}`);
       },
     });
 
