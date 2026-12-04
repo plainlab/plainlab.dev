@@ -74,11 +74,14 @@ try {
   const live = homeHtml.slice(homeHtml.indexOf('id="products"'), homeHtml.indexOf('id="experiments"'));
   const expStart = homeHtml.indexOf('id="experiments"');
   const experiments = homeHtml.slice(expStart, homeHtml.indexOf("</section>", expStart));
-  ok(/href="https:\/\/mergram\.com"/.test(live) && /href="https:\/\/glowingfables\.com"/.test(live) && /badge-live/.test(live), "home lists Mergram and GlowingFables under Products as Live");
-  ok(['"/rra/"', '"/short-lets/"', '"/cbam/"'].every((u) => experiments.includes(u)) && !experiments.includes("glowingfables.com") && !experiments.includes("badge-live"), "home lists the 3 UK tools under Experiments");
-  ok((experiments.match(/<li class="row">/g) ?? []).length === 3 && (experiments.match(/class="row-for"/g) ?? []).length === 3 && !experiments.includes("Source:") && !experiments.includes('class="card'), "home Experiments is a compact list: 3 rows with market tags, no sources");
+  ok(/class="feature"/.test(live) && /href="https:\/\/mergram\.com"/.test(live) && /badge-live/.test(live) && !live.includes("glowingfables.com"), "home features Mergram alone as the Live product, above Experiments");
+  ok(['"/rra/"', '"/short-lets/"', '"/cbam/"', '"https://glowingfables.com"'].every((u) => experiments.includes(u)) && !experiments.includes("badge-live"), "home lists GlowingFables and the 3 UK tools under Experiments");
+  ok((experiments.match(/<li class="row">/g) ?? []).length === 4 && (experiments.match(/class="row-for"/g) ?? []).length === 4 && !experiments.includes("Source:") && !experiments.includes('class="card'), "home Experiments is a compact list: 4 rows with market tags, no sources");
+  ok(!/deadlines you can't afford|Two products that are live|UK tools<\/a>/.test(homeHtml) && homeHtml.includes("independent studio building small, focused software tools"), "home uses the neutral studio framing");
   const footLinks = [...homeHtml.slice(homeHtml.indexOf('<footer class="foot">')).matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => m[2]);
-  ok(JSON.stringify(footLinks) === JSON.stringify(["UK tools", "Products", "Privacy", "Terms", "Contact"]), `footer has the 5 studio links (got ${footLinks.join(", ")})`);
+  ok(JSON.stringify(footLinks) === JSON.stringify(["Products", "Experiments", "Privacy", "Terms", "Contact"]), `footer has the 5 studio links (got ${footLinks.join(", ")})`);
+  const rraHtml = await (await fetch(`${BASE}/rra/councils/`)).text();
+  ok(/<nav class="nav"[^]*?<a href="\/#experiments" aria-current="true">Experiments<\/a>/.test(rraHtml) && !/<nav class="nav"[^]*?aria-current[^]*?<\/nav>/.test(homeHtml.slice(0, homeHtml.indexOf("</nav>") + 6)), "nav marks Experiments as current inside a tool's pages, and nothing on the home page");
   ok(/<nav class="nav"[\s\S]*?href="https:\/\/app\.plainlab\.dev\/"[^>]*>Sign in<\/a>/.test(homeHtml), "header has a Sign in link to app.plainlab.dev");
   ok(["/rra/", "/rra/councils/", "/rra/register-deadlines-by-region/", "/short-lets/", "/short-lets/scotland/", "/cbam/", "/cbam/calculator/"].every((r) => routes.includes(r)), "sitemap still lists every tool page");
   ok((await (await fetch(`${BASE}/assets/logos/mergram.svg`)).text()).includes("<svg"), "Mergram logo is served");

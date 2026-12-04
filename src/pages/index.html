@@ -1,59 +1,49 @@
 <!--meta {
   "title": "PlainLab: small, focused software tools",
-  "description": "PlainLab is an independent studio building small, focused software tools: Mergram for PDF mail merge and GlowingFables for learning languages with stories, plus experiments for UK letting agents, short-let hosts and importers."
+  "description": "PlainLab is an independent studio building small, focused software tools: Mergram for PDF mail merge, plus experiments in language learning and for UK letting agents, short-let hosts and importers."
 }-->
-<section class="hero hero-home">
+<section class="hero hero-home" id="products" aria-labelledby="home-title">
   <div class="wrap hero-grid">
     <div>
-      <h1>Small tools for the deadlines you can't afford to miss.</h1>
-      <p class="lede">PlainLab is an independent studio. Each tool does one job: it turns a new UK rule into a dated list for your own properties or imports, then emails you before a date runs out.</p>
+      <h1 id="home-title">PlainLab is an independent studio building small, focused software tools.</h1>
+      <p class="lede">Each tool does one job well. Mergram is our live product. The rest are experiments we're testing with real users before we commit to them.</p>
       <div class="actions">
-        <a class="btn" href="#experiments">See the UK tools</a>
-        <a class="btn btn-line" href="https://app.plainlab.dev/">Sign in</a>
+        <a class="btn btn-line" href="#experiments">See the experiments</a>
       </div>
     </div>
-    <aside class="register" aria-labelledby="register-title">
-      <h2 id="register-title">Dates PlainLab keeps track of</h2>
-      <ol>
-        <li>
-          <span class="date-tile" aria-hidden="true"><b>15</b><span>Dec</span></span>
-          <p><span class="what">West Midlands landlords can start registering</span></p>
-        </li>
-        <li>
-          <span class="date-tile" aria-hidden="true"><b>1</b><span>Jan</span></span>
-          <p><span class="what">First monthly CBAM check of the £50,000 import threshold</span></p>
-        </li>
-        <li>
-          <span class="date-tile" aria-hidden="true"><b>Mar</b><span>2027</span></span>
-          <p><span class="what">England's short-let register is expected to begin</span></p>
-        </li>
-      </ol>
-      <p class="foot-note">From GOV.UK and HMRC guidance, checked 3 December 2026. Your own dates sit alongside these.</p>
-    </aside>
+    <!--@products {"status": "live", "feature": true}-->
   </div>
 </section>
 
 <section class="band band-alt" id="experiments" aria-labelledby="experiments-title">
   <div class="wrap">
     <div class="sec-head">
-      <h2 id="experiments-title">UK tools</h2>
-      <p>Early ideas we're testing with real users. Free to start; each page says what it costs after.</p>
+      <h2 id="experiments-title">Experiments</h2>
+      <p>Early ideas we're testing with real users. Each is free to start, and its page says what it costs after.</p>
     </div>
     <!--@products {"status": "experiment", "rows": true}-->
+    <aside class="register register-wide" aria-labelledby="register-title">
+      <h3 id="register-title">Dates the UK experiments track</h3>
+      <ol>
+        <li>
+          <span class="date-tile" aria-hidden="true"><b>15</b><span>Dec</span></span>
+          <p><span class="what">West Midlands landlords can start registering</span><span class="who">RRA Register Tracker</span></p>
+        </li>
+        <li>
+          <span class="date-tile" aria-hidden="true"><b>1</b><span>Jan</span></span>
+          <p><span class="what">First monthly check of the £50,000 CBAM import threshold</span><span class="who">UK CBAM threshold tracker</span></p>
+        </li>
+        <li>
+          <span class="date-tile" aria-hidden="true"><b>Mar</b><span>2027</span></span>
+          <p><span class="what">England's short-let register is expected to begin</span><span class="who">Short-let register and licence tracker</span></p>
+        </li>
+      </ol>
+      <p class="foot-note">From GOV.UK and HMRC guidance, checked 3 December 2026.</p>
+    </aside>
   </div>
 </section>
 
-<section class="band" id="products" aria-labelledby="products-title">
-  <div class="wrap">
-    <div class="sec-head">
-      <h2 id="products-title">Also from PlainLab</h2>
-      <p>Two products that are live and looked after for the long run.</p>
-    </div>
-    <!--@products {"status": "live", "class": "feature"}-->
-  </div>
-</section>
-
-<section class="band band-alt" aria-labelledby="how-title">
+<section class="band" aria-labelledby="how-title">
   <div class="wrap">
     <h2 id="how-title">How we work</h2>
     <dl class="principles">

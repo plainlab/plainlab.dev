@@ -28,7 +28,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import { buildCbamAssets } from "./cbam-assets.mjs";
-import { hiddenPrefixes, loadProducts, productLinks, productsHtml, redirectLines, retiredPrefixes, startFreeHtml, validateProducts } from "./products.mjs";
+import { hiddenPrefixes, listed, loadProducts, productLinks, productsHtml, redirectLines, retiredPrefixes, startFreeHtml, validateProducts } from "./products.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SITE_URL = (process.env.SITE_URL ?? "https://plainlab.dev").replace(/\/$/, "");
@@ -133,15 +133,15 @@ function waitlistHtml(o) {
 // Studio-level navigation: the product list itself lives on the home page, so the header stays the same
 // however many products there are.
 const NAV = [
-  ["/#experiments", "UK tools"],
   ["/#products", "Products"],
+  ["/#experiments", "Experiments"],
   ["https://app.plainlab.dev/", "Sign in"],
 ];
 
 // The footer stays at five links; each tool's page is reached from the home page's lists (and the sitemap).
 export const FOOTER = [
-  ["/#experiments", "UK tools"],
   ["/#products", "Products"],
+  ["/#experiments", "Experiments"],
   ["/privacy/", "Privacy"],
   ["/terms/", "Terms"],
   ["mailto:hi@plainlab.dev", "Contact"],
@@ -149,9 +149,17 @@ export const FOOTER = [
 
 let PRODUCTS = [];
 
+// The nav links are sections of the home page, so no nav item is ever the current page. Inside an
+// experiment's pages, "Experiments" is the current section: aria-current="true" (not "page") says so.
+export function navCurrent(href, route) {
+  if (href !== "/#experiments") return "";
+  const inExperiment = listed(PRODUCTS, "experiment").some((p) => p.url.startsWith("/") && route.startsWith(p.url));
+  return inExperiment ? ' aria-current="true"' : "";
+}
+
 function layout(meta, body, route) {
   const url = SITE_URL + route;
-  const nav = NAV.map(([href, label]) => `<li><a href="${href}"${href.startsWith("https://") ? ' class="nav-signin"' : ""}>${label}</a></li>`).join("");
+  const nav = NAV.map(([href, label]) => `<li><a href="${href}"${navCurrent(href, route)}${href.startsWith("https://") ? ' class="nav-signin"' : ""}>${label}</a></li>`).join("");
   const crumbs = meta.crumbs
     ? `<nav class="crumbs wrap" aria-label="Breadcrumb"><ol>${meta.crumbs
         .map(([label, href], i, all) => (i === all.length - 1 ? `<li><span aria-current="page">${esc(label)}</span></li>` : `<li><a href="${href}">${esc(label)}</a></li>`))

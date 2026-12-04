@@ -13,7 +13,7 @@
 .nav ul { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-5); margin: 0; padding: 0; }
 .nav a { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--ink); text-decoration: none; font-weight: 500; font-size: 0.9375rem; }
 .nav a:hover { color: var(--teal-700); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
-.nav a[aria-current="page"] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; text-decoration-color: var(--teal-700); }
+.nav a[aria-current] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; text-decoration-color: var(--teal-700); }
 .nav a.nav-signin { min-height: 38px; padding: 0 var(--sp-4); border: 1px solid var(--line-strong); border-radius: var(--r-sm); font-weight: 600; }
 .nav a.nav-signin:hover { background: var(--mist); border-color: var(--ink); color: var(--ink); text-decoration: none; }
 .crumbs { font-size: var(--fs-small); color: var(--ink-3); padding-top: var(--sp-4); }
@@ -37,7 +37,18 @@
 .hero { padding: var(--sp-7) 0 var(--sp-8); }
 .hero h1 { max-width: 20ch; }
 .hero .lede { margin-bottom: 0; }
-.hero-home h1 { font-size: var(--fs-display); letter-spacing: -0.035em; line-height: 1.03; max-width: 14ch; }
+.hero-home h1 { font-size: var(--fs-h1); letter-spacing: -0.03em; line-height: 1.08; max-width: 22ch; text-wrap: balance; }
+
+/* Home: the featured Live product. A raised panel, the one product with a primary button. */
+.feature { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-6) var(--sp-5); box-shadow: var(--shadow-pop); }
+.feature > * { margin: 0; }
+.feature-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.feature-logo { width: 56px; height: 56px; border-radius: 14px; display: block; }
+.feature-for { font-size: var(--fs-small); color: var(--ink-3); }
+.feature h2 { font-size: var(--fs-h2); letter-spacing: -0.02em; margin: var(--sp-1) 0 var(--sp-2); }
+.feature-line { font: 500 var(--fs-lede)/1.35 var(--font-display); color: var(--ink); margin-bottom: var(--sp-2); }
+.feature p:not(.feature-line, .feature-for, .feature-go) { color: var(--ink-2); max-width: 46ch; }
+.feature-go { margin-top: var(--sp-5); }
 .hero-grid { display: grid; gap: var(--sp-7); }
 .band { padding: var(--sp-8) 0; }
 .band-alt { background: var(--mist); }
@@ -65,9 +76,11 @@
 .register .what { font-family: var(--font-display); font-size: 1.1875rem; line-height: 1.25; letter-spacing: -0.01em; font-weight: 500; }
 .register .what, .register .who { display: block; }
 .register .who { font-size: var(--fs-small); color: #9fd8cf; margin-top: 2px; }
+.register-wide { margin-top: var(--sp-7); }
+.register h3 { font-size: 1.0625rem; letter-spacing: 0; color: #c5dad6; font-weight: 500; margin: 0 0 var(--sp-3); }
 .register .foot-note { font-size: var(--fs-micro); color: #9fbdb8; margin: var(--sp-2) 0 0; padding-top: var(--sp-3); border-top: 1px solid rgb(255 255 255 / 0.14); }
 
-/* Home: UK tools list. A ruled list, not a card grid. */
+/* Home: Experiments list. A ruled list, not a card grid. */
 .sec-head { max-width: 46rem; margin-bottom: var(--sp-6); }
 .sec-head h2 { margin-bottom: var(--sp-2); }
 .sec-head p { margin: 0; color: var(--ink-2); font-size: var(--fs-lede); }
@@ -157,6 +170,9 @@ form.js-waitlist [hidden] { display: none; }
   .row { grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.9fr) auto; align-items: center; }
   .cards { grid-template-columns: repeat(2, 1fr); }
   .principles { grid-template-columns: 1fr 1fr; }
+  .feature { padding: var(--sp-6); }
+  .register-wide ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--sp-5); }
+  .register-wide li { align-items: flex-start; }
   .plan { grid-template-columns: 1fr 1fr; }
   .facts > div { grid-template-columns: 14rem 1fr; }
   .signup { grid-template-columns: 1fr 1fr; align-items: start; }

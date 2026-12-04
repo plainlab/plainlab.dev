@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PlainLab: small, focused software tools</title>
-<meta name="description" content="PlainLab is an independent studio building small, focused software tools: Mergram for PDF mail merge and GlowingFables for learning languages with stories, plus experiments for UK letting agents, short-let hosts and importers.">
+<meta name="description" content="PlainLab is an independent studio building small, focused software tools: Mergram for PDF mail merge, plus experiments in language learning and for UK letting agents, short-let hosts and importers.">
 <link rel="canonical" href="https://plainlab.dev/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PlainLab">
 <meta property="og:locale" content="en_GB">
 <meta property="og:title" content="PlainLab: small, focused software tools">
-<meta property="og:description" content="PlainLab is an independent studio building small, focused software tools: Mergram for PDF mail merge and GlowingFables for learning languages with stories, plus experiments for UK letting agents, short-let hosts and importers.">
+<meta property="og:description" content="PlainLab is an independent studio building small, focused software tools: Mergram for PDF mail merge, plus experiments in language learning and for UK letting agents, short-let hosts and importers.">
 <meta property="og:url" content="https://plainlab.dev/">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/outfit-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/plainlab-ui.css?v=824b7cd8">
-<link rel="stylesheet" href="/assets/site.css?v=38863bcd">
+<link rel="stylesheet" href="/assets/plainlab-ui.css?v=5c253d8c">
+<link rel="stylesheet" href="/assets/site.css?v=9baec1a3">
 <script src="/assets/forms.js?v=82e39e86" defer></script>
 </head>
 <body>
@@ -24,46 +24,35 @@
 <header class="top">
   <div class="wrap">
     <a class="logo" href="/"><img class="logo-mark" src="/favicon.svg" width="24" height="24" alt=""><span class="wordmark">Plain<span class="wordmark-lab">Lab</span></span></a>
-    <nav class="nav" aria-label="Main"><ul><li><a href="/#experiments">UK tools</a></li><li><a href="/#products">Products</a></li><li><a href="https://app.plainlab.dev/" class="nav-signin">Sign in</a></li></ul></nav>
+    <nav class="nav" aria-label="Main"><ul><li><a href="/#products">Products</a></li><li><a href="/#experiments">Experiments</a></li><li><a href="https://app.plainlab.dev/" class="nav-signin">Sign in</a></li></ul></nav>
   </div>
 </header>
 <main id="main">
-<section class="hero hero-home">
+<section class="hero hero-home" id="products" aria-labelledby="home-title">
   <div class="wrap hero-grid">
     <div>
-      <h1>Small tools for the deadlines you can't afford to miss.</h1>
-      <p class="lede">PlainLab is an independent studio. Each tool does one job: it turns a new UK rule into a dated list for your own properties or imports, then emails you before a date runs out.</p>
+      <h1 id="home-title">PlainLab is an independent studio building small, focused software tools.</h1>
+      <p class="lede">Each tool does one job well. Mergram is our live product. The rest are experiments we're testing with real users before we commit to them.</p>
       <div class="actions">
-        <a class="btn" href="#experiments">See the UK tools</a>
-        <a class="btn btn-line" href="https://app.plainlab.dev/">Sign in</a>
+        <a class="btn btn-line" href="#experiments">See the experiments</a>
       </div>
     </div>
-    <aside class="register" aria-labelledby="register-title">
-      <h2 id="register-title">Dates PlainLab keeps track of</h2>
-      <ol>
-        <li>
-          <span class="date-tile" aria-hidden="true"><b>15</b><span>Dec</span></span>
-          <p><span class="what">West Midlands landlords can start registering</span></p>
-        </li>
-        <li>
-          <span class="date-tile" aria-hidden="true"><b>1</b><span>Jan</span></span>
-          <p><span class="what">First monthly CBAM check of the £50,000 import threshold</span></p>
-        </li>
-        <li>
-          <span class="date-tile" aria-hidden="true"><b>Mar</b><span>2027</span></span>
-          <p><span class="what">England's short-let register is expected to begin</span></p>
-        </li>
-      </ol>
-      <p class="foot-note">From GOV.UK and HMRC guidance, checked 3 December 2026. Your own dates sit alongside these.</p>
-    </aside>
+    <article class="feature" aria-labelledby="feature-mergram">
+      <div class="feature-top"><img class="feature-logo" src="/assets/logos/mergram.svg" alt="" width="56" height="56"><span class="badge badge-live">Live</span></div>
+      <p class="feature-for">For small businesses</p>
+      <h2 id="feature-mergram">Mergram</h2>
+      <p class="feature-line">PDF mail merge, made simple.</p>
+      <p>Upload a PDF template, connect Excel, CSV or Google Sheets, and generate a personalised PDF for every row.</p>
+      <p class="feature-go"><a class="btn" href="https://mergram.com" rel="noopener">Visit mergram.com</a></p>
+    </article>
   </div>
 </section>
 
 <section class="band band-alt" id="experiments" aria-labelledby="experiments-title">
   <div class="wrap">
     <div class="sec-head">
-      <h2 id="experiments-title">UK tools</h2>
-      <p>Early ideas we're testing with real users. Free to start; each page says what it costs after.</p>
+      <h2 id="experiments-title">Experiments</h2>
+      <p>Early ideas we're testing with real users. Each is free to start, and its page says what it costs after.</p>
     </div>
     <ul class="rows">
       <li class="row">
@@ -93,38 +82,38 @@
         <p class="row-key"><small>Monthly check starts</small><b>1 Jan 2027</b></p>
         <p class="row-meta"><span class="badge badge-experiment">Free to try</span></p>
       </li>
+      <li class="row">
+        <div class="row-main">
+          <h3><a href="https://glowingfables.com" rel="noopener">GlowingFables</a></h3>
+          <p>Learn a language with stories.</p>
+          <p class="row-for">For language learners</p>
+        </div>
+        <span></span>
+        <p class="row-meta"><span class="badge badge-experiment">Experiment</span></p>
+      </li>
     </ul>
+    <aside class="register register-wide" aria-labelledby="register-title">
+      <h3 id="register-title">Dates the UK experiments track</h3>
+      <ol>
+        <li>
+          <span class="date-tile" aria-hidden="true"><b>15</b><span>Dec</span></span>
+          <p><span class="what">West Midlands landlords can start registering</span><span class="who">RRA Register Tracker</span></p>
+        </li>
+        <li>
+          <span class="date-tile" aria-hidden="true"><b>1</b><span>Jan</span></span>
+          <p><span class="what">First monthly check of the £50,000 CBAM import threshold</span><span class="who">UK CBAM threshold tracker</span></p>
+        </li>
+        <li>
+          <span class="date-tile" aria-hidden="true"><b>Mar</b><span>2027</span></span>
+          <p><span class="what">England's short-let register is expected to begin</span><span class="who">Short-let register and licence tracker</span></p>
+        </li>
+      </ol>
+      <p class="foot-note">From GOV.UK and HMRC guidance, checked 3 December 2026.</p>
+    </aside>
   </div>
 </section>
 
-<section class="band" id="products" aria-labelledby="products-title">
-  <div class="wrap">
-    <div class="sec-head">
-      <h2 id="products-title">Also from PlainLab</h2>
-      <p>Two products that are live and looked after for the long run.</p>
-    </div>
-    <ul class="cards feature">
-      <li class="card card-live">
-        <div class="card-top"><img class="card-logo" src="/assets/logos/mergram.svg" alt="" width="48" height="48"><span class="badge badge-live">Live</span></div>
-        <p class="for">Small businesses</p>
-        <h3><a href="https://mergram.com" rel="noopener">Mergram</a></h3>
-        <p>PDF mail merge, made simple.</p>
-        <p>Upload a PDF template, connect Excel, CSV or Google Sheets, and generate a personalised PDF for every row.</p>
-        <p class="more"><a href="https://mergram.com" rel="noopener">Visit mergram.com</a></p>
-      </li>
-      <li class="card card-live">
-        <div class="card-top"><img class="card-logo" src="/assets/logos/glowingfables.svg" alt="" width="48" height="48"><span class="badge badge-live">Live</span></div>
-        <p class="for">Language learners</p>
-        <h3><a href="https://glowingfables.com" rel="noopener">GlowingFables</a></h3>
-        <p>Learn a language with stories.</p>
-        <p>Fairy tales retold in simple German, French and Spanish, read aloud with an English line beneath.</p>
-        <p class="more"><a href="https://glowingfables.com" rel="noopener">Visit glowingfables.com</a></p>
-      </li>
-    </ul>
-  </div>
-</section>
-
-<section class="band band-alt" aria-labelledby="how-title">
+<section class="band" aria-labelledby="how-title">
   <div class="wrap">
     <h2 id="how-title">How we work</h2>
     <dl class="principles">
@@ -140,8 +129,8 @@
   <div class="wrap">
     <p><span class="wordmark">Plain<span class="wordmark-lab">Lab</span></span> is an independent studio building small, focused software tools.</p>
     <ul>
-      <li><a href="/#experiments">UK tools</a></li>
       <li><a href="/#products">Products</a></li>
+      <li><a href="/#experiments">Experiments</a></li>
       <li><a href="/privacy/">Privacy</a></li>
       <li><a href="/terms/">Terms</a></li>
       <li><a href="mailto:hi@plainlab.dev">Contact</a></li>

@@ -1,7 +1,7 @@
 // The product list: src/data/products.json -> home page cards and rows, 404 links, _redirects,
 // and which product pages are built, hidden from the sitemap, or dropped.
 //
-// status   "live" (listed under Products), "experiment" (listed under Experiments),
+// status   "live" (featured at the top of the home page), "experiment" (listed under Experiments),
 //          "retired" (not listed; an internal product's pages are not built and its path
 //          redirects to `redirectTo`, default "/", via _redirects on Cloudflare Pages)
 // stage    optional badge suffix: "waitlist" or "free" ("Experiment · free to try")
@@ -157,11 +157,29 @@ export function rowHtml(p) {
       </li>`;
 }
 
+// The home page's featured Live product: logo, name, Live badge, what it does, and one primary link out.
+// The h2 id is unique per product so the panel can be labelled by it.
+export function featureHtml(p) {
+  const mark = p.logo
+    ? `<img class="feature-logo" src="${esc(p.logo)}" alt="" width="56" height="56">`
+    : `<span class="feature-logo card-mark" aria-hidden="true">${esc(p.mark ?? p.name[0])}</span>`;
+  return `<article class="feature" aria-labelledby="feature-${esc(p.id)}">
+      <div class="feature-top">${mark}<span class="badge badge-${esc(p.status)}">${esc(badgeText(p))}</span></div>${p.market ? `
+      <p class="feature-for">For ${esc(p.market[0].toLowerCase() + p.market.slice(1))}</p>` : ""}
+      <h2 id="feature-${esc(p.id)}">${esc(p.name)}</h2>
+      <p class="feature-line">${esc(p.tagline)}</p>${p.detail ? `
+      <p>${esc(p.detail)}</p>` : ""}
+      <p class="feature-go"><a class="btn" href="${esc(p.url)}"${linkAttrs(p)}>${esc(p.linkText)}</a></p>
+    </article>`;
+}
+
+// <!--@products {"status": "live", "feature": true}-->  the featured panel(s)
 // <!--@products {"status": "live", "class": "one"}-->  cards
 // <!--@products {"status": "experiment", "rows": true}-->  the compact list
 export function productsHtml(list, o) {
   const items = listed(list, o.status);
   if (!items.length) return "";
+  if (o.feature) return items.map(featureHtml).join("\n    ");
   if (o.rows) return `<ul class="rows">\n      ${items.map(rowHtml).join("\n      ")}\n    </ul>`;
   return `<ul class="cards${o.class ? " " + esc(o.class) : ""}">\n      ${items.map(cardHtml).join("\n      ")}\n    </ul>`;
 }

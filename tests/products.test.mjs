@@ -13,14 +13,23 @@ describe("products.json", () => {
     expect(() => validateProducts(products, { staticDir: path.join(root, "src/static") })).not.toThrow();
   });
 
-  it("lists Mergram and GlowingFables as live, and the rest as experiments in order", () => {
-    expect(listed(products, "live").map((p) => p.id)).toEqual(["mergram", "glowingfables"]);
-    expect(listed(products, "experiment").map((p) => p.id)).toEqual(["rra", "short-lets", "cbam"]);
+  it("lists Mergram as the one live product, and the rest as experiments in order", () => {
+    expect(listed(products, "live").map((p) => p.id)).toEqual(["mergram"]);
+    expect(listed(products, "experiment").map((p) => p.id)).toEqual(["rra", "short-lets", "cbam", "glowingfables"]);
+  });
+
+  it("features the live product: logo, Live badge, one line, and one primary link to its site", () => {
+    const html = productsHtml(products, { status: "live", feature: true });
+    expect(html.match(/<article class="feature"/g)).toHaveLength(1);
+    expect(html).toContain('<img class="feature-logo" src="/assets/logos/mergram.svg" alt="" width="56" height="56">');
+    expect(html).toContain('<span class="badge badge-live">Live</span>');
+    expect(html).toContain('<h2 id="feature-mergram">Mergram</h2>');
+    expect(html).toContain('<a class="btn" href="https://mergram.com" rel="noopener">Visit mergram.com</a>');
   });
 
   it("marks external links rel=noopener and internal ones not", () => {
     const html = productsHtml(products, { status: "experiment" });
-    expect(productsHtml(products, { status: "live" })).toContain('href="https://glowingfables.com" rel="noopener"');
+    expect(html).toContain('href="https://glowingfables.com" rel="noopener"');
     expect(html).toContain('<a href="/rra/">RRA Register Tracker</a>');
     expect(html).toContain("Free to try");
     expect(html).not.toContain("waitlist");
@@ -28,7 +37,8 @@ describe("products.json", () => {
 
   it("renders Experiments as compact rows: name linked to its page, one line, market tag, one key date and badge, no sources", () => {
     const html = productsHtml(products, { status: "experiment", rows: true });
-    expect(html.match(/<li class="row">/g)).toHaveLength(3);
+    expect(html.match(/<li class="row">/g)).toHaveLength(4);
+    expect(html).toContain('<span class="badge badge-experiment">Experiment</span>');
     expect(html).toContain('<h3><a href="/cbam/">UK CBAM threshold tracker</a></h3>');
     expect(html).toContain('<p class="row-for">For UK letting agents</p>');
     expect(html).toContain('<span class="badge badge-experiment">Free to try</span>');
