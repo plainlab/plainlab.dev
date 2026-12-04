@@ -3,7 +3,8 @@
 # project and the database (see apps/app/README.md, "Deploy"), then pastes the real database_id.
 # Until then only `wrangler pages dev` with a local D1 is used.
 name = "plainlab-app"
-pages_build_output_dir = "public"
+# Built from public/ by `npm run app:build` (stamps the terms publish date).
+pages_build_output_dir = "dist"
 compatibility_date = "2026-11-01"
 
 [[d1_databases]]
