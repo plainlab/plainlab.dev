@@ -378,14 +378,14 @@ async function updateRow(ctx: Ctx, s: Session, id: number): Promise<Response> {
 }
 
 async function deleteRow(ctx: Ctx, s: Session, id: number): Promise<Response> {
+  // Deleting your own rows stays allowed after the free days (the privacy notice promises it).
   const row = await findRow(ctx, s, id);
-  await requireWrite(ctx, s, "Changing the log");
   await ctx.db.prepare("DELETE FROM import_rows WHERE id = ? AND user_id = ?").bind(id, s.userId).run();
   return json(200, { ok: true, deleted: rowView(toRow(row)) });
 }
 
 async function clearLog(ctx: Ctx, s: Session): Promise<Response> {
-  await requireWrite(ctx, s, "Changing the log");
+  // Like deleteRow: no plan needed to delete your own data.
   const r = await ctx.db.prepare("DELETE FROM import_rows WHERE user_id = ?").bind(s.userId).run();
   return json(200, { ok: true, deleted: r.meta.changes ?? 0 });
 }

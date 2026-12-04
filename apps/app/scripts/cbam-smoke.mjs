@@ -194,7 +194,8 @@ try {
   ok((await api("/log/rows", { body: { date: "2027-02-01", code: "72085120", value: "1", country: "TR", procedure: "normal" } })).res.status === 402, "day 46: adding a row is refused");
   ok((await api("/log/import?mode=add", { raw: csv })).res.status === 402, "day 46: uploading is refused");
   ok((await api("/log/import?preview=1", { raw: csv })).res.status === 200, "day 46: a preview still works");
-  ok((await api("/log", { method: "DELETE" })).res.status === 402, "day 46: clearing the log is refused");
+  ok((await api("/log", { method: "DELETE" })).res.status === 200 && (await api("/log")).data?.rows?.length === 0, "day 46: clearing the log still works (deleting your data needs no plan)");
+  ok((await api("/checks")).data?.checks?.length === 1, "day 46: saved checks survive clearing the log");
   const co = await api("/billing/checkout", { body: { plan: "cbam_month" } });
   ok(co.res.status >= 400 && co.res.status < 600 && co.data?.ok === false && typeof co.data?.message === "string", `day 46: checkout without Polar configured fails cleanly (got ${co.res.status} ${co.text.slice(0, 200)})`);
 

@@ -24,7 +24,7 @@ a:hover { color: var(--accent-dark); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
 h1, h2, h3 { font-family: var(--font-brand); line-height: 1.2; margin: 0 0 var(--s3); letter-spacing: -0.01em; }
 h1 { font-size: clamp(1.5rem, 1.2rem + 1.4vw, 2rem); }
-h1:focus { outline: none; }
+h1:focus, h2[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
 h2 { font-size: 1.25rem; }
 h3 { font-size: 1.05rem; }
 p, ul, ol, dl { margin: 0 0 var(--s4); }
@@ -246,7 +246,7 @@ fieldset[aria-invalid="true"] .choice { border-color: var(--error); }
 .result .sentence { font-weight: 600; }
 .asof { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s3); }
 .asof .field { margin: 0; }
-.table-wrap { overflow-x: auto; margin: 0 0 var(--s4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.table-wrap { position: relative; overflow-x: auto; margin: 0 0 var(--s4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
 table.data { border-collapse: collapse; width: 100%; font-size: 0.9375rem; }
 table.data caption { text-align: left; padding: var(--s3) var(--s3) 0; font-weight: 600; }
 table.data th, table.data td { text-align: left; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); vertical-align: top; }

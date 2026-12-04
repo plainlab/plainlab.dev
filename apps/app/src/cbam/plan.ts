@@ -2,8 +2,9 @@
 //
 // - Every feature is free for 45 days from vault sign-up, with the note "You're on the free plan:
 //   N days left". Nothing is blocked before the line.
-// - After that the log and the saved checks stay readable and exportable. Changing the log, saving a
-//   new check and the monthly reminder email need the £19/month plan (Polar).
+// - After that the log and the saved checks stay readable and exportable, and deleting rows or the
+//   whole log still works. Adding or editing rows, saving a new check and the monthly reminder email
+//   need the £19/month plan (Polar).
 //
 // The API enforces it (writeRequired, a 402 with the plan and its checkout); the page only shows it.
 

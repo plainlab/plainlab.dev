@@ -213,9 +213,7 @@ describe("paywall: 45 days free, then £19/month to change anything", () => {
       h.call("/checks", h.as(a, { body: {}, now })),
       h.call("/log/rows", h.as(a, { body: ROW, now })),
       h.call(`/log/rows/${id}`, h.as(a, { method: "PUT", body: ROW, now })),
-      h.call(`/log/rows/${id}`, h.as(a, { method: "DELETE", now })),
       h.call("/log/import?mode=add", h.as(a, { raw: TEMPLATE_CSV, now })),
-      h.call("/log", h.as(a, { method: "DELETE", now })),
       h.call("/log/sample", h.as(a, { method: "POST", now })),
     ];
     for (const w of await Promise.all(writes)) {
@@ -227,6 +225,15 @@ describe("paywall: 45 days free, then £19/month to change anything", () => {
     expect((await h.call("/log", { cookie: a.cookie, now })).data.rows).toHaveLength(log.data.rows.length);
     // The account's reminder switch is not a paid feature.
     expect((await h.call("/account", h.as(a, { method: "PATCH", body: { reminders: false }, now }))).status).toBe(200);
+    // Deleting your own data needs no plan: a row, then the whole log. Saved checks stay.
+    const del = await h.call(`/log/rows/${id}`, h.as(a, { method: "DELETE", now }));
+    expect(del.status).toBe(200);
+    expect((await h.call("/log", { cookie: a.cookie, now })).data.rows).toHaveLength(log.data.rows.length - 1);
+    const clear = await h.call("/log", h.as(a, { method: "DELETE", now }));
+    expect(clear.status).toBe(200);
+    expect(clear.data.deleted).toBe(log.data.rows.length - 1);
+    expect((await h.call("/log", { cookie: a.cookie, now })).data.rows).toHaveLength(0);
+    expect((await h.call("/checks", { cookie: a.cookie, now })).data.checks).toHaveLength(1);
   });
 
   it("opens a Polar sandbox checkout for the plan, and a live subscription unlocks writing again", async () => {

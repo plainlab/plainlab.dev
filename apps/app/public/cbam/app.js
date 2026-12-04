@@ -17,7 +17,7 @@
   var who = document.getElementById("who");
   var live = document.getElementById("live");
 
-  var state = { session: null, meta: null, flash: null, asOf: "", confirm: null, upload: null };
+  var state = { session: null, meta: null, flash: null, asOf: "", confirm: null, upload: null, paywall: null };
 
   // ---------- helpers ----------
   function esc(s) {
@@ -147,6 +147,8 @@
       main.innerHTML = out.html;
       var initial = firstPaint;
       firstPaint = false;
+      // A 402 that arrived while re-rendering (e.g. a confirm on the log): draw it into the new page.
+      if (state.paywall) { var pw = state.paywall; state.paywall = null; showPaywall(pw); return; }
       if (opts.focus) {
         var el = document.getElementById(opts.focus);
         if (el) { el.focus(); return; }
@@ -236,7 +238,7 @@
       return '<li class="plan"><h3>' + esc(p.name) + '</h3><p class="price">' + esc(p.price) + '</p><p class="small">Change the log, record new checks and get the reminder on the 1st of each month.</p>' +
         '<button type="button" class="btn" data-action="checkout" data-plan="' + esc(p.id) + '"' + (p.available ? "" : ' disabled aria-describedby="plans-off"') + ">Choose" + '<span class="sr"> ' + esc(p.name) + " (" + esc(p.price) + ")</span></button></li>";
     }).join("") + "</ul>" + (any ? '<p class="small">Payment is handled by Polar. You can cancel at any time from Account.</p>'
-      : '<p class="small" id="plans-off">The plan isn\'t available to buy yet. Your log and saved checks stay readable and exportable.</p>');
+      : '<p class="small" id="plans-off">The plan isn\'t available to buy yet.</p>');
   }
   function planMsg(root, text) {
     var box = root.querySelector(".plan-msg");
@@ -247,7 +249,7 @@
   function showPaywall(data) {
     var slot = document.getElementById("pay-slot");
     if (!slot) { state.flash = { text: data.message, bad: true }; go("#/account"); return; }
-    slot.innerHTML = '<section class="panel paywall" aria-labelledby="pw-h"><h2 id="pw-h" tabindex="-1">Choose the plan to keep adding</h2><p>' + esc(data.message) + "</p>" +
+    slot.innerHTML = '<section class="panel paywall" aria-labelledby="pw-h"><h2 id="pw-h" tabindex="-1">Choose the plan to keep going</h2><p>' + esc(data.message) + "</p>" +
       '<div class="plan-msg"></div>' + plansHtml(data.billing) + "</section>";
     var h = document.getElementById("pw-h"); h.focus(); h.scrollIntoView({ block: "start" });
   }
@@ -282,7 +284,7 @@
         '<p class="sentence">' + esc(r.sentence) + "</p>";
     }
     if (r.labels && r.labels.needs_full_code) body += notice(r.labels.needs_full_code, false);
-    return '<section class="panel result' + (r.first ? " reached" : "") + '" aria-labelledby="res-h"><h2 id="res-h">Monthly check</h2>' + body +
+    return '<section class="panel result' + (r.first ? " reached" : "") + '" aria-labelledby="res-h"><h2 id="res-h" tabindex="-1">Monthly check</h2>' + body +
       '<p class="small">' + NOT_ADVICE + " The rules are the same as the " + ext(CALCULATOR, "free calculator") + "'s, which links each one to HMRC's guidance.</p>" +
       '<form class="asof" id="asof-form" novalidate><div class="field"><label for="asof">Check as of</label><input id="asof" name="as_of" type="date" min="' + esc(state.meta ? state.meta.as_of.min : "") + '" max="' + esc(state.meta ? state.meta.as_of.max : "") + '" value="' + esc(d.as_of) + '"></div>' +
       '<button class="btn btn-line" type="submit">Show</button>' + (d.as_of !== d.today ? '<button class="btn btn-text" type="button" data-action="today">Back to today</button>' : "") + "</form>" +
@@ -492,7 +494,7 @@
           (e.plan.status === "past_due" ? " <strong>The last payment failed.</strong> Update your card in the billing portal." : "") + "</p>"
         : e.phase === "trial" ? "<p><strong>Free plan</strong>: every feature for " + plural(e.trial_days_left, "more day", "more days") + ".</p>"
         : b.can_write ? "<p><strong>Plan</strong>: every feature.</p>"
-        : "<p><strong>Read and export only.</strong> Your log and saved checks stay readable and exportable.</p>";
+        : "<p><strong>Read and export only.</strong></p>";
       var html = flashHtml() + "<h1>Account</h1>" +
         '<section class="panel narrow" aria-labelledby="plan-h" id="plan"><h2 id="plan-h">Plan</h2><div id="plan-body">' + now +
         (b.note ? '<p class="small">' + esc(b.note) + "</p>" : "") +
@@ -588,7 +590,7 @@
       "<p>These are extra terms for PlainLab CBAM Records. They form part of the " + ext("https://plainlab.dev/terms/", "PlainLab terms of use") + ".</p>" +
       "<h2>What CBAM Records does</h2><p>It keeps the import log you upload or type in, works out the monthly check of the UK CBAM £50,000 threshold from it with the same rules as the free calculator, records the checks you choose to save, and can email you on the 1st of each month. Every result is based on what you entered. It is general information, not legal or tax advice, and it doesn't tell you whether you must register or what you owe.</p>" +
       "<p>You are responsible for what you enter and for checking HMRC's own guidance for your situation.</p>" +
-      "<h2>Plan and payment</h2><p>Every feature is free for 45 days from sign-up. After that, your log and saved checks stay readable and exportable for free. Changing the log, recording new checks and the monthly reminder email need the plan, which is £19 a month.</p>" +
+      "<h2>Plan and payment</h2><p>Every feature is free for 45 days from sign-up. After that, your log and saved checks stay readable and exportable for free, and you can still delete rows or the whole log. Adding or editing rows, recording new checks and the monthly reminder email need the plan, which is £19 a month.</p>" +
       "<p>Payments are handled by Polar on its own checkout page. PlainLab never sees your card details. You can cancel at any time from Account.</p>" +
       "<h2>Saved checks</h2><p>A saved check keeps the result, the rows it was worked out from and the time you recorded it. It can't be changed afterwards, so it shows what the log said at that time.</p>" +
       "<h2>Emails</h2><p>We email you only for password resets you ask for and, unless you turn it off, the reminder on the 1st of each month. Every reminder has a link to turn it off.</p>");
@@ -600,7 +602,7 @@
       "<p>We use this only to run PlainLab CBAM Records.</p>" +
       "<h2>Cookies</h2><p>One cookie keeps you signed in. It is not used for tracking or advertising. There are no analytics or third-party scripts, and the app loads nothing from other websites.</p>" +
       "<h2>Who else handles your data</h2><ul><li>Cloudflare runs the app and its database.</li><li>Resend delivers our emails, so it sees your email address and the email's content.</li><li>Polar takes payments, so it sees your email address and the details you give at checkout.</li></ul><p>We don't sell or share your data with anyone else.</p>" +
-      "<h2>Deleting your data</h2><p>You can delete rows or the whole log at any time while you can change the log. To delete your whole account, including saved checks, email us.</p>");
+      "<h2>Deleting your data</h2><p>You can delete rows or the whole log at any time, with or without the plan. To delete your whole account, including saved checks, email us.</p>");
   }
 
   // ---------- events ----------
@@ -688,7 +690,7 @@
       b.disabled = true;
       api("DELETE", "/log/rows/" + b.getAttribute("data-id")).then(function (d) {
         state.confirm = null;
-        if (d.status === 402) { render({ keep: true }); setTimeout(function () { showPaywall(d); }, 0); return; }
+        if (d.status === 402) { state.paywall = d; render({ keep: true }); return; }
         state.flash = d.ok ? { text: "Import deleted." } : { text: "We couldn't delete the import. Try again.", bad: true };
         render({ keep: true, focus: "res-h" });
       }).catch(function () { b.disabled = false; });
@@ -696,7 +698,7 @@
       b.disabled = true;
       api("DELETE", "/log").then(function (d) {
         state.confirm = null;
-        if (d.status === 402) { render({ keep: true }); setTimeout(function () { showPaywall(d); }, 0); return; }
+        if (d.status === 402) { state.paywall = d; render({ keep: true }); return; }
         state.flash = d.ok ? { text: "The log is empty. Saved checks are unchanged." } : { text: "We couldn't delete the log. Try again.", bad: true };
         render({ keep: true, focus: "res-h" });
       }).catch(function () { b.disabled = false; });
