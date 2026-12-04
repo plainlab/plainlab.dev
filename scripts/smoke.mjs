@@ -76,6 +76,11 @@ try {
   const experiments = homeHtml.slice(expStart, homeHtml.indexOf("</section>", expStart));
   ok(/href="https:\/\/mergram\.com"/.test(live) && /href="https:\/\/glowingfables\.com"/.test(live) && /badge-live/.test(live), "home lists Mergram and GlowingFables under Products as Live");
   ok(['"/rra/"', '"/short-lets/"', '"/cbam/"'].every((u) => experiments.includes(u)) && !experiments.includes("glowingfables.com") && !experiments.includes("badge-live"), "home lists the 3 UK tools under Experiments");
+  ok((experiments.match(/<li class="row">/g) ?? []).length === 3 && (experiments.match(/class="pill"/g) ?? []).length === 3 && !experiments.includes("Source:") && !experiments.includes('class="card'), "home Experiments is a compact list: 3 rows with market tags, no sources");
+  const footLinks = [...homeHtml.slice(homeHtml.indexOf('<footer class="foot">')).matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => m[2]);
+  ok(JSON.stringify(footLinks) === JSON.stringify(["Products", "Experiments", "Privacy", "Terms", "Contact"]), `footer has the 5 studio links (got ${footLinks.join(", ")})`);
+  ok(/<nav class="nav"[\s\S]*?href="https:\/\/app\.plainlab\.dev\/"[^>]*>Sign in<\/a>/.test(homeHtml), "header has a Sign in link to app.plainlab.dev");
+  ok(["/rra/", "/rra/councils/", "/rra/register-deadlines-by-region/", "/short-lets/", "/short-lets/scotland/", "/cbam/"].every((r) => routes.includes(r)), "sitemap still lists every tool page");
   ok((await (await fetch(`${BASE}/assets/logos/mergram.svg`)).text()).includes("<svg"), "Mergram logo is served");
   const missing = await fetch(`${BASE}/no-such-page/`);
   ok(missing.status === 404 && (await missing.text()).includes("Page not found"), `unknown path gives the 404 page (got ${missing.status})`);

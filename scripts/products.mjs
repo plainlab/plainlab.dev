@@ -1,4 +1,4 @@
-// The product list: src/data/products.json -> home page cards, footer, 404 links, _redirects,
+// The product list: src/data/products.json -> home page cards and rows, 404 links, _redirects,
 // and which product pages are built, hidden from the sitemap, or dropped.
 //
 // status   "live" (listed under Products), "experiment" (listed under Experiments),
@@ -62,8 +62,10 @@ export function redirectLines(list) {
 
 const linkAttrs = (p) => (isInternal(p) ? "" : ' rel="noopener"');
 
+const badgeText = (p) => STATUSES[p.status] + (p.stage ? ` · ${STAGES[p.stage]}` : "");
+
 export function cardHtml(p) {
-  const badge = STATUSES[p.status] + (p.stage ? ` · ${STAGES[p.stage]}` : "");
+  const badge = badgeText(p);
   const mark = p.logo
     ? `<img class="card-logo" src="${esc(p.logo)}" alt="" width="48" height="48">`
     : `<span class="card-mark" aria-hidden="true">${esc(p.mark ?? p.name[0])}</span>`;
@@ -79,10 +81,24 @@ export function cardHtml(p) {
       </li>`;
 }
 
-// <!--@products {"status": "live", "class": "one"}-->
+// One compact row for the home page's Experiments list: name (linked to the tool's page), one line,
+// market tag and status badge. Dates, sources and detail stay on the tool's own page.
+export function rowHtml(p) {
+  return `<li class="row">
+        <div class="row-main">
+          <h3><a href="${esc(p.url)}"${linkAttrs(p)}>${esc(p.name)}</a></h3>
+          <p>${esc(p.tagline)}</p>
+        </div>
+        <p class="row-meta">${p.market ? `<span class="pill">${esc(p.market)}</span>` : ""}<span class="badge badge-${esc(p.status)}">${esc(badgeText(p))}</span></p>
+      </li>`;
+}
+
+// <!--@products {"status": "live", "class": "one"}-->  cards
+// <!--@products {"status": "experiment", "rows": true}-->  the compact list
 export function productsHtml(list, o) {
   const items = listed(list, o.status);
   if (!items.length) return "";
+  if (o.rows) return `<ul class="rows">\n      ${items.map(rowHtml).join("\n      ")}\n    </ul>`;
   return `<ul class="cards${o.class ? " " + esc(o.class) : ""}">\n      ${items.map(cardHtml).join("\n      ")}\n    </ul>`;
 }
 

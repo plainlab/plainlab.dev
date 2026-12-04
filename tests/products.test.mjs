@@ -24,6 +24,15 @@ describe("products.json", () => {
     expect(html).toContain('<a href="/rra/">RRA Register Tracker</a>');
     expect(html).toContain("Experiment · waitlist");
   });
+
+  it("renders Experiments as compact rows: name linked to its page, one line, market tag and badge, no dates or sources", () => {
+    const html = productsHtml(products, { status: "experiment", rows: true });
+    expect(html.match(/<li class="row">/g)).toHaveLength(3);
+    expect(html).toContain('<h3><a href="/cbam/">UK CBAM threshold tracker</a></h3>');
+    expect(html).toContain('<span class="pill">UK letting agents</span><span class="badge badge-experiment">Experiment · waitlist</span>');
+    expect(html).not.toMatch(/Source:|class="date"|\b20\d\d\b/);
+    for (const p of listed(products, "experiment")) expect(p.tagline.length, p.id).toBeLessThanOrEqual(100);
+  });
 });
 
 describe("product rules", () => {
