@@ -52,9 +52,12 @@ main:focus, main h1:focus, [tabindex="-1"]:focus:not(:focus-visible) { outline: 
 .fine { font-size: var(--fs-small); color: var(--ink-3); max-width: var(--measure); }
 
 /* Tables: actions sit right and never wrap; sub-lines stay readable */
-.scroll { -webkit-overflow-scrolling: touch; }
+/* position: relative keeps the sr-only text in row buttons inside the scroll box, so it can't widen the page at 360px */
+.scroll { position: relative; -webkit-overflow-scrolling: touch; }
 .scroll:focus-visible { outline-offset: 4px; }
 td.num, th.num, td.nowrap { white-space: nowrap; }
+/* On a phone the log keeps readable columns and scrolls sideways (the cut-off column shows there is more) */
+table.log { min-width: 54rem; }
 td .badge { margin-bottom: 2px; }
 .cell-sub { max-width: 40ch; }
 .row-tools { display: flex; gap: var(--sp-1); justify-content: flex-end; white-space: nowrap; margin: -10px 0; }
@@ -63,6 +66,7 @@ td.tools { padding-right: 0; }
 
 /* Ruled sections and lists (account, upload, legal pages): heavy rule on top, hairlines between */
 .ruled { border-top: 1.5px solid var(--ink); max-width: 46rem; }
+.trial ~ .ruled { border-top: 0; } /* the trial strip's rule is enough; no double line */
 .ruled > section { padding: var(--sp-5) 0; border-bottom: 1px solid var(--line); }
 .ruled > section > :last-child { margin-bottom: 0; }
 .ruled h2 { font-size: var(--fs-h3); letter-spacing: -0.01em; margin-bottom: var(--sp-3); }
@@ -98,6 +102,7 @@ input[type="date"] { max-width: 15rem; }
 input[type="file"] { display: block; width: 100%; max-width: 30rem; min-height: var(--tap); padding: 8px; border: 1px dashed var(--line-strong); border-radius: var(--r-sm); background: var(--paper); font-size: var(--fs-small); }
 input[type="file"]::file-selector-button { min-height: 32px; margin-right: var(--sp-3); padding: 0 var(--sp-3); border: 1.5px solid var(--line-strong); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); font-weight: 600; cursor: pointer; }
 textarea { min-height: 5.5em; }
+form + .small { margin-top: var(--sp-3); }
 .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-top: var(--sp-5); }
 
 /* CSV preview */
