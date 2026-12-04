@@ -44,7 +44,7 @@ const TEST_TODAY = "2027-03-18";
 // Sign-up day is day 1 of the 14-day trial; day 15 is the first day on the free plan.
 const DAY_15 = "2027-04-01";
 
-for (const db of ["plainlab_accounts", "rra_app"]) execFileSync(wrangler, ["d1", "migrations", "apply", db, "--local", "--persist-to", state], { cwd: app, stdio: "ignore" });
+for (const db of ["plainlab_accounts", "rra_app", "shortlets_app", "cbam_app"]) execFileSync(wrangler, ["d1", "migrations", "apply", db, "--local", "--persist-to", state], { cwd: app, stdio: "ignore" });
 let server = null;
 let log = "";
 function startServer(today) {
@@ -389,6 +389,9 @@ async function drive(cdp, tmp) {
   ok(await evaluate(`${text("#plan-note")}.includes("Trial, 14 days left.") && ${text("#plan-note")}.includes("Every feature is unlocked, with no limit, until the end of 31 Mar 2027.")`), `day 1: board shows the trial note (got ${await evaluate(text("#plan-note"))})`);
   ok(await evaluate(`${text(".app-foot")}.includes("never stores your GOV.UK password")`), "footer shows the never-stores note");
   await checkPage("board (empty)");
+  await cdp.send("Page.navigate", { url: BASE + "/" }); // not goto: the launcher keeps hidden h1s (see above)
+  await waitFor(`!document.querySelector("#who-bar").hidden && !!document.querySelector('[data-app="rra"] [data-open]:not([hidden])')`, "launcher (signed in)");
+  ok(await evaluate(`${text('[data-app="rra"] [data-status]')} === "Trial, 14 days left"`), `launcher: day 1 counts today, as the board does (got ${await evaluate(text('[data-app="rra"] [data-status]'))})`);
 
   // 2. Add a landlord.
   await goto("/rra/landlord", "landlord (new)", "!!document.querySelector('#llform')");

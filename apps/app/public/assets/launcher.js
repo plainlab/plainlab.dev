@@ -85,9 +85,10 @@
     if (!a.started) return ["badge-neutral", "Not started"];
     if (a.phase === "paid") return ["badge-ok badge-done", a.plan ? "Paid, " + a.plan : "Paid plan"];
     if (a.phase === "trial") {
-      var left = Math.max(0, (a.trial_days || 0) - (a.trial_day || 0));
+      // Days left counts today, as each app's own trial note does: day 1 of 14 is "14 days left".
+      var left = Math.max(1, (a.trial_days || 0) - (a.trial_day || 0) + 1);
       var ends = a.trial_ends_on ? ", ends " + DATE.format(new Date(a.trial_ends_on + "T12:00:00Z")) : "";
-      return ["badge-warn", left === 0 ? "Trial, last day" : "Trial, " + left + (left === 1 ? " day" : " days") + " left" + (left <= 3 ? ends : "")];
+      return ["badge-warn", left === 1 ? "Trial, last day" : "Trial, " + left + " days left" + (left <= 3 ? ends : "")];
     }
     if (a.id === "cbam") return ["badge-bad", "Read-only, choose a plan"];
     return ["badge-info", "Free plan"];
