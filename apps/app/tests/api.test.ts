@@ -233,6 +233,11 @@ describe("board, chase list, CSV", () => {
     expect(r.data.rows[0].message).toMatch(/^Hello Sam Patel,/);
     expect(r.data.rows[0].message).toMatch(/\[agency email\]/);
     expect(r.data.rows[0].message).toMatch(/Thank you,\nAcme Lettings$/);
+    expect(r.data.landlords.map((l: any) => [l.name, l.property_ids.length])).toEqual([["Sam Patel", 2]]);
+    expect(r.data.landlords[0].property_ids).toEqual(r.data.rows.map((x: any) => x.id));
+    expect(r.data.landlords[0].message).toMatch(/^Hello Sam Patel,/);
+    expect(r.data.landlords[0].message).toContain("1 A Road, B1 1AA");
+    expect(r.data.landlords[0].message).toContain("2 A Road, B1 1AB");
     await call("/account", as(a, { method: "PATCH", body: { chaser_email: "Lets@Acme.co.uk" } }));
     const again = await call("/chase", { cookie: a.cookie });
     expect(again.data.chaser_email).toBe("lets@acme.co.uk");

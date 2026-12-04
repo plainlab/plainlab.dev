@@ -25,7 +25,7 @@
   /* ---------- dates (whole days, UTC) ---------- */
   function dn(iso) { var p = iso.split("-"); return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 864e5); }
   function fromDn(n) { return new Date(n * 864e5).toISOString().slice(0, 10); }
-  function fmt(iso) { if (!iso) { return "—"; } var d = new Date(dn(iso) * 864e5); return d.getUTCDate() + " " + MON[d.getUTCMonth()] + " " + d.getUTCFullYear(); }
+  function fmt(iso) { if (!iso) { return "Not set"; } var d = new Date(dn(iso) * 864e5); return d.getUTCDate() + " " + MON[d.getUTCMonth()] + " " + d.getUTCFullYear(); }
   function diff(a, b) { return dn(b) - dn(a); }
   function addDays(iso, n) { return fromDn(dn(iso) + n); }
   function days(n) { n = Math.abs(n); return n + (n === 1 ? " day" : " days"); }
@@ -35,20 +35,6 @@
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
-  var ICON = {
-    warn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 10v5M12 18h.01"/></svg>',
-    clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
-    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>',
-    info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg>',
-    err: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5h.01"/></svg>',
-    plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
-    down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>',
-    board: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>',
-    chase: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/></svg>',
-    people: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/></svg>',
-    up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>',
-    pound: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 6.5C16 5 14.5 4.5 13 4.5 10.5 4.5 9 6.3 9 8.5V12m0 0H6.5M9 12h5M9 12v4.5c0 1.5-.8 2.5-2.5 3H18"/></svg>'
-  };
 
   /* ---------- API ---------- */
   var csrf = "";
@@ -96,77 +82,100 @@
     return o;
   }
 
-  /* ---------- rendering pieces ---------- */
-  function progressGlyph(step) {
-    var base = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/>';
-    if (step === 1) { return base + "</svg>"; }
-    if (step === 5) { return '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="m4.8 8.2 2.2 2.2 4.2-4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'; }
-    var f = (step - 1) / 4, a = 2 * Math.PI * f, x = (8 + 6.25 * Math.sin(a)).toFixed(2), y = (8 - 6.25 * Math.cos(a)).toFixed(2);
-    return base + '<path d="M8 8V1.75A6.25 6.25 0 ' + (f > 0.5 ? 1 : 0) + " 1 " + x + " " + y + 'Z" fill="currentColor"/></svg>';
+  /* ---------- rendering pieces. Status is always a mark (the badge's dot, ring, diamond or tick) plus words. ---------- */
+  /** kind: neutral (hollow dot) | warn (dot) | info (ring) | bad (diamond) | ok (dot) | done (tick) */
+  function badge(kind, text, sr) {
+    return '<span class="badge badge-' + (kind === "done" ? "ok badge-done" : kind) + '">' + esc(text) + (sr ? '<span class="sr-only">' + esc(sr) + "</span>" : "") + "</span>";
   }
-  function pill(o) {
-    if (o.p.let_status === "not_let") { return '<span class="pill pill-na">Not let</span>'; }
+  function sub(html) { return '<span class="cell-sub">' + html + "</span>"; }
+  var STEP_KIND = { 1: "neutral", 2: "warn", 3: "warn", 4: "ok", 5: "done" };
+  /** The full 5-step status, for the property page, the landlord page and the chase list. */
+  function statusBadge(o) {
+    if (o.p.let_status === "not_let") { return badge("neutral", "Not let", ": not needed during rollout"); }
     var s = statusOf(o.p.status);
-    return '<span class="pill pill-' + s.step + '">' + progressGlyph(s.step) + esc(s.label) + '<span class="sr"> (step ' + s.step + " of 5)</span></span>";
+    return badge(STEP_KIND[s.step], s.label, " (step " + s.step + " of 5)");
   }
-  function flag(kind, text) { return '<span class="flag flag-' + kind + '">' + (kind === "urgent" ? ICON.warn : kind === "soon" ? ICON.clock : kind === "ok" ? ICON.check : "") + esc(text) + "</span>"; }
+  /** Board "Registration" column: three states, with the exact step underneath so nothing is lost. */
+  function regCell(o) {
+    var p = o.p, s = statusOf(p.status);
+    if (p.let_status === "not_let") { return badge("neutral", "Not let") + sub("Not needed during rollout"); }
+    if (o.win === "done") { return badge("done", "Registered") + sub(p.registered_on ? "On " + fmt(p.registered_on) : esc(s.label)); }
+    if (s.step === 1) { return badge("neutral", "Not registered") + sub("Landlord not started"); }
+    return badge("warn", "Waiting for landlord") + sub(s.step === 2 ? "Landlord registered, property not yet" : "Agent link received");
+  }
+  /** Board "Record" column: the 28-day property record clock. */
+  function recordCell(o) {
+    var c = o.clock;
+    if (c.state === "none") { return o.p.let_status === "not_let" ? '<span class="muted">Not needed</span>' : badge("neutral", "Not started") + sub("Starts when registered"); }
+    if (c.state === "done") { return badge("done", "Done") + sub("Completed " + fmt(c.on)); }
+    if (c.state === "overdue") { return badge("bad", "Overdue by " + days(c.left)) + sub("Was due " + fmt(c.due)); }
+    return badge(c.state === "soon" ? "warn" : "info", c.left === 0 ? "Due today" : "Due in " + days(c.left)) + sub("Due " + fmt(c.due));
+  }
+  /** Board "Fee" column: the estimate, saying which date it uses. */
+  function feeCell(o) {
+    if (o.p.let_status === "not_let") { return '<span class="muted">Not needed</span>'; }
+    if (o.fee != null) { return gbp(o.fee) + sub("Estimate"); }
+    return gbp(o.p.fee_estimate_pence) + sub("If registered today");
+  }
+  /** Days left in the registration window, for the property page. */
   function winText(o) {
     switch (o.win) {
-      case "na": return '<span class="muted">Not let<span class="sr">: not needed during rollout</span></span>';
-      case "done": return '<span class="muted">Registered<span class="sr">: window no longer matters</span></span>';
-      case "notopen": return '<span class="muted">Opens in ' + days(o.toOpen) + "</span>";
+      case "na": return '<span class="muted">Not let: not needed during rollout</span>';
+      case "done": return badge("done", "Registered", ": the window no longer matters");
+      case "notopen": return badge("neutral", "Opens in " + days(o.toOpen));
       case "open":
-        if (o.toClose === 0) { return flag("urgent", "Closes today"); }
-        return o.toClose <= 30 ? flag("soon", days(o.toClose) + " left") : "<span>" + days(o.toClose) + " left</span>";
-      default: return flag("urgent", "Closed " + days(o.toClose) + " ago");
+        if (o.toClose === 0) { return badge("bad", "Closes today"); }
+        return badge(o.toClose <= 30 ? "warn" : "info", days(o.toClose) + " left");
+      default: return badge("bad", "Closed " + days(o.toClose) + " ago");
     }
   }
+  /** The 28-day property record clock, for the property page. */
   function clockText(o) {
     var c = o.clock;
-    if (o.p.let_status === "not_let" && c.state === "none") { return '<span class="muted">—</span>'; }
-    if (c.state === "none") { return '<span class="muted">Starts when registered</span>'; }
-    if (c.state === "done") { return flag("ok", "Done " + fmt(c.on)); }
-    if (c.state === "overdue") { return flag("urgent", "Overdue by " + days(c.left)) + '<span class="subline">was due ' + fmt(c.due) + "</span>"; }
-    var t = c.left === 0 ? "Due today" : days(c.left) + " left";
-    return (c.state === "soon" ? flag("soon", t) : "<span>" + t + "</span>") + '<span class="subline">due ' + fmt(c.due) + "</span>";
+    if (o.p.let_status === "not_let" && c.state === "none") { return '<span class="muted">Not needed</span>'; }
+    if (c.state === "none") { return badge("neutral", "Not started") + sub("Starts when the property is registered."); }
+    if (c.state === "done") { return badge("done", "Done " + fmt(c.on)); }
+    if (c.state === "overdue") { return badge("bad", "Overdue by " + days(c.left)) + sub("Was due " + fmt(c.due) + "."); }
+    return badge(c.state === "soon" ? "warn" : "info", c.left === 0 ? "Due today" : days(c.left) + " left") + sub("Due " + fmt(c.due) + ".");
   }
   function srcLink(key, what) {
-    return '<a class="src" href="' + SRC[key].url + '" target="_blank" rel="noopener">Source<span class="sr"> for ' + esc(what) + ": " + esc(SRC[key].label) + " (opens in a new tab)</span></a>";
+    return '<a class="src" href="' + SRC[key].url + '" target="_blank" rel="noopener">Source<span class="sr-only"> for ' + esc(what) + ": " + esc(SRC[key].label) + " (opens in a new tab)</span></a>";
   }
   function extLink(key, text) {
-    return '<a class="src" href="' + SRC[key].url + '" target="_blank" rel="noopener">' + esc(text) + '<span class="sr">: ' + esc(SRC[key].label) + " (opens in a new tab)</span></a>";
+    return '<a class="src" href="' + SRC[key].url + '" target="_blank" rel="noopener">' + esc(text) + '<span class="sr-only">: ' + esc(SRC[key].label) + " (opens in a new tab)</span></a>";
   }
-  function noteHtml(kind, icon, inner, role) {
-    return '<div class="notice notice-' + kind + '"' + (role ? ' role="' + role + '"' : "") + ">" + ICON[icon] + "<div>" + inner + "</div></div>";
+  /** kind: info | ok (both the teal notice) | warn | bad. role: status for news, alert for errors. */
+  function noteHtml(kind, inner, role) {
+    return '<div class="notice' + (kind === "warn" || kind === "bad" ? " notice-" + kind : "") + '"' + (role ? ' role="' + role + '"' : "") + ">" + inner + "</div>";
   }
   function neverHtml() { var parts = NEVER.split(". "); return "<strong>" + parts[0] + ".</strong> " + parts.slice(1).join(". "); }
-  function neverNote() { return noteHtml("info", "info", '<p class="never">' + neverHtml() + "</p>"); }
-  var MARK = '<svg class="logo-mark" viewBox="0 0 256 256" aria-hidden="true"><defs><clipPath id="lm"><path d="M84.1 34h87.8v14.6h-20.5v41L207 209.6c0 7.8-4.9 11.7-14.6 11.7H63.6c-9.7 0-14.6-3.9-14.6-11.7l55.6-120V48.6H84.1V34Z"/></clipPath></defs><rect width="256" height="256" rx="56" fill="#F5F5F0"/><path d="M84.1 34h87.8v14.6h-20.5v41L207 209.6c0 7.8-4.9 11.7-14.6 11.7H63.6c-9.7 0-14.6-3.9-14.6-11.7l55.6-120V48.6H84.1V34Z" fill="#0A0A0A"/><g clip-path="url(#lm)"><path d="M72.4 156.9h111.2l35.1 76.1H37.3l35.1-76.1Z" fill="#14B8A6"/></g></svg>';
-  function logoHtml(href) { return '<a class="logo" href="' + href + '" aria-label="PlainLab RRA Register Tracker home">' + MARK + '<span><span class="wordmark-plain">Plain</span><span class="wordmark-lab">Lab</span></span><span class="product">RRA Register Tracker</span></a>'; }
+  function neverNote() { return noteHtml("info", '<p class="never">' + neverHtml() + "</p>"); }
 
   /* ---------- flash messages (sessionStorage, this tab only) ---------- */
   var FLASH = "plainlab-rra-flash";
   function setFlash(msg, extra) { try { w.sessionStorage.setItem(FLASH, JSON.stringify({ msg: msg, extra: extra || null })); } catch (e) { /* no storage: skip the message */ } }
   function takeFlash() { try { var raw = w.sessionStorage.getItem(FLASH); w.sessionStorage.removeItem(FLASH); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
-  function flashBox(m, kind) { return m ? noteHtml(kind || "ok", kind === "bad" ? "err" : "check", "<p><strong>" + esc(m) + "</strong></p>", "status") : ""; }
+  function flashBox(m, kind) { return m ? noteHtml(kind || "ok", "<p><strong>" + esc(m) + "</strong></p>", kind === "bad" ? "alert" : "status") : ""; }
   function announce(msg) {
     var live = $("#live"); if (!live) { return; }
     live.textContent = "";
     setTimeout(function () { live.innerHTML = '<div class="toast">' + esc(msg) + "</div>"; setTimeout(function () { live.textContent = ""; }, 4000); }, 30);
   }
 
-  /* ---------- shell ---------- */
-  var NAV = [["board", "board", "Board", "board"], ["chase", "chase", "Chase list", "chase"], ["landlords", "landlords", "Landlords", "people"], ["import", "import", "Import", "up"], ["fees", "fees", "Fees", "pound"]];
+  /* ---------- shell: the shared PlainLab app bar, tabs and footer (plainlab-ui.css) ---------- */
+  var NAV = [["board", "board", "Properties"], ["chase", "chase", "Chase list"], ["landlords", "landlords", "Landlords"], ["import", "import", "Import"], ["fees", "fees", "Fees"]];
+  function cur(on) { return on ? ' aria-current="page"' : ""; }
   function shell(active, session) {
     var count = session.chase_count || 0;
-    var top = '<header class="app-top"><div class="wrap">' + logoHtml(BASE + "board") + '<div class="who"><a class="agency" href="' + BASE + 'account"' + (active === "account" ? ' aria-current="page"' : "") + '><span class="agency-name">' + esc(session.agency.name) + '</span><span class="agency-short">Account</span></a><button type="button" class="linkbtn" id="signout">Sign out</button></div></div></header>';
-    var nav = '<nav class="app-nav" aria-label="Main"><ul>' + NAV.map(function (n) {
-      return '<li><a href="' + BASE + n[0] + '"' + (n[1] === active ? ' aria-current="page"' : "") + ">" + ICON[n[3]] + "<span>" + n[2] + "</span>" + (n[1] === "chase" && count ? '<span class="count">' + count + '<span class="sr"> to chase</span></span>' : "") + "</a></li>";
-    }).join("") + "</ul></nav>";
-    var foot = '<footer class="foot"><div class="wrap"><p>' + neverHtml() + '</p><p>Landlords stay legally responsible for registering. Sources: ' + extLink("A", "guidance for landlords") + " · " + extLink("B", "guidance for agents") +
-      '</p><p>This tracker shows the dates and statuses you enter. It does not tell you whether a landlord has met any legal requirement.</p><p><a href="' + BASE + 'terms">Terms and privacy</a> · Questions? <a href="mailto:' + CONTACT + '">' + CONTACT + "</a></p></div></footer>";
-    document.body.classList.add("has-nav");
-    document.body.insertAdjacentHTML("afterbegin", '<a class="skip" href="#main">Skip to main content</a>' + top + nav);
+    var bar = '<header class="app-bar"><div class="wrap"><a class="logo" href="' + BASE + 'board"><img class="logo-mark" src="/favicon.svg" width="24" height="24" alt=""><span class="wordmark">Plain<span class="lab">Lab</span></span><span class="app-bar-name">RRA Register Tracker</span></a>' +
+      '<nav class="app-bar-links" aria-label="Account"><a href="/">All apps</a><a href="' + BASE + 'account"' + cur(active === "account") + ">Account</a>" +
+      '<button class="btn btn-line btn-sm" type="button" id="signout">Sign out</button></nav></div></header>';
+    var tabs = '<nav class="app-tabs" aria-label="Main"><div class="wrap"><ul>' + NAV.map(function (n) {
+      return '<li><a href="' + BASE + n[0] + '"' + cur(n[1] === active) + ">" + n[2] + (n[1] === "chase" && count ? '<span class="count">' + count + '<span class="sr-only"> to chase</span></span>' : "") + "</a></li>";
+    }).join("") + "</ul></div></nav>";
+    var foot = '<footer class="app-foot"><div class="wrap"><p>' + neverHtml() + "</p><p>Landlords stay legally responsible for registering. Sources: GOV.UK " + extLink("A", "guidance for landlords") + " and " + extLink("B", "guidance for agents") +
+      '.</p><p>This tracker shows the dates and statuses you enter. It does not tell you whether a landlord has met any legal requirement.</p><p><a href="' + BASE + 'terms">Terms and privacy</a>. Questions? Email <a href="mailto:' + CONTACT + '">' + CONTACT + "</a>.</p></div></footer>";
+    document.body.insertAdjacentHTML("afterbegin", '<a class="skip" href="#main">Skip to main content</a>' + bar + tabs);
     var main = $("main"); if (main) { main.insertAdjacentHTML("afterend", foot + '<div class="live" id="live" role="status" aria-live="polite"></div>'); }
     $("#signout").addEventListener("click", function () {
       api("/signout", { body: {} }).then(function (r) {
@@ -177,16 +186,21 @@
   }
 
   /* ---------- page states ---------- */
+  /** Loading: skeleton rows the shape of a ruled list, marked busy. */
   function skeleton(n) {
-    var h = ""; for (var i = 0; i < (n || 4); i++) { h += '<li class="pcard" aria-hidden="true"><div class="skel w60"></div><div class="skel w40"></div><div class="skel w80"></div></li>'; }
-    return '<div role="status" aria-live="polite"><p class="sr">Loading…</p></div><ul class="cardlist always">' + h + "</ul>";
+    var h = ""; for (var i = 0; i < (n || 4); i++) { h += '<li><span class="skel sk-60"></span><span class="skel sk-90"></span></li>'; }
+    return '<div class="loading" aria-busy="true"><p class="sr-only" role="status">Loading…</p><ul class="rows" aria-hidden="true">' + h + "</ul></div>";
   }
-  function errorState(what) {
-    return '<div class="state state-error" role="alert"><h2>We could not load ' + esc(what) + "</h2><p>Check your connection and try again. Nothing you have saved has been lost.</p>" +
-      '<div class="actions"><a class="btn" href="' + esc(w.location.pathname + w.location.search) + '">Try again</a></div></div>';
+  /** Page-level error: the cause, that nothing saved was lost, and Try again. status 0 = no connection. */
+  function errorState(what, status) {
+    var cause = status === 0 ? "PlainLab could not be reached. Check your internet connection, then try again."
+      : status ? "PlainLab had a problem on its side (error " + esc(status) + "). Try again in a minute. If it keeps happening, email " + CONTACT + "."
+      : "Check your connection, then try again.";
+    return '<div class="notice notice-bad page-error" role="alert"><h2>We could not load ' + esc(what) + "</h2><p>" + cause + " Nothing you have saved has been lost.</p>" +
+      '<p><a class="btn btn-line" href="' + esc(w.location.pathname + w.location.search) + '">Try again</a></p></div>';
   }
   function notFoundHtml(what, href, label) {
-    return '<div class="state state-error" role="alert"><h1>We can\'t find that ' + esc(what) + "</h1><p>It may have been removed, or the link is wrong.</p>" + '<div class="actions"><a class="btn" href="' + href + '">' + esc(label) + "</a></div></div>";
+    return '<div class="empty" role="alert"><h1>We can\'t find that ' + esc(what) + "</h1><p>It may have been removed, or the link is wrong. Go back and open it from the list.</p>" + '<div class="actions"><a class="btn" href="' + href + '">' + esc(label) + "</a></div></div>";
   }
 
   /**
@@ -197,7 +211,7 @@
     var root = $("#root");
     if (root) { root.innerHTML = skeleton(3); }
     return api("/session").then(function (r) {
-      if (r.status !== 200) { if (root) { root.innerHTML = errorState("this page"); } return null; }
+      if (r.status !== 200) { if (root) { root.innerHTML = errorState("this page", r.status); } return null; }
       if (!r.data.signed_in) { w.location.replace(signInUrl()); return null; }
       if (!r.data.started) { w.location.replace(startUrl()); return null; }
       setCsrf(r.data.csrf);
@@ -206,15 +220,16 @@
     });
   }
 
-  /* ---------- forms ---------- */
+  /* ---------- forms: label above, input, hint under it, error under that ---------- */
   function field(o) {
     var d = [];
     if (o.hint) { d.push(o.id + "-hint"); }
     return '<div class="field" data-field="' + o.id + '"><label for="' + o.id + '">' + esc(o.label) + (o.optional ? ' <span class="opt">(optional)</span>' : "") + "</label>" +
-      (o.hint ? '<p class="hint" id="' + o.id + '-hint">' + o.hint + "</p>" : "") +
       '<input id="' + o.id + '" name="' + o.id + '" type="' + (o.type || "text") + '" value="' + esc(o.value || "") + '"' + (d.length ? ' aria-describedby="' + d.join(" ") + '"' : "") +
       (o.auto ? ' autocomplete="' + o.auto + '"' : ' autocomplete="off"') + (o.inputmode ? ' inputmode="' + o.inputmode + '"' : "") + (o.list ? ' list="' + o.list + '"' : "") +
-      (o.readonly ? " readonly" : "") + (o.max ? ' max="' + o.max + '"' : "") + (o.min ? ' min="' + o.min + '"' : "") + (o.caps ? ' autocapitalize="characters" spellcheck="false"' : "") + "></div>";
+      (o.readonly ? " readonly" : "") + (o.max ? ' max="' + o.max + '"' : "") + (o.min ? ' min="' + o.min + '"' : "") + (o.maxlength ? ' maxlength="' + o.maxlength + '"' : "") +
+      (o.caps ? ' autocapitalize="characters" spellcheck="false"' : "") + (o.type === "email" ? ' spellcheck="false"' : "") + ">" +
+      (o.hint ? '<p class="hint" id="' + o.id + '-hint">' + o.hint + "</p>" : "") + "</div>";
   }
   function clearErrors(form) {
     $$(".err", form).forEach(function (e) { e.remove(); });
@@ -225,6 +240,7 @@
     });
     var s = $(".errsum", form); if (s) { s.remove(); }
   }
+  function errSummary(title, inner) { return '<div class="notice notice-bad errsum" role="alert" tabindex="-1"><h2>' + esc(title) + "</h2>" + inner + "</div>"; }
   /** errs: [{ id, msg }] where id is the input's id. Shown in form order, with a summary that links to each field. */
   function showErrors(form, errs) {
     clearErrors(form);
@@ -236,11 +252,11 @@
     });
     errs.sort(function (a, b) { return a.box && b.box ? (a.box.compareDocumentPosition(b.box) & 4 ? -1 : a.box === b.box ? 0 : 1) : a.box ? -1 : 1; });
     errs.forEach(function (e) {
-      if (e.box) { e.box.insertAdjacentHTML("beforeend", '<div class="err" id="' + e.id + '-err">' + ICON.err + "<span>" + esc(e.msg) + "</span></div>"); }
+      if (e.box) { e.box.insertAdjacentHTML("beforeend", '<p class="err" id="' + e.id + '-err">' + esc(e.msg) + "</p>"); }
       if (e.target) { e.target.setAttribute("aria-invalid", "true"); e.target.setAttribute("aria-describedby", ((e.target.getAttribute("aria-describedby") || "") + " " + e.id + "-err").trim()); }
     });
-    form.insertAdjacentHTML("afterbegin", '<div class="errsum" role="alert" tabindex="-1"><h2>' + (errs.length === 1 ? "There is 1 problem" : "There are " + errs.length + " problems") + "</h2><ul>" +
-      errs.map(function (e) { return '<li><a href="#' + e.id + '">' + esc(e.msg) + "</a></li>"; }).join("") + "</ul></div>");
+    form.insertAdjacentHTML("afterbegin", errSummary(errs.length === 1 ? "There is 1 problem" : "There are " + errs.length + " problems",
+      "<ul>" + errs.map(function (e) { return '<li><a href="#' + e.id + '">' + esc(e.msg) + "</a></li>"; }).join("") + "</ul>"));
     var sum = $(".errsum", form); sum.focus(); sum.scrollIntoView({ block: "start" });
     $$("a", sum).forEach(function (a, i) { a.addEventListener("click", function (ev) { ev.preventDefault(); if (errs[i].target) { errs[i].target.focus(); } }); });
     return false;
@@ -251,25 +267,29 @@
   }
   /** A generic problem (network, server) as a one-line error summary at the top of a form. */
   function formProblem(form, status, data) {
-    var msg = status === 409 && data && data.error === "archived" ? "This property was archived, so it is read-only. Reload the page to restore it." : status === 0 ? "We could not reach PlainLab. Check your connection and try again. Nothing was saved." : "Something went wrong on our side. Try again. If it keeps happening, email " + CONTACT + ".";
+    var msg = status === 409 && data && data.error === "archived" ? "This property was archived, so it is read-only. Reload the page to restore it." : status === 0 ? "We could not reach PlainLab. Check your connection and try again. Nothing was saved." : "PlainLab had a problem on its side, so nothing was saved. Try again. If it keeps happening, email " + CONTACT + ".";
     clearErrors(form);
-    form.insertAdjacentHTML("afterbegin", '<div class="errsum" role="alert" tabindex="-1"><h2>Not saved</h2><p class="m0">' + esc(msg) + "</p></div>");
+    form.insertAdjacentHTML("afterbegin", errSummary("Not saved", "<p>" + esc(msg) + "</p>"));
     $(".errsum", form).focus();
   }
   function busy(btn, on) { if (!btn) { return; } btn.disabled = on; if (on) { btn.setAttribute("aria-busy", "true"); } else { btn.removeAttribute("aria-busy"); } }
 
   /* ---------- plans and the paywall (all limits are enforced by the API; this only shows them) ---------- */
-  /** The gentle note before the line (trial or free plan). Empty on a paid plan. */
+  /** The one quiet trial or free-plan line under the page title. Empty on a paid plan. */
   function planNoteHtml(billing, withLink) {
     if (!billing || !billing.note) { return ""; }
-    return noteHtml("info", "info", "<p>" + esc(billing.note) + (withLink === false ? "" : ' <a href="' + BASE + 'account#plan">See plans</a>') + "</p>");
+    var e = billing.entitlement || {}, text = esc(billing.note);
+    if (e.phase === "trial" && e.trial_ends_on) {
+      text = "<strong>Trial, " + days(e.trial_days_left) + " left.</strong> <span>Every feature is unlocked, with no limit, until the end of " + fmt(addDays(e.trial_ends_on, -1)) + ".</span>";
+    }
+    return '<p class="strip trial">' + text + (withLink === false ? "" : ' <a href="' + BASE + 'account#plan">See paid plans</a>') + "</p>";
   }
-  /** One button per plan. Plans not set up yet show as unavailable instead of failing at checkout. */
+  /** One row per plan, each with its own button. Plans not set up yet show as unavailable instead of failing at checkout. */
   function plansHtml(billing) {
     var plans = (billing && billing.plans) || [], any = plans.some(function (p) { return p.available; });
-    return '<ul class="plans">' + plans.map(function (p) {
-      return '<li class="plan"><h3>' + esc(p.name) + '</h3><p class="price">' + esc(p.price) + '</p><p class="small">Up to ' + p.limit + " " + esc(billing.unit) + ".</p>" +
-        '<button type="button" class="btn" data-plan="' + esc(p.id) + '"' + (p.available ? "" : ' disabled aria-describedby="plans-off"') + ">Choose " + esc(p.name) + '<span class="sr"> (' + esc(p.price) + ")</span></button></li>";
+    return '<ul class="rows plans">' + plans.map(function (p) {
+      return '<li class="plan"><div><h3>' + esc(p.name) + '</h3><p class="price">' + esc(p.price) + "</p></div>" +
+        '<button type="button" class="btn btn-line" data-plan="' + esc(p.id) + '"' + (p.available ? "" : ' disabled aria-describedby="plans-off"') + ">Choose " + esc(p.name) + '<span class="sr-only"> (' + esc(p.price) + ")</span></button></li>";
     }).join("") + "</ul>" + (any ? '<p class="small">Payment is handled by Polar. You can change or cancel your plan at any time from Account.</p>' : '<p class="small" id="plans-off">Plans aren\'t available to buy yet. Everything you have added stays readable, editable and exportable.</p>');
   }
   /** Sends plan buttons inside `root` to Polar's hosted checkout. */
@@ -282,7 +302,7 @@
           busy(b, false);
           var box = $(".plan-msg", root);
           var msg = r.data.message || (r.status === 0 ? "We could not reach PlainLab. Check your connection and try again." : "We could not start checkout. Try again.");
-          if (box) { box.innerHTML = noteHtml("bad", "err", "<p>" + esc(msg) + "</p>", "alert"); } else { announce(msg); }
+          if (box) { box.innerHTML = noteHtml("bad", "<p>" + esc(msg) + "</p>", "alert"); } else { announce(msg); }
         });
       });
     });
@@ -290,7 +310,7 @@
   /** The paywall: shown when the API answers 402 plan_required. Replaces the contents of `slot`. */
   function showPaywall(slot, data) {
     var b = data.billing || {};
-    slot.innerHTML = '<section class="panel paywall" aria-labelledby="pw-h"><h2 id="pw-h" tabindex="-1">Choose a plan to add more</h2><p>' + esc(data.message || "Your free plan is full.") + "</p>" +
+    slot.innerHTML = '<section class="paywall" aria-labelledby="pw-h"><h2 id="pw-h" tabindex="-1">Choose a plan to add more</h2><p>' + esc(data.message || "Your free plan is full.") + "</p>" +
       '<div class="plan-msg"></div>' + plansHtml(b) + "</section>";
     wirePlans(slot);
     var h = $("#pw-h", slot); h.focus(); h.scrollIntoView({ block: "start" });
@@ -327,10 +347,10 @@
   }
 
   w.RRA = {
-    BASE: BASE, SRC: SRC, STATUSES: STATUSES, LET: LET, ICON: ICON, NEVER: NEVER, CONTACT: CONTACT,
+    BASE: BASE, SRC: SRC, STATUSES: STATUSES, LET: LET, NEVER: NEVER, CONTACT: CONTACT,
     fmt: fmt, diff: diff, addDays: addDays, days: days, gbp: gbp, esc: esc, $: $, $$: $$,
     api: api, setCsrf: setCsrf, signInUrl: signInUrl, info: info, statusOf: statusOf, STEP: STEP,
-    pill: pill, flag: flag, winText: winText, clockText: clockText, srcLink: srcLink, noteHtml: noteHtml, neverNote: neverNote, neverHtml: neverHtml, logoHtml: logoHtml,
+    badge: badge, sub: sub, statusBadge: statusBadge, regCell: regCell, recordCell: recordCell, feeCell: feeCell, winText: winText, clockText: clockText, srcLink: srcLink, noteHtml: noteHtml, neverNote: neverNote, neverHtml: neverHtml,
     setFlash: setFlash, takeFlash: takeFlash, flashBox: flashBox, announce: announce,
     start: start, skeleton: skeleton, errorState: errorState, notFoundHtml: notFoundHtml,
     planNoteHtml: planNoteHtml, plansHtml: plansHtml, wirePlans: wirePlans, showPaywall: showPaywall,

@@ -12,7 +12,7 @@ import {
 import { appOrigin, isLocal, pinnedToday } from "../shared/local";
 import { mailerFromEnv, type MailEnv, type Mailer } from "../shared/mail";
 import type { PolarEnv } from "../shared/polar";
-import { chaseList, computeBoard, filterBoard, firstRegistrations, isSortKey, sortBoard, totalFeePence, type BoardRow, type PropertyRow } from "./board";
+import { chaseByLandlord, chaseList, computeBoard, filterBoard, firstRegistrations, isSortKey, sortBoard, totalFeePence, type BoardRow, type PropertyRow } from "./board";
 import { randomToken, safeEqualString, sha256Hex } from "../shared/crypto";
 import { addYears, isISODate, londonToday, parseUserDate, type ISODate } from "../shared/dates";
 import { FEE_SOURCE_URL, formatPounds, proRatedFee } from "./fee";
@@ -654,8 +654,9 @@ async function board(ctx: Ctx, s: Session): Promise<Response> {
 async function chase(ctx: Ctx, s: Session): Promise<Response> {
   const today = asOf(ctx);
   const active = await activeBoard(ctx, s, today);
-  const rows = chaseList(active, { name: s.agencyName, chaser_email: s.chaserEmail });
-  return json(200, { ok: true, as_of: today, properties: active.length, chaser_email: s.chaserEmail, rows });
+  const agency = { name: s.agencyName, chaser_email: s.chaserEmail };
+  const rows = chaseList(active, agency);
+  return json(200, { ok: true, as_of: today, properties: active.length, chaser_email: s.chaserEmail, rows, landlords: chaseByLandlord(rows, agency) });
 }
 
 async function exportCsv(ctx: Ctx, s: Session): Promise<Response> {
