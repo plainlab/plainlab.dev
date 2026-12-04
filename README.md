@@ -8,7 +8,7 @@ The PlainLab studio site: a home page listing our products and experiments, one 
 
 | Path | What it is | Waitlist project |
 | --- | --- | --- |
-| `/` | Studio home: Products (live) and Experiments, built from `src/data/products.json` | – |
+| `/` | Studio home: Products (live, as cards) and Experiments (a compact list), built from `src/data/products.json` | – |
 | `/rra/` | Renters' Rights Act register tracker | `rra` |
 | `/rra/register-deadlines-by-region/` | GOV.UK registration windows by region | `rra` |
 | `/rra/councils/` | Council licensing pages (Medway stub) | `councils` |
@@ -30,7 +30,7 @@ src/pages/          page bodies (one HTML fragment per page, with a meta comment
 src/data/           data rendered into pages: products.json (every product) and the RRA region dates
 src/static/         copied as-is: assets/site.css, assets/forms.js, _headers, _redirects, favicon, .nojekyll
 scripts/build.mjs   wraps each page in the shared layout, writes docs/, sitemap.xml, robots.txt
-scripts/products.mjs  product list rules and rendering (cards, footer links, redirects)
+scripts/products.mjs  product list rules and rendering (cards, experiment rows, 404 links, redirects)
 server/waitlist.ts  waitlist logic (validation, origin check, honeypot, size cap, rate limit, insert)
 functions/api/      the Pages Function route that calls server/waitlist.ts
 migrations/         D1 schema
@@ -151,21 +151,21 @@ Without JavaScript, the browser checks the required fields first. Success then r
 
 ## Add a product
 
-Every product lives in one entry in `src/data/products.json`. The home page cards, the footer, the 404 page, which product pages go in `sitemap.xml`, and the redirects for retired products are all built from it.
+Every product lives in one entry in `src/data/products.json`. The home page lists, the 404 page, which product pages go in `sitemap.xml`, and the redirects for retired products are all built from it. Live products show as cards; experiments show as one compact row each (name, `tagline`, `market` tag, badge), so keep their dates and sources on the tool's own page. The footer is fixed at five studio links (Products, Experiments, Privacy, Terms, Contact; `FOOTER` in `scripts/build.mjs`) and the header has a Sign in link to app.plainlab.dev.
 
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `id` | yes | Short unique id, lowercase with hyphens |
-| `name` | yes | Shown as the card title and in the footer |
+| `name` | yes | Shown as the card or row title and on the 404 page |
 | `status` | yes | `live` (under **Products**), `experiment` (under **Experiments**) or `retired` (not shown) |
 | `order` | yes | Sort order, lowest first |
 | `url` | yes | `https://…` for a product on its own site, or `/folder/` for a page on plainlab.dev |
-| `tagline` | yes | One line saying what it does |
-| `linkText` | yes | Text of the link at the bottom of the card |
-| `detail` | no | A second line |
-| `market` | no | Who it's for, e.g. `UK · letting agents` |
-| `highlight` | no | A dated fact, shown in bold. It needs a `source` |
-| `source` | no | `{ "label": "...", "url": "https://..." }` for that fact |
+| `tagline` | yes | One line saying what it does (keep an experiment's under 100 characters: it's its row text) |
+| `linkText` | yes | Text of the link at the bottom of a card (rows link the name instead) |
+| `detail` | no | A second line (cards only) |
+| `market` | no | Who it's for, e.g. `UK letting agents` (the tag on a row) |
+| `highlight` | no | A dated fact, shown in bold on a card (not on rows). It needs a `source` |
+| `source` | no | `{ "label": "...", "url": "https://..." }` for that fact (cards only) |
 | `logo` | no | Path under `src/static`, e.g. `/assets/logos/name.svg`. Without one, the card shows the first letter of the name, or `mark` if set |
 | `stage` | no | `waitlist` adds "· waitlist" to the badge |
 | `hidden` | no | `true` = not listed anywhere. Its pages are still built but get `noindex` and stay out of the sitemap |

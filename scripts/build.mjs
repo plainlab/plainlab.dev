@@ -5,7 +5,7 @@
 //   src/pages/404.html           the not-found page
 //   src/static/                  copied as is (assets, favicon, _headers, _redirects, .nojekyll)
 //   src/data/rra-regions.json    the GOV.UK region table, rendered where a page has <!--@rra-regions-->
-//   src/data/products.json       every product: home page cards (<!--@products {"status": ...}-->), footer,
+//   src/data/products.json       every product: home page cards and rows (<!--@products {"status": ...}-->),
 //                                404 links (<!--@product-links-->), hidden/retired pages and _redirects (scripts/products.mjs)
 //   CNAME                        copied to docs/CNAME
 //
@@ -134,13 +134,23 @@ const NAV = [
   ["/#products", "Products"],
   ["/#experiments", "Experiments"],
   ["mailto:hi@plainlab.dev", "Contact"],
+  ["https://app.plainlab.dev/", "Sign in"],
+];
+
+// The footer stays at five links; each tool's page is reached from the home page's lists (and the sitemap).
+export const FOOTER = [
+  ["/#products", "Products"],
+  ["/#experiments", "Experiments"],
+  ["/privacy/", "Privacy"],
+  ["/terms/", "Terms"],
+  ["mailto:hi@plainlab.dev", "Contact"],
 ];
 
 let PRODUCTS = [];
 
 function layout(meta, body, route) {
   const url = SITE_URL + route;
-  const nav = NAV.map(([href, label]) => `<li><a href="${href}">${label}</a></li>`).join("");
+  const nav = NAV.map(([href, label]) => `<li><a href="${href}"${href.startsWith("https://") ? ' class="nav-signin"' : ""}>${label}</a></li>`).join("");
   const crumbs = meta.crumbs
     ? `<nav class="crumbs wrap" aria-label="Breadcrumb"><ol>${meta.crumbs
         .map(([label, href], i, all) => (i === all.length - 1 ? `<li><span aria-current="page">${esc(label)}</span></li>` : `<li><a href="${href}">${esc(label)}</a></li>`))
@@ -181,11 +191,7 @@ ${body.trim()}
   <div class="wrap">
     <p><span class="wordmark">Plain<span class="wordmark-lab">Lab</span></span> is an independent studio building small, focused software tools.</p>
     <ul>
-      <li><a href="/">Home</a></li>
-      ${productLinks(PRODUCTS).join("\n      ")}
-      <li><a href="/privacy/">Privacy</a></li>
-      <li><a href="/terms/">Terms</a></li>
-      <li><a href="mailto:hi@plainlab.dev">hi@plainlab.dev</a></li>
+      ${FOOTER.map(([href, label]) => `<li><a href="${href}">${label}</a></li>`).join("\n      ")}
     </ul>
     <p>Our UK tools give general information, not legal or tax advice, and are not affiliated with GOV.UK, HMRC or any council. This site uses no cookies or trackers.</p>
   </div>
