@@ -204,7 +204,7 @@ async function billing(ctx: Ctx, s: Session): Promise<Response> {
 
 async function checkout(ctx: Ctx, s: Session): Promise<Response> {
   const body = await readJson(ctx.request);
-  return startCheckout(CBAM_BILLING, ctx.env, ctx.db, { id: s.userId, email: s.email }, body.plan ?? CBAM_BILLING.plans[0].id, appOrigin(ctx.env.APP_URL, ctx.url));
+  return startCheckout(CBAM_BILLING, ctx.env, ctx.db, { id: s.userId, email: s.email, userId: s.userId }, body.plan ?? CBAM_BILLING.plans[0].id, appOrigin(ctx.env.APP_URL, ctx.url));
 }
 
 async function webhook(ctx: Ctx): Promise<Response> {

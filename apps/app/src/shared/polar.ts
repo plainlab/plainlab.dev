@@ -6,8 +6,11 @@
 // talks to the live API.
 //
 // Polar's organisation is shared with other PlainLab products, so the account travels in checkout
-// metadata ({ app, account_id }, which Polar copies to the subscription) rather than as Polar's
-// external customer id, which can't be changed once set (same choice as ~/Projects/mergram).
+// metadata ({ app, account_id, plainlab_user_id }, which Polar copies to the subscription) rather than
+// as Polar's external customer id, which can't be changed once set and must be unique in the
+// organisation (same choice as ~/Projects/mergram). account_id is the app's billing account (the agency
+// for RRA); plainlab_user_id is the shared PlainLab account that bought it. Webhooks still match on
+// { app, account_id }, so billing stays per app.
 
 export const POLAR_VERSION = "2026-10";
 
@@ -41,7 +44,7 @@ async function post<T>(env: PolarEnv, path: string, body: unknown): Promise<T> {
 export interface CheckoutInput {
   productId: string;
   email: string;
-  metadata: { app: string; account_id: string };
+  metadata: { app: string; account_id: string; plainlab_user_id: string };
   successUrl: string;
 }
 

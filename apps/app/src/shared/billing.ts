@@ -180,8 +180,11 @@ export function planRequired(app: BillingApp, env: BillingEnv, e: Entitlement, u
 // ---------- checkout and portal ----------
 
 export interface Account {
+  /** The app's billing account: the agency for RRA, the PlainLab user for the other apps. */
   id: number;
   email: string;
+  /** The PlainLab account (accounts DB user id) that pressed checkout. */
+  userId: number;
 }
 
 /** The same words as each app's own plan card ("#plans-off"), so checkout and the screen agree. */
@@ -200,7 +203,7 @@ export async function startCheckout(app: BillingApp, env: BillingEnv, db: D1Data
     const url = await createCheckout(env, {
       productId,
       email: account.email,
-      metadata: { app: app.app, account_id: String(account.id) },
+      metadata: { app: app.app, account_id: String(account.id), plainlab_user_id: String(account.userId) },
       successUrl: `${origin}${app.accountPath}?checkout=done`,
     });
     return json(200, { ok: true, url });

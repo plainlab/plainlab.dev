@@ -247,7 +247,7 @@ describe("paywall: 45 days free, then £19/month to change anything", () => {
     expect(r.data).toEqual({ ok: true, url: "https://sandbox.polar.sh/checkout/abc" });
     expect(calls[0].url).toBe("https://sandbox-api.polar.sh/v1/checkouts/");
     expect(JSON.parse(calls[0].init.body as string)).toEqual({
-      products: ["prod_cbam_m"], customer_email: "importer@example.com", metadata: { app: "cbam", account_id: "1" }, success_url: `${BASE}/cbam/#/account?checkout=done`,
+      products: ["prod_cbam_m"], customer_email: "importer@example.com", metadata: { app: "cbam", account_id: "1", plainlab_user_id: "1" }, success_url: `${BASE}/cbam/#/account?checkout=done`,
     });
     expect((await h.call("/billing/checkout", h.as(a, { body: { plan: "sl_5_month" }, now: DAY46 }))).status).toBe(400);
 

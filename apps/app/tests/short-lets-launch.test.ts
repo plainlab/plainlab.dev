@@ -187,7 +187,7 @@ describe("Polar", () => {
     expect(JSON.parse(calls[0].init.body as string)).toEqual({
       products: ["prod_5y"],
       customer_email: "host@example.com",
-      metadata: { app: "short-lets", account_id: "1" },
+      metadata: { app: "short-lets", account_id: "1", plainlab_user_id: "1" },
       success_url: `${BASE}/short-lets/#/account?checkout=done`,
     });
     expect((await call("/billing/portal", as(a, { method: "POST" }))).status).toBe(404);

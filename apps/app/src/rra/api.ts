@@ -265,7 +265,7 @@ async function billing(ctx: Ctx, s: Session): Promise<Response> {
 
 async function checkout(ctx: Ctx, s: Session): Promise<Response> {
   const body = await readJson(ctx.request);
-  return startCheckout(RRA_BILLING, ctx.env, ctx.db, { id: s.agencyId, email: s.email }, body.plan, appOrigin(ctx.env.APP_URL, ctx.url));
+  return startCheckout(RRA_BILLING, ctx.env, ctx.db, { id: s.agencyId, email: s.email, userId: s.userId }, body.plan, appOrigin(ctx.env.APP_URL, ctx.url));
 }
 
 async function webhook(ctx: Ctx): Promise<Response> {

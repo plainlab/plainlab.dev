@@ -207,6 +207,7 @@ describe("Polar", () => {
   });
 
   it("opens a sandbox checkout with the account in metadata, and the portal after a subscription", async () => {
+    await signIn(accounts, "someone-else@example.com", NOW); // so the PlainLab user id (2) differs from the agency id (1)
     const a = await signup();
     const calls: { url: string; init: RequestInit }[] = [];
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -222,7 +223,7 @@ describe("Polar", () => {
     expect(JSON.parse(calls[0].init.body as string)).toEqual({
       products: ["prod_600"],
       customer_email: "owner@acme.co.uk",
-      metadata: { app: "rra", account_id: "1" },
+      metadata: { app: "rra", account_id: "1", plainlab_user_id: "2" },
       success_url: `${BASE}/rra/account?checkout=done`,
     });
     expect((await call("/billing/portal", as(a, { method: "POST" }))).status).toBe(404);
