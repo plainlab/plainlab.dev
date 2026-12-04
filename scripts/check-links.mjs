@@ -5,7 +5,8 @@
 //  - sitemap.xml lists exactly the indexable pages, and each URL exists,
 //  - robots.txt points to the sitemap,
 //  - every https://app.plainlab.dev/ link (Start free, Sign in) is a page in apps/app/public, and a
-//    #/route on it is one that app's app.js handles.
+//    #/route on it is one that app's app.js handles. For the launcher's /?next=<path>, <path> is checked
+//    the same way.
 // `--external` also requests every external link once (GET, follows redirects) and reports failures.
 import fs from "node:fs";
 import path from "node:path";
@@ -37,8 +38,18 @@ const appPublic = path.join(root, "apps/app/public");
 let appLinks = 0;
 function checkAppLink(route, url) {
   appLinks++;
-  const [pathPart, frag] = url.slice(APP.length).split("#");
+  const [beforeFrag, frag] = url.slice(APP.length).split("#");
+  const [pathPart, query] = beforeFrag.split("?");
   const p = pathPart || "/";
+  if (query) {
+    // The launcher's ?next= (sign in, then go there): the launcher must exist, and next must be an app link too.
+    const next = new URLSearchParams(query).get("next");
+    if (p !== "/" || !next) return problems.push(`${route}: ${url}: only the launcher (/) takes a query, and only ?next=`);
+    if (!next.startsWith("/") || next.startsWith("//")) return problems.push(`${route}: ${url}: next must be a path on app.plainlab.dev`);
+    if (!fs.existsSync(path.join(appPublic, "index.html"))) return problems.push(`${route}: ${url} has no launcher (apps/app/public/index.html)`);
+    appLinks--;
+    return checkAppLink(route, APP + next + (frag ? `#${frag}` : ""));
+  }
   const file = p.endsWith("/") ? path.join(appPublic, p, "index.html") : path.join(appPublic, p + ".html");
   if (!fs.existsSync(file)) return problems.push(`${route}: ${url} has no app page (${path.relative(root, file)})`);
   if (!frag) return;
