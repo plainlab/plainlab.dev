@@ -312,7 +312,7 @@ async function drive(cdp, tmp) {
   };
   const text = (sel) => `(document.querySelector(${JSON.stringify(sel)})?.innerText ?? "")`;
   const has = (sel, s) => `${text(sel)}.includes(${JSON.stringify(s)})`;
-  const ready = `document.readyState === "complete" && !document.querySelector('#root [aria-hidden="true"].pcard, #root .skel')`;
+  const ready = `document.readyState === "complete" && !document.querySelector('#root .loading[aria-busy="true"], #root .skel')`;
   const pagesChecked = new Set();
   /** After each page settles: no console or CSP errors so far, and nothing wider than 360px. */
   const checkPage = async (label) => {
@@ -323,7 +323,7 @@ async function drive(cdp, tmp) {
     ok(wide <= 0, `${label}: no sideways scroll at 360px (overflow ${wide}px)`);
     ok(!problems.length, `${label}: no console or CSP errors (${problems.join(" | ")})`);
     // Footer, Source and chase-list address links are at least 24px tall (WCAG 2.2 SC 2.5.8).
-    const small = await evaluate(`[...document.querySelectorAll(".foot a, a.src, .chase-item h3 a")].filter((a) => a.offsetParent && a.getBoundingClientRect().height < 24).map((a) => a.textContent.trim().slice(0, 30) + " " + a.getBoundingClientRect().height + "px")`);
+    const small = await evaluate(`[...document.querySelectorAll(".app-foot a, a.src, .chase-item h3 a")].filter((a) => a.offsetParent && a.getBoundingClientRect().height < 24).map((a) => a.textContent.trim().slice(0, 30) + " " + a.getBoundingClientRect().height + "px")`);
     ok(!small.length, `${label}: footer and inline links are at least 24px tall (${small.join(" | ")})`);
     // The logo sits inside a landmark, and the page has exactly one h1.
     ok(await evaluate(`[...document.querySelectorAll(".logo")].every((a) => !!a.closest("header, nav, main, footer, aside, [role]"))`), `${label}: logo is inside a landmark`);
@@ -383,11 +383,11 @@ async function drive(cdp, tmp) {
   await fill("#agency", "Browser Lettings");
   await check("#terms");
   await click("#start button[type=submit]");
-  await waitFor(`${at("/rra/board")} && ${has("#root", "Add your first property")}`, "empty board after starting");
+  await waitFor(`${at("/rra/board")} && ${has("#root", "No properties yet")}`, "empty board after starting");
   ok(await evaluate(flash("Your agency is set up")), "starting shows a confirmation");
   await goto("/rra/", "start (already started)", at("/rra/board"));
-  ok(await evaluate(`${text("#plan-note")}.includes("Every feature is unlocked, with no limit, until the end of 31 Mar 2027 (14 days left)")`), `day 1: board shows the trial note (got ${await evaluate(text("#plan-note"))})`);
-  ok(await evaluate(`${text(".foot")}.includes("never stores your GOV.UK password")`), "footer shows the never-stores note");
+  ok(await evaluate(`${text("#plan-note")}.includes("Trial, 14 days left.") && ${text("#plan-note")}.includes("Every feature is unlocked, with no limit, until the end of 31 Mar 2027.")`), `day 1: board shows the trial note (got ${await evaluate(text("#plan-note"))})`);
+  ok(await evaluate(`${text(".app-foot")}.includes("never stores your GOV.UK password")`), "footer shows the never-stores note");
   await checkPage("board (empty)");
 
   // 2. Add a landlord.
@@ -441,10 +441,10 @@ async function drive(cdp, tmp) {
   await click("#status button[type=submit]");
   await waitFor(flash("28-day clock started"), "status saved");
   await checkPage("property (registered)");
-  ok(await evaluate(`${text(".page-head .pill")}.includes("Property registered")`), "status pill shows Property registered");
+  ok(await evaluate(`${text(".page-head .badge")}.includes("Property registered")`), "status badge shows Property registered");
   ok(await evaluate(`${text(".facts")}.includes("3 days left")`), "28-day clock shows 3 days left");
   ok(await evaluate(`[...document.querySelectorAll("a.src")].every((a) => a.href.startsWith("https://www.gov.uk/") || a.href.startsWith("https://assets.publishing.service.gov.uk/"))`), "Source links go to GOV.UK");
-  ok(await evaluate(`${text("#h-hist")} !== "" && ${text(".history")}.includes("Not started → Property registered")`), "status history lists the change");
+  ok(await evaluate(`${text("#h-hist")} !== "" && ${text(".history")}.includes("Changed from Not started to Property registered")`), "status history lists the change");
 
   // 5. Chase list.
   await goto("/rra/account", "account", "!!document.querySelector('#acct')");
@@ -458,7 +458,7 @@ async function drive(cdp, tmp) {
   ok(await evaluate(`${text("main")}.includes("Registration window closing or closed (1)") && /Window closed \\d+ days? ago/.test(${text("main")})`), "chase list has the closed-window property in group 1");
   const msg = await evaluate(`${clockItem}.querySelector("textarea").value`);
   ok(/^Hello Ava Shah,/.test(msg) && msg.includes("Browser Lettings") && /record is due by/.test(msg) && !/compliant/i.test(msg), `chaser message names the landlord, the due date and the agency (got ${JSON.stringify(msg.slice(0, 120))})`);
-  ok(await evaluate(`/\\b2\\b/.test(${text(".app-nav .count")}) || ${text(".app-nav")}.includes("2 to chase")`), `nav shows the chase count (got ${await evaluate(text(".app-nav .count"))})`);
+  ok(await evaluate(`/\\b2\\b/.test(${text(".app-tabs .count")}) || ${text(".app-tabs")}.includes("2 to chase")`), `nav shows the chase count (got ${await evaluate(text(".app-tabs .count"))})`);
   await evaluate(`${clockItem}.querySelector(".copy").click()`);
   await waitFor(`/Copied|copy it/.test(${clockItem}.querySelector(".copied").innerText)`, "copy feedback");
   problems.length = 0; // a headless clipboard refusal is not a page error
@@ -532,7 +532,7 @@ async function drive(cdp, tmp) {
   await click("#c-due30");
   // QA F1: the chip shows exactly chase group 1, closed windows included (2 Smoke Street, closed 14 Mar 2027).
   const group1 = await evaluate(`fetch("/rra/api/chase").then((r) => r.json()).then((d) => d.rows.filter((x) => x.group === "window").map((x) => x.address).sort())`);
-  const chipRows = await evaluate(`[...new Set([...document.querySelectorAll("#results [data-addr], #results .pcard h3, #results tbody th a, #results .pcard a")].map((e) => (e.getAttribute("data-addr") || e.textContent).trim()).filter((t) => /Street|Road/.test(t)))].sort()`);
+  const chipRows = await evaluate(`[...new Set([...document.querySelectorAll("#results [data-addr], #results tbody th a")].map((e) => (e.getAttribute("data-addr") || e.textContent).trim()).filter((t) => /Street|Road/.test(t)))].sort()`);
   ok(await evaluate(`${text("#count")} === "Showing ${group1.length} of 4 properties"`) && group1.length === 1 && group1[0].startsWith("2 Smoke Street"), `due30 chip count equals chase group 1 (chip ${await evaluate(text("#count"))}, group 1 ${JSON.stringify(group1)}, rows ${JSON.stringify(chipRows)})`);
   await click("#c-due30");
   await checkPage("board (filters)");
@@ -553,7 +553,7 @@ async function drive(cdp, tmp) {
   await click("#c-arch");
   await waitFor(`location.search === "?archived=1" && ${text("#count")} === "Showing 1 of 1 archived property"`, "archived filter");
   await checkPage("board (archived filter)");
-  await goto("/rra/chase", "chase (after archive)", "!!document.querySelector('#root .state, #root .chase-item')");
+  await goto("/rra/chase", "chase (after archive)", "!!document.querySelector('#root .empty, #root .chase-item')");
   ok(await evaluate(`!${text("#root")}.includes("1 Smoke Street")`), "archived property leaves the chase list");
   await goto(propertyUrl, "property (archived)", "!!document.querySelector('#restore')");
   await checkPage("property (archived, read-only)");
@@ -573,8 +573,8 @@ async function drive(cdp, tmp) {
   await checkPage("property (restored)");
 
   // Other pages.
-  await goto("/rra/landlords", "landlords", "!!document.querySelector('.cardlist')");
-  ok(await evaluate(`document.querySelectorAll(".cardlist .pcard").length === 3`), "landlords list shows 3 landlords");
+  await goto("/rra/landlords", "landlords", "!!document.querySelector('#landlord-list')");
+  ok(await evaluate(`document.querySelectorAll("#landlord-list > li").length === 3`), "landlords list shows 3 landlords");
   await goto("/rra/property?id=999999", "property (not found)", has("#root", "can't find that property"));
   await goto("/rra/property?id=abc", "property (bad id)", has("#root", "can't find that property"));
 
@@ -594,7 +594,7 @@ async function drive(cdp, tmp) {
   problems.length = 0;
   await fill("#code", code ?? "");
   await evaluate(`document.querySelector("#code-form").requestSubmit()`);
-  await waitFor(`${at("/rra/chase")} && !!document.querySelector("#root .state, #root .chase-item")`, "signed in again, back on the chase list");
+  await waitFor(`${at("/rra/chase")} && !!document.querySelector("#root .empty, #root .chase-item")`, "signed in again, back on the chase list");
   await checkPage("chase (signed in again)");
 
   // Account: the PlainLab account, with sign out and sign out on every device.
