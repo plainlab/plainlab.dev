@@ -170,6 +170,7 @@ Every product lives in one entry in `src/data/products.json`. The home page list
 | `stage` | no | `waitlist` adds "· waitlist" to the badge |
 | `hidden` | no | `true` = not listed anywhere. Its pages are still built but get `noindex` and stay out of the sitemap |
 | `redirectTo` | no | For a retired `/folder/` product: where its old URLs go (default `/`) |
+| `app` | no | `{ "name", "path", "oneLine" }`: a card on the app.plainlab.dev sign-in page linking to that app (apps/app/README.md, Sign-in page) |
 
 Common changes, each a one-entry edit followed by `npm run check`:
 

@@ -2,6 +2,12 @@
 
 One Cloudflare Pages project (`plainlab-app`) for PlainLab's signed-in apps. It serves `/rra/` (RRA Register Tracker) and `/short-lets/` (PlainLab Short-lets). Each product has its own D1 database: `RRA_DB` → `rra_app`, `SHORTLETS_DB` → `shortlets_app`.
 
+## Sign-in page (`/`) and noindex
+
+`app.plainlab.dev/` is a short branded page headed "Sign in to PlainLab", with one card per app (RRA Register Tracker → `/rra/`, Short-lets → `/short-lets/`, CBAM Records → `/cbam/`) and a link back to https://plainlab.dev/. The cards are built at `npm run app:build` from the `app` entry of each product in the repo's `src/data/products.json` (`{ "name", "path", "oneLine" }`; `scripts/launcher.mjs` fills `<!--@apps-->` in `public/index.html`). To add an app, add an `app` entry to its product; the build fails if its page is missing. The PlainLab favicon and Outfit font are copied from the site's `src/static/` at build time; the styles are `public/assets/launcher.css`.
+
+No page on app.plainlab.dev should be in search results. Every HTML page has `<meta name="robots" content="noindex">`; static files get `X-Robots-Tag: noindex` from `public/_headers`; and, because Pages doesn't apply `_headers` to Functions' responses, every API response gets the header in code (`API_HEADERS` and `noindex()` in `src/shared/http.ts`, applied in each `functions/*/api/[[path]].ts`). `tests/noindex.test.ts` and the app smoke test check both on the sign-in page, one page of each app, the assets and each app's API.
+
 **Nothing is deployed.** There is no Cloudflare project, D1 database, Worker, DNS record, Resend domain or Polar product yet. Only `wrangler pages dev` with a local D1 is used, and tests make no network calls.
 
 ## Layout
@@ -10,7 +16,7 @@ One Cloudflare Pages project (`plainlab-app`) for PlainLab's signed-in apps. It 
 apps/app/
   wrangler.toml              Pages config: build output dist/, D1 binding RRA_DB (placeholder id)
   package.json               marks this folder as the Pages project root (scripts live in the repo root)
-  public/                    static files: _headers (CSP), rra/*.html (one page per screen), rra/assets/ (app.css, core.js, pages.js, Outfit fonts)
+  public/                    static files: index.html (sign-in page) and assets/launcher.css, _headers (CSP, noindex), rra/*.html (one page per screen), rra/assets/ (app.css, core.js, pages.js, Outfit fonts)
   dist/                      build output (git-ignored): public/ with the terms publish date stamped in
   functions/rra/api/[[path]].ts   routes /rra/api/* to src/rra/api.ts
   src/rra/                   server code: api, auth (sessions), validate, regions, board, fee, csv, importer, reminders
@@ -18,7 +24,7 @@ apps/app/
   workers/reminders/         the scheduled Worker that sends reminder emails (wrangler.toml + index.ts)
   src/data/councils-to-regions.json   GOV.UK council → region list (Vega, from GOV.UK's PDF; source block inside)
   migrations/rra/            0001 schema, 0002 councils seed (generated from the JSON), 0003, 0004 launch (trial, reminders, resets, mail budget, subscriptions)
-  scripts/                   build.mjs (public → dist), councils-sql.mjs (writes 0002), smoke.mjs (API + headless-Chrome checks under wrangler)
+  scripts/                   build.mjs (public → dist), launcher.mjs (sign-in page cards from products.json), councils-sql.mjs (writes 0002), smoke.mjs (API + headless-Chrome checks under wrangler)
   tests/                     vitest unit + API tests (API tests run on Node's built-in SQLite with the real migrations)
 ```
 
@@ -63,7 +69,7 @@ No secrets or `.dev.vars` are needed. Open http://localhost:8789/rra/ after `npm
 
 ### App smoke test
 
-`apps/app/scripts/smoke.mjs` applies the migrations to a throwaway local D1, starts `wrangler pages dev`, runs the API checks, then drives headless Chrome (DevTools protocol, 360px wide) through the main flow: sign up, add a landlord, add a property, set it to "Property registered", check the chase list and the fee, import a CSV (with problem rows and the problems CSV), export a CSV, archive then Undo, archive again and restore from the Archived filter, reset the password through the emailed link (read from the local console mailer), and the unsubscribe page. Then it restarts the server on the same local D1 with "today" 14 days later (day 15) and checks the free-plan note, a 5th property, the paywall on the 6th, and that existing properties stay editable and exportable. It also opens every other page, and checks the import table is reachable with Tab and shows a focus outline (QA N1). Each page is checked for CSP violations, console errors, sideways scroll (content measured against 360px, so a mobile viewport stretching to fit can't hide it), exactly one `h1`, the logo inside a landmark, and footer, Source and chase-list links at least 24px tall. It also checks that the board's "Window closing or closed" chip shows the same properties as chase group 1. Everything it started is stopped on exit.
+`apps/app/scripts/smoke.mjs` applies the migrations to a throwaway local D1, starts `wrangler pages dev`, checks the sign-in page at `/` and noindex (meta tag and `X-Robots-Tag`) on it, one page of each app, the assets and each app's API, runs the API checks, then drives headless Chrome (DevTools protocol, 360px wide) through the main flow: sign up, add a landlord, add a property, set it to "Property registered", check the chase list and the fee, import a CSV (with problem rows and the problems CSV), export a CSV, archive then Undo, archive again and restore from the Archived filter, reset the password through the emailed link (read from the local console mailer), and the unsubscribe page. Then it restarts the server on the same local D1 with "today" 14 days later (day 15) and checks the free-plan note, a 5th property, the paywall on the 6th, and that existing properties stay editable and exportable. It also opens every other page, and checks the import table is reachable with Tab and shows a focus outline (QA N1). Each page is checked for CSP violations, console errors, sideways scroll (content measured against 360px, so a mobile viewport stretching to fit can't hide it), exactly one `h1`, the logo inside a landmark, and footer, Source and chase-list links at least 24px tall. It also checks that the board's "Window closing or closed" chip shows the same properties as chase group 1. Everything it started is stopped on exit.
 
 **Test clock.** GOV.UK's register opens on 15 December 2026, and the app refuses registered dates before that. To test registrations before then, the smoke passes `--binding RRA_TEST_TODAY=2027-03-18` to `wrangler pages dev`, which pins the app's "today" to 18 March 2027. On that date West Midlands' window has closed and East of England's is open. The API honours `RRA_TEST_TODAY` only when the request host is `localhost`, `127.0.0.1` or `[::1]`, and ignores it on any other host. Never set it in Cloudflare.
 
