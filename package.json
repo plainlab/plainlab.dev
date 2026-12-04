@@ -25,7 +25,9 @@
     "app:shortlets:seed": "node apps/app/scripts/short-lets-seed-sql.mjs",
     "app:shortlets:migrate:local": "cd apps/app && wrangler d1 migrations apply shortlets_app --local",
     "app:shortlets:smoke": "npm run app:build && node apps/app/scripts/short-lets-smoke.mjs",
-    "app:shortlets:dev": "npm run app:build && npm run app:migrate:local && npm run app:shortlets:migrate:local && cd apps/app && wrangler pages dev dist --port 8789"
+    "app:shortlets:dev": "npm run app:build && npm run app:migrate:local && npm run app:shortlets:migrate:local && cd apps/app && wrangler pages dev dist --port 8789",
+    "demo:stage": "node demos/stage.mjs",
+    "demo:check-pauses": "node demos/check-pauses.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.1",
