@@ -145,7 +145,7 @@ ${meta.noindex ? '<meta name="robots" content="noindex">\n' : ""}<link rel="cano
 <a class="skip" href="#main">Skip to main content</a>
 <header class="top">
   <div class="wrap">
-    <a class="logo" href="/"><span class="logo-dot" aria-hidden="true"></span>PlainLab</a>
+    <a class="logo" href="/"><img class="logo-mark" src="/favicon.svg" width="24" height="24" alt="">PlainLab</a>
     <nav class="nav" aria-label="Main"><ul>${nav}</ul></nav>
   </div>
 </header>

@@ -13,14 +13,14 @@ describe("products.json", () => {
     expect(() => validateProducts(products, { staticDir: path.join(root, "src/static") })).not.toThrow();
   });
 
-  it("lists Mergram as the only live product, and the rest as experiments in order", () => {
-    expect(listed(products, "live").map((p) => p.id)).toEqual(["mergram"]);
-    expect(listed(products, "experiment").map((p) => p.id)).toEqual(["glowingfables", "rra", "short-lets", "cbam"]);
+  it("lists Mergram and GlowingFables as live, and the rest as experiments in order", () => {
+    expect(listed(products, "live").map((p) => p.id)).toEqual(["mergram", "glowingfables"]);
+    expect(listed(products, "experiment").map((p) => p.id)).toEqual(["rra", "short-lets", "cbam"]);
   });
 
   it("marks external links rel=noopener and internal ones not", () => {
     const html = productsHtml(products, { status: "experiment" });
-    expect(html).toContain('href="https://glowingfables.com" rel="noopener"');
+    expect(productsHtml(products, { status: "live" })).toContain('href="https://glowingfables.com" rel="noopener"');
     expect(html).toContain('<a href="/rra/">RRA Register Tracker</a>');
     expect(html).toContain("Experiment · waitlist");
   });

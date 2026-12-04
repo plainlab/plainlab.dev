@@ -1,16 +1,17 @@
 /* plainlab.dev: one stylesheet for every page. Light theme, system fonts, no web fonts.
-   Contrast on white: ink 17.5:1, muted 7.6:1, accent 8.7:1, error 6.5:1, input border 4.8:1, focus ring 5.0:1; tag 8.2:1.
-   On --paper-2: muted 7.0:1, accent 8.0:1. Status: error 5.7:1, ok 6.5:1. (Checked with the WCAG formula.) */
+   Contrast on white: ink 17.5:1, muted 7.6:1, accent (PlainLab teal-700) 5.5:1, error 6.5:1, input border 4.8:1, focus ring 5.0:1; tag 8.2:1.
+   On --paper-2: muted 7.0:1, accent 5.0:1. Status: error 5.7:1, ok 6.5:1. (Checked with the WCAG formula.) */
 :root {
   --paper: #ffffff;
   --paper-2: #f6f5f1;
+  --brand: #14b8a6; /* PlainLab logo teal: decoration only, too light for text */
   --ink: #1c1917;
   --muted: #57534e;
   --line: #d6d3d1;
-  --accent: #1e40af;
+  --accent: #0f766e;
   --accent-ink: #ffffff;
-  --accent-dark: #1e3a8a;
-  --accent-soft: #eef2fd;
+  --accent-dark: #115e59;
+  --accent-soft: #f0fdfa;
   --tag-bg: #fef3c7;
   --tag-ink: #78350f;
   --error: #b91c1c;
@@ -44,7 +45,7 @@ p, ul, ol { margin: 0 0 1em; }
 .top { border-bottom: 1px solid var(--line); background: var(--paper); }
 .top .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding-top: 14px; padding-bottom: 14px; }
 .logo { font-weight: 800; font-size: 1.2rem; color: var(--ink); text-decoration: none; letter-spacing: -0.02em; display: inline-flex; align-items: center; gap: 8px; }
-.logo-dot { width: 14px; height: 14px; border-radius: 4px; background: var(--accent); display: inline-block; }
+.logo-mark { width: 24px; height: 24px; border-radius: 6px; display: inline-block; vertical-align: middle; }
 .nav ul { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; }
 .nav a { color: var(--ink); text-decoration: none; font-weight: 600; display: inline-block; padding: 10px 0; }
 .nav a:hover { color: var(--accent); text-decoration: underline; }

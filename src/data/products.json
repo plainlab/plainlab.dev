@@ -15,7 +15,7 @@
     {
       "id": "glowingfables",
       "name": "GlowingFables",
-      "status": "experiment",
+      "status": "live",
       "order": 20,
       "url": "https://glowingfables.com",
       "logo": "/assets/logos/glowingfables.svg",
