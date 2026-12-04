@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { councilCard, NO_PAGE_DATE, pageDates, type CouncilRow } from "../src/short-lets/council";
-import { buildCsv, buildIcs, foldLine, type ExportProperty } from "../src/short-lets/exports";
+import { buildCsv, buildIcs, foldLine, icsText, type ExportProperty } from "../src/short-lets/exports";
 import { ALL_GUIDANCE_URLS, guidanceFor } from "../src/short-lets/guidance";
 import { dashboardSummary, datesFor, isDue, shortDate, sortProperties, statusFor } from "../src/short-lets/status";
 import { normalisePostcode, validateLicence, validateProperty } from "../src/short-lets/validate";
@@ -106,6 +106,9 @@ const props: ExportProperty[] = [
 ];
 
 describe(".ics export", () => {
+  it("escapes backslashes, semicolons, commas and newlines in text", () => {
+    expect(icsText("a\\b;c,d\ne")).toBe("a\\\\b\\;c\\,d\\ne");
+  });
   const ics = buildIcs(props, Date.parse("2026-12-04T09:30:00Z"));
   it("has one all-day event per date with 90/30/7-day reminders and CRLF line endings", () => {
     expect(ics.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//PlainLab//Short-lets//EN\r\n")).toBe(true);

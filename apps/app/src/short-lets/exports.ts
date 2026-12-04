@@ -17,7 +17,7 @@ export function exportRows(props: ExportProperty[]): ExportRow[] {
 export const exportFilename = (today: ISODate, ext: "ics" | "csv") => `plainlab-short-lets-${today}.${ext}`;
 
 /** RFC 5545 TEXT escaping. */
-export const icsText = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+export const icsText = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 
 /** Folds a content line at 75 octets (UTF-8), never splitting a character. */
 export function foldLine(line: string): string {
