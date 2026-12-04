@@ -31,6 +31,8 @@ export interface BillingApp {
   freeLimit: number;
   /** "active properties" or "properties", for messages. */
   unit: string;
+  /** The singular, for a count of 1: "active property" or "property". */
+  unitOne: string;
   /** Path of the page with the plan section (checkout returns here). */
   accountPath: string;
 }
@@ -44,6 +46,7 @@ export const RRA_BILLING: BillingApp = {
   ],
   freeLimit: 5,
   unit: "active properties",
+  unitOne: "active property",
   accountPath: "/rra/account",
 };
 
@@ -57,6 +60,7 @@ export const SHORTLETS_BILLING: BillingApp = {
   ],
   freeLimit: 1,
   unit: "properties",
+  unitOne: "property",
   accountPath: "/short-lets/#/account",
 };
 
@@ -119,6 +123,9 @@ export async function subscriptions(db: D1Database, accountId: number): Promise<
 /** True when `adding` more properties would go over the limit. */
 export const overLimit = (e: Entitlement, used: number, adding = 1) => e.limit !== null && used + adding > e.limit;
 
+/** "1 property", "5 properties". */
+const units = (app: BillingApp, n: number) => `${n} ${n === 1 ? app.unitOne : app.unit}`;
+
 export const formatPrice = (p: Plan) => `£${(p.pricePence / 100).toFixed(p.pricePence % 100 ? 2 : 0)}/${p.interval}`;
 
 export function planList(app: BillingApp, env: BillingEnv) {
@@ -135,17 +142,17 @@ export function billingBody(app: BillingApp, env: BillingEnv, e: Entitlement, us
 export function planNote(app: BillingApp, e: Entitlement, used: number): string | null {
   if (e.phase === "paid") return null;
   if (e.phase === "trial")
-    return `Every feature is unlocked, with no limit, until the end of ${formatShortDate(addDays(e.trial_ends_on, -1))} (${e.trial_days_left} day${e.trial_days_left === 1 ? "" : "s"} left). After that the free plan keeps ${app.freeLimit} ${app.freeLimit === 1 ? app.unit.replace(/s$/, "") : app.unit}, and everything you've added stays readable, editable and exportable.`;
-  const unit = e.free_limit === 1 ? app.unit.replace(/s$/, "") : app.unit;
-  if (used < e.free_limit) return `You're on the free plan: ${used} of ${e.free_limit} ${unit} used. To go past ${e.free_limit}, choose a plan.`;
-  return `You're on the free plan: ${e.free_limit} of ${e.free_limit} ${unit} used${used > e.free_limit ? ` (${used} saved; all stay readable, editable and exportable)` : ""}. Adding more needs a plan.`;
+    return `Every feature is unlocked, with no limit, until the end of ${formatShortDate(addDays(e.trial_ends_on, -1))} (${e.trial_days_left} day${e.trial_days_left === 1 ? "" : "s"} left). After that the free plan keeps ${units(app, app.freeLimit)}, and everything you've added stays readable, editable and exportable.`;
+  const of = (n: number) => `${n} of ${units(app, e.free_limit)}`;
+  if (used < e.free_limit) return `You're on the free plan: ${of(used)} used. To go past ${e.free_limit}, choose a plan.`;
+  return `You're on the free plan: ${of(e.free_limit)} used${used > e.free_limit ? ` (${used} saved; all stay readable, editable and exportable)` : ""}. Adding more needs a plan.`;
 }
 
 /** The answer when an add needs a plan: 402 with the plans, so the UI can show checkout. */
 export function planRequired(app: BillingApp, env: BillingEnv, e: Entitlement, used: number, message?: string): Response {
   const limit = e.limit ?? 0;
   return fail(402, "plan_required", {
-    message: message ?? `Your ${e.phase === "paid" ? "plan" : "free plan"} covers ${limit} ${limit === 1 ? app.unit.replace(/s$/, "") : app.unit}. Choose a plan to add more. Everything you've added stays readable, editable and exportable.`,
+    message: message ?? `Your ${e.phase === "paid" ? "plan" : "free plan"} covers ${units(app, limit)}. Choose a plan to add more. Everything you've added stays readable, editable and exportable.`,
     billing: billingBody(app, env, e, used),
   });
 }
