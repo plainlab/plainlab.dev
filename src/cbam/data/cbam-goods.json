@@ -1,0 +1,526 @@
+{
+ "source": {
+  "collectionUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam",
+  "checked": "2026-12-04",
+  "method": "GOV.UK Content API JSON (https://www.gov.uk/api/content<path>) of each public page; table rows parsed programmatically, text whitespace-normalised only",
+  "collectionPublished": "2026-07-16T08:56:24+01:00",
+  "pageUpdated": {
+   "aluminium": "2026-09-30T10:07:44+01:00",
+   "cement": "2026-09-30T09:52:17+01:00",
+   "fertiliser": "2026-09-30T10:18:20+01:00",
+   "hydrogen": "2026-09-30T10:16:11+01:00",
+   "iron and steel": "2026-09-30T10:11:24+01:00"
+  },
+  "pagePublished": {
+   "aluminium": "2026-07-16T08:56:24+01:00",
+   "cement": "2026-07-16T08:56:24+01:00",
+   "fertiliser": "2026-07-16T08:56:24+01:00",
+   "hydrogen": "2026-07-16T08:56:24+01:00",
+   "iron-and-steel": "2026-07-16T08:56:24+01:00"
+  }
+ },
+ "rule": {
+  "inScope": "Goods in scope of the tax in this list include: the heading; sub-headings that are under the heading. For example, 7601 1090 00 is not listed but is in scope for CBAM, as it falls under 7601. [aluminium page; iron and steel page says: For example, 7201 1011 10 is not listed but is in scope for CBAM, as it falls under 72.]",
+  "exceptWording": "Where products in CBAM sectors are not in scope of the tax, they’re listed starting with the word ‘Except’.",
+  "codeStructure": "Commodity codes begin with an HS chapter code (top level) — using a 2-digit number, for example 76 (unwrought aluminium). The code is then followed by a further 2-digit code, for example 01 (known as an HS heading) — forming a 4-digit number, for example 7601. Then a sub-heading is applied using up to a further 6 digits (known as an HS sub-heading), for example 1090 00 — forming a final 10-digit code (also known as a Combined Nomenclature (CN) code), for example 7601 1090 00.",
+  "ruleSourceUrls": [
+   "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-aluminium-sector",
+   "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector"
+  ]
+ },
+ "goods": [
+  {
+   "code": "7601",
+   "codeAsListed": "7601",
+   "description": "Unwrought aluminium",
+   "sector": "aluminium",
+   "gases": "Carbon dioxide and perfluorocarbons",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-aluminium-sector"
+  },
+  {
+   "code": "7603",
+   "codeAsListed": "7603",
+   "description": "Aluminium powders and flakes",
+   "sector": "aluminium",
+   "gases": "Carbon dioxide and perfluorocarbons",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-aluminium-sector"
+  },
+  {
+   "code": "7604",
+   "codeAsListed": "7604",
+   "description": "Aluminium bars, rods and profiles",
+   "sector": "aluminium",
+   "gases": "Carbon dioxide and perfluorocarbons",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-aluminium-sector"
+  },
+  {
+   "code": "7605",
+   "codeAsListed": "7605",
+   "description": "Aluminium wire",
+   "sector": "aluminium",
+   "gases": "Carbon dioxide and perfluorocarbons",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-aluminium-sector"
+  },
+  {
+   "code": "7606",
+   "codeAsListed": "7606",
+   "description": "Aluminium plates, sheets and strip, of a thickness exceeding 0,2 millimetres (mm)",
+   "sector": "aluminium",
+   "gases": "Carbon dioxide and perfluorocarbons",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-aluminium-sector"
+  },
+  {
+   "code": "7607",
+   "codeAsListed": "7607",
+   "description": "Aluminium foil (whether or not printed or backed with paper, paper-board, plastics or similar backing materials) of a thickness (excluding any backing) not exceeding 0.,2mm",
+   "sector": "aluminium",
+   "gases": "Carbon dioxide and perfluorocarbons",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-aluminium-sector"
+  },
+  {
+   "code": "7608",
+   "codeAsListed": "7608",
+   "description": "Aluminium tubes and pipes",
+   "sector": "aluminium",
+   "gases": "Carbon dioxide and perfluorocarbons",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-aluminium-sector"
+  },
+  {
+   "code": "7609",
+   "codeAsListed": "7609",
+   "description": "Aluminium tube or pipe fittings (for example, couplings, elbows, sleeves)",
+   "sector": "aluminium",
+   "gases": "Carbon dioxide and perfluorocarbons",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-aluminium-sector"
+  },
+  {
+   "code": "7610",
+   "codeAsListed": "7610",
+   "description": "Aluminium structures (excluding prefabricated buildings of heading 9406) and parts of structures (for example, bridges and bridge-sections, towers, lattice masts, roofs, roofing frameworks, doors and windows and their frames and thresholds for doors, balustrades, pillars and columns); aluminium plates, rods, profiles, tubes and the like, prepared for use in structures",
+   "sector": "aluminium",
+   "gases": "Carbon dioxide and perfluorocarbons",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-aluminium-sector"
+  },
+  {
+   "code": "7611",
+   "codeAsListed": "7611",
+   "description": "Aluminium reservoirs, tanks, vats and similar containers, for any material (other than compressed or liquefied gas), of a capacity exceeding 300 litres (l), whether or not lined or heat-insulated, but not fitted with mechanical or thermal equipment",
+   "sector": "aluminium",
+   "gases": "Carbon dioxide and perfluorocarbons",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-aluminium-sector"
+  },
+  {
+   "code": "7612",
+   "codeAsListed": "7612",
+   "description": "Aluminium casks, drums, cans, boxes and similar containers (including rigid or collapsible tubular containers), for any material (other than compressed or liquefied gas), of a capacity not exceeding 300l, whether or not lined or heat-insulated, but not fitted with mechanical or thermal equipment",
+   "sector": "aluminium",
+   "gases": "Carbon dioxide and perfluorocarbons",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-aluminium-sector"
+  },
+  {
+   "code": "7613",
+   "codeAsListed": "7613",
+   "description": "Aluminium containers for compressed or liquefied gas",
+   "sector": "aluminium",
+   "gases": "Carbon dioxide and perfluorocarbons",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-aluminium-sector"
+  },
+  {
+   "code": "7614",
+   "codeAsListed": "7614",
+   "description": "Stranded wire, cables, plaited bands and the like, of aluminium, not electrically insulated",
+   "sector": "aluminium",
+   "gases": "Carbon dioxide and perfluorocarbons",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-aluminium-sector"
+  },
+  {
+   "code": "7616",
+   "codeAsListed": "7616",
+   "description": "Other articles of aluminium",
+   "sector": "aluminium",
+   "gases": "Carbon dioxide and perfluorocarbons",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-aluminium-sector"
+  },
+  {
+   "code": "25070080",
+   "codeAsListed": "2507 00 80",
+   "description": "Other kaolinic clays",
+   "sector": "cement",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-cement-sector"
+  },
+  {
+   "code": "252310",
+   "codeAsListed": "2523 10",
+   "description": "Cement clinkers",
+   "sector": "cement",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-cement-sector"
+  },
+  {
+   "code": "252321",
+   "codeAsListed": "2523 21",
+   "description": "White Portland cement, whether or not artificially coloured",
+   "sector": "cement",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-cement-sector"
+  },
+  {
+   "code": "252329",
+   "codeAsListed": "2523 29",
+   "description": "Other Portland cement",
+   "sector": "cement",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-cement-sector"
+  },
+  {
+   "code": "252330",
+   "codeAsListed": "2523 30",
+   "description": "Aluminous cement",
+   "sector": "cement",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-cement-sector"
+  },
+  {
+   "code": "252390",
+   "codeAsListed": "2523 90",
+   "description": "Other hydraulic cements",
+   "sector": "cement",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-cement-sector"
+  },
+  {
+   "code": "280800",
+   "codeAsListed": "2808 00",
+   "description": "Nitric acid, sulphonitric acids",
+   "sector": "fertiliser",
+   "gases": "Carbon dioxide and nitrous oxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-fertiliser-sector"
+  },
+  {
+   "code": "2814",
+   "codeAsListed": "2814",
+   "description": "Ammonia, anhydrous or in aqueous solution",
+   "sector": "fertiliser",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-fertiliser-sector"
+  },
+  {
+   "code": "283421",
+   "codeAsListed": "2834 21",
+   "description": "Nitrates of potassium",
+   "sector": "fertiliser",
+   "gases": "Carbon dioxide and nitrous oxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-fertiliser-sector"
+  },
+  {
+   "code": "3102",
+   "codeAsListed": "3102",
+   "description": "Mineral or chemical fertilisers, nitrogenous",
+   "sector": "fertiliser",
+   "gases": "Carbon dioxide and nitrous oxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-fertiliser-sector"
+  },
+  {
+   "code": "3105",
+   "codeAsListed": "3105",
+   "description": "Mineral or chemical fertilisers containing 2 or 3 of the fertilising elements nitrogen, phosphorus and potassium, other fertilisers, goods of this chapter in tablets or similar forms or in packages of a gross weight not exceeding 10kg",
+   "sector": "fertiliser",
+   "gases": "Carbon dioxide and nitrous oxide",
+   "exceptions": "Except 3105 60 within 3105 | Mineral or chemical fertilisers containing the 2 fertilising elements phosphorus and potassium | Not applicable",
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-fertiliser-sector"
+  },
+  {
+   "code": "280410",
+   "codeAsListed": "2804 10",
+   "description": "Hydrogen",
+   "sector": "hydrogen",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-hydrogen-sector"
+  },
+  {
+   "code": "260112",
+   "codeAsListed": "2601 12",
+   "description": "Agglomerated iron ores and concentrates, other than roasted iron pyrites",
+   "sector": "iron and steel",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector"
+  },
+  {
+   "code": "72",
+   "codeAsListed": "72",
+   "description": "Iron and steel",
+   "sector": "iron and steel",
+   "gases": "Carbon dioxide",
+   "exceptions": "Except 7202 21 within 72 | Ferro-silicon | Not applicable ; Except 7202 30 within 72 | Ferro-silico-manganese | Not applicable ; Except 7202 50 within 72 | Ferro-silico-chromium | Not applicable ; Except 7202 70 within 72 | Ferro-molybdenum | Not applicable ; Except: 7202 80 within 72 | Ferro-tungsten and ferro-silico-tungsten | Not applicable ; Except 7202 91 within 72 | Ferro-titanium and ferro-silico-titanium | Not applicable ; Except 7202 92 within 72 | Ferro-vanadium | Not applicable ; Except 7202 93 within 72 | Ferro-niobium | Not applicable ; Except 7202 99 10 within 72 | Ferro-phosphorus | Not applicable ; Except 7202 99 30 within 72 | Ferro-silico-magnesium | Not applicable ; Except 7202 99 80 within 72 | Other | Not applicable ; Except 7204 | Ferrous waste and scrap, remelting scrap ingots and steel | Not applicable",
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector"
+  },
+  {
+   "code": "7301",
+   "codeAsListed": "7301",
+   "description": "Sheet piling of iron or steel, whether or not drilled, punched or made from assembled elements, welded angles, shapes and sections, of iron or steel",
+   "sector": "iron and steel",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector"
+  },
+  {
+   "code": "7302",
+   "codeAsListed": "7302",
+   "description": "Railway or tramway track construction material of iron or steel, the following: rails, check-rails and rack rails, switch blades, crossing frogs, point rods and other crossing pieces, sleepers (cross-ties), fish- plates, chairs, chair wedges, sole plates (base plates), rail clips, bedplates, ties and other material specialised for jointing or fixing rails",
+   "sector": "iron and steel",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector"
+  },
+  {
+   "code": "7303",
+   "codeAsListed": "7303",
+   "description": "Tubes, pipes and hollow profiles, of cast iron",
+   "sector": "iron and steel",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector"
+  },
+  {
+   "code": "7304",
+   "codeAsListed": "7304",
+   "description": "Tubes, pipes and hollow profiles, seamless, of iron (other than cast iron) or steel",
+   "sector": "iron and steel",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector"
+  },
+  {
+   "code": "7305",
+   "codeAsListed": "7305",
+   "description": "Other tubes and pipes (for example, welded, riveted or similarly closed), having circular cross-sections, the external diameter of which exceeds 406,4mm, of iron or steel",
+   "sector": "iron and steel",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector"
+  },
+  {
+   "code": "7306",
+   "codeAsListed": "7306",
+   "description": "Other tubes, pipes and hollow profiles (for example, open seam or welded, riveted or similarly closed), of iron or steel",
+   "sector": "iron and steel",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector"
+  },
+  {
+   "code": "7307",
+   "codeAsListed": "7307",
+   "description": "Tube or pipe fittings (for example, couplings, elbows, sleeves), of iron or steel",
+   "sector": "iron and steel",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector"
+  },
+  {
+   "code": "7308",
+   "codeAsListed": "7308",
+   "description": "Structures (excluding prefabricated buildings of heading 9406) and parts of structures (for example, bridges and bridge-sections, lock-gates, towers, lattice masts, roofs, roofing frameworks, doors and windows and their frames and thresholds for doors, shutters, balustrades, pillars and columns), of iron or steel, plates, rods, angles, shapes, sections, tubes and the like, prepared for use in structures, of iron or steel",
+   "sector": "iron and steel",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector"
+  },
+  {
+   "code": "7309",
+   "codeAsListed": "7309",
+   "description": "Reservoirs, tanks, vats and similar containers for any material (other than compressed or liquefied gas), of iron or steel, of a capacity exceeding 300l, whether or not lined or heat-insulated, but not fitted with mechanical or thermal equipment",
+   "sector": "iron and steel",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector"
+  },
+  {
+   "code": "7310",
+   "codeAsListed": "7310",
+   "description": "Tanks, casks, drums, cans, boxes and similar containers, for any material (other than compressed or liquefied gas), of iron or steel, of a capacity not exceeding 300l, whether or not lined or heat-insulated, but not fitted with mechanical or thermal equipment",
+   "sector": "iron and steel",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector"
+  },
+  {
+   "code": "7311",
+   "codeAsListed": "7311",
+   "description": "Containers for compressed or liquefied gas, of iron or steel",
+   "sector": "iron and steel",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector"
+  },
+  {
+   "code": "7318",
+   "codeAsListed": "7318",
+   "description": "Screws, bolts, nuts, coach screws, screw hooks, rivets, cotters, cotter pins, washers (including spring washers) and similar articles, of iron or steel",
+   "sector": "iron and steel",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector"
+  },
+  {
+   "code": "7326",
+   "codeAsListed": "7326",
+   "description": "Other articles of iron or steel",
+   "sector": "iron and steel",
+   "gases": "Carbon dioxide",
+   "exceptions": null,
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector"
+  }
+ ],
+ "goodsNotLiable": [
+  {
+   "codeAsListed": "Except 3105 60 within 3105",
+   "description": "Mineral or chemical fertilisers containing the 2 fertilising elements phosphorus and potassium",
+   "gases": "Not applicable",
+   "sector": "fertiliser",
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-fertiliser-sector",
+   "withinCode": "3105",
+   "withinInferred": false
+  },
+  {
+   "codeAsListed": "Except 7202 21 within 72",
+   "description": "Ferro-silicon",
+   "gases": "Not applicable",
+   "sector": "iron and steel",
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector",
+   "withinCode": "72",
+   "withinInferred": false
+  },
+  {
+   "codeAsListed": "Except 7202 30 within 72",
+   "description": "Ferro-silico-manganese",
+   "gases": "Not applicable",
+   "sector": "iron and steel",
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector",
+   "withinCode": "72",
+   "withinInferred": false
+  },
+  {
+   "codeAsListed": "Except 7202 50 within 72",
+   "description": "Ferro-silico-chromium",
+   "gases": "Not applicable",
+   "sector": "iron and steel",
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector",
+   "withinCode": "72",
+   "withinInferred": false
+  },
+  {
+   "codeAsListed": "Except 7202 70 within 72",
+   "description": "Ferro-molybdenum",
+   "gases": "Not applicable",
+   "sector": "iron and steel",
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector",
+   "withinCode": "72",
+   "withinInferred": false
+  },
+  {
+   "codeAsListed": "Except: 7202 80 within 72",
+   "description": "Ferro-tungsten and ferro-silico-tungsten",
+   "gases": "Not applicable",
+   "sector": "iron and steel",
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector",
+   "withinCode": "72",
+   "withinInferred": false
+  },
+  {
+   "codeAsListed": "Except 7202 91 within 72",
+   "description": "Ferro-titanium and ferro-silico-titanium",
+   "gases": "Not applicable",
+   "sector": "iron and steel",
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector",
+   "withinCode": "72",
+   "withinInferred": false
+  },
+  {
+   "codeAsListed": "Except 7202 92 within 72",
+   "description": "Ferro-vanadium",
+   "gases": "Not applicable",
+   "sector": "iron and steel",
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector",
+   "withinCode": "72",
+   "withinInferred": false
+  },
+  {
+   "codeAsListed": "Except 7202 93 within 72",
+   "description": "Ferro-niobium",
+   "gases": "Not applicable",
+   "sector": "iron and steel",
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector",
+   "withinCode": "72",
+   "withinInferred": false
+  },
+  {
+   "codeAsListed": "Except 7202 99 10 within 72",
+   "description": "Ferro-phosphorus",
+   "gases": "Not applicable",
+   "sector": "iron and steel",
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector",
+   "withinCode": "72",
+   "withinInferred": false
+  },
+  {
+   "codeAsListed": "Except 7202 99 30 within 72",
+   "description": "Ferro-silico-magnesium",
+   "gases": "Not applicable",
+   "sector": "iron and steel",
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector",
+   "withinCode": "72",
+   "withinInferred": false
+  },
+  {
+   "codeAsListed": "Except 7202 99 80 within 72",
+   "description": "Other",
+   "gases": "Not applicable",
+   "sector": "iron and steel",
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector",
+   "withinCode": "72",
+   "withinInferred": false
+  },
+  {
+   "codeAsListed": "Except 7204",
+   "description": "Ferrous waste and scrap, remelting scrap ingots and steel",
+   "gases": "Not applicable",
+   "sector": "iron and steel",
+   "sourceUrl": "https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam/goods-within-the-iron-and-steel-sector",
+   "withinCode": "72",
+   "withinInferred": true
+  }
+ ],
+ "notes": [
+  "'code' is codeAsListed with spaces removed; codes are 2, 4, 6 or 8 digits as HMRC lists them (heading, sub-heading or chapter), and cover all sub-codes beneath them.",
+  "'exceptions' links 'Except … within X' rows to code X as HMRC words it. For iron and steel, the row 'Except 7204' does not name a parent; it is attached to chapter 72 by inference (7204 is within chapter 72) — see goodsNotLiable[].withinInferred.",
+  "Typos on the HMRC page are preserved verbatim (e.g. aluminium 7607 '0.,2mm'; 7606 '0,2 millimetres')."
+ ]
+}

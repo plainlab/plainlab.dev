@@ -1,6 +1,6 @@
 /* Waitlist forms (form.js-waitlist). Without JavaScript the form posts normally and the server
    redirects to /thanks/, or back here to #waitlist-invalid or #waitlist-rate (shown by CSS :target). With JavaScript: checks the fields in the
-   browser, adds the referrer and UTM tags, posts JSON and shows the result in the form. No cookies,
+   browser, adds the referrer and UTM tags, posts JSON and shows the result in the form (a form's data-ok attribute replaces the default thank-you text). No cookies,
    no storage, no third parties. */
 (function () {
   "use strict";
@@ -81,7 +81,7 @@
         .then(function (d) {
           if (d.ok) {
             Array.prototype.forEach.call(form.children, function (c) { if (!c.classList.contains("status")) c.hidden = true; });
-            var el = status(form, "ok", MSG.ok);
+            var el = status(form, "ok", form.getAttribute("data-ok") || MSG.ok);
             el.tabIndex = -1;
             el.focus();
           } else if (d.status === 429) {

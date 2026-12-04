@@ -1,14 +1,17 @@
 // Daily reminder run (Cron Trigger in wrangler.toml). The logic lives in src/ so it is unit-tested;
 // a failure in one app's run is logged and doesn't stop the other's.
+import { runCbamReminders, type CbamReminderEnv } from "../../src/cbam/reminders";
 import { runRraReminders, type RraReminderEnv } from "../../src/rra/reminders";
 import { mailerFromEnv } from "../../src/shared/mail";
 import { runShortletsReminders, type ShortletsReminderEnv } from "../../src/short-lets/reminders";
 
-export type Env = RraReminderEnv & ShortletsReminderEnv;
+export type Env = RraReminderEnv & ShortletsReminderEnv & CbamReminderEnv;
 
 const RUNS = {
   rra: runRraReminders,
   short_lets: runShortletsReminders,
+  // Sends only on the 1st of the month (UK date); other days it finds nothing due.
+  cbam: runCbamReminders,
 } as const;
 
 export async function runAll(env: Env, now: number): Promise<Record<string, unknown>> {

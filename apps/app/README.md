@@ -2,6 +2,12 @@
 
 One Cloudflare Pages project (`plainlab-app`) for PlainLab's signed-in apps. It serves `/rra/` (RRA Register Tracker) and `/short-lets/` (PlainLab Short-lets). Each product has its own D1 database: `RRA_DB` → `rra_app`, `SHORTLETS_DB` → `shortlets_app`.
 
+## Sign-in page (`/`) and noindex
+
+`app.plainlab.dev/` is a short branded page headed "Sign in to PlainLab", with one card per app (RRA Register Tracker → `/rra/`, Short-lets → `/short-lets/`, CBAM Records → `/cbam/`) and a link back to https://plainlab.dev/. The cards are built at `npm run app:build` from the `app` entry of each product in the repo's `src/data/products.json` (`{ "name", "path", "oneLine" }`; `scripts/launcher.mjs` fills `<!--@apps-->` in `public/index.html`). To add an app, add an `app` entry to its product; the build fails if its page is missing. The PlainLab favicon and Outfit font are copied from the site's `src/static/` at build time; the styles are `public/assets/launcher.css`.
+
+No page on app.plainlab.dev should be in search results. Every HTML page has `<meta name="robots" content="noindex">`; static files get `X-Robots-Tag: noindex` from `public/_headers`; and, because Pages doesn't apply `_headers` to Functions' responses, every API response gets the header in code (`API_HEADERS` and `noindex()` in `src/shared/http.ts`, applied in each `functions/*/api/[[path]].ts`). `tests/noindex.test.ts` and the app smoke test check both on the sign-in page, one page of each app, the assets and each app's API.
+
 **Nothing is deployed.** There is no Cloudflare project, D1 database, Worker, DNS record, Resend domain or Polar product yet. Only `wrangler pages dev` with a local D1 is used, and tests make no network calls.
 
 ## Layout
@@ -10,7 +16,7 @@ One Cloudflare Pages project (`plainlab-app`) for PlainLab's signed-in apps. It 
 apps/app/
   wrangler.toml              Pages config: build output dist/, D1 binding RRA_DB (placeholder id)
   package.json               marks this folder as the Pages project root (scripts live in the repo root)
-  public/                    static files: _headers (CSP), rra/*.html (one page per screen), rra/assets/ (app.css, core.js, pages.js, Outfit fonts)
+  public/                    static files: index.html (sign-in page) and assets/launcher.css, _headers (CSP, noindex), rra/*.html (one page per screen), rra/assets/ (app.css, core.js, pages.js, Outfit fonts)
   dist/                      build output (git-ignored): public/ with the terms publish date stamped in
   functions/rra/api/[[path]].ts   routes /rra/api/* to src/rra/api.ts
   src/rra/                   server code: api, auth (sessions), validate, regions, board, fee, csv, importer, reminders
@@ -18,7 +24,7 @@ apps/app/
   workers/reminders/         the scheduled Worker that sends reminder emails (wrangler.toml + index.ts)
   src/data/councils-to-regions.json   GOV.UK council → region list (Vega, from GOV.UK's PDF; source block inside)
   migrations/rra/            0001 schema, 0002 councils seed (generated from the JSON), 0003, 0004 launch (trial, reminders, resets, mail budget, subscriptions)
-  scripts/                   build.mjs (public → dist), councils-sql.mjs (writes 0002), smoke.mjs (API + headless-Chrome checks under wrangler)
+  scripts/                   build.mjs (public → dist), launcher.mjs (sign-in page cards from products.json), councils-sql.mjs (writes 0002), smoke.mjs (API + headless-Chrome checks under wrangler)
   tests/                     vitest unit + API tests (API tests run on Node's built-in SQLite with the real migrations)
 ```
 
@@ -63,7 +69,7 @@ No secrets or `.dev.vars` are needed. Open http://localhost:8789/rra/ after `npm
 
 ### App smoke test
 
-`apps/app/scripts/smoke.mjs` applies the migrations to a throwaway local D1, starts `wrangler pages dev`, runs the API checks, then drives headless Chrome (DevTools protocol, 360px wide) through the main flow: sign up, add a landlord, add a property, set it to "Property registered", check the chase list and the fee, import a CSV (with problem rows and the problems CSV), export a CSV, archive then Undo, archive again and restore from the Archived filter, reset the password through the emailed link (read from the local console mailer), and the unsubscribe page. Then it restarts the server on the same local D1 with "today" 14 days later (day 15) and checks the free-plan note, a 5th property, the paywall on the 6th, and that existing properties stay editable and exportable. It also opens every other page, and checks the import table is reachable with Tab and shows a focus outline (QA N1). Each page is checked for CSP violations, console errors, sideways scroll (content measured against 360px, so a mobile viewport stretching to fit can't hide it), exactly one `h1`, the logo inside a landmark, and footer, Source and chase-list links at least 24px tall. It also checks that the board's "Window closing or closed" chip shows the same properties as chase group 1. Everything it started is stopped on exit.
+`apps/app/scripts/smoke.mjs` applies the migrations to a throwaway local D1, starts `wrangler pages dev`, checks the sign-in page at `/` and noindex (meta tag and `X-Robots-Tag`) on it, one page of each app, the assets and each app's API, runs the API checks, then drives headless Chrome (DevTools protocol, 360px wide) through the main flow: sign up, add a landlord, add a property, set it to "Property registered", check the chase list and the fee, import a CSV (with problem rows and the problems CSV), export a CSV, archive then Undo, archive again and restore from the Archived filter, reset the password through the emailed link (read from the local console mailer), and the unsubscribe page. Then it restarts the server on the same local D1 with "today" 14 days later (day 15) and checks the free-plan note, a 5th property, the paywall on the 6th, and that existing properties stay editable and exportable. It also opens every other page, and checks the import table is reachable with Tab and shows a focus outline (QA N1). Each page is checked for CSP violations, console errors, sideways scroll (content measured against 360px, so a mobile viewport stretching to fit can't hide it), exactly one `h1`, the logo inside a landmark, and footer, Source and chase-list links at least 24px tall. It also checks that the board's "Window closing or closed" chip shows the same properties as chase group 1. Everything it started is stopped on exit.
 
 **Test clock.** GOV.UK's register opens on 15 December 2026, and the app refuses registered dates before that. To test registrations before then, the smoke passes `--binding RRA_TEST_TODAY=2027-03-18` to `wrangler pages dev`, which pins the app's "today" to 18 March 2027. On that date West Midlands' window has closed and East of England's is open. The API honours `RRA_TEST_TODAY` only when the request host is `localhost`, `127.0.0.1` or `[::1]`, and ignores it on any other host. Never set it in Cloudflare.
 
@@ -174,15 +180,16 @@ Owner's steps:
 
 ## Reminder emails (scheduled Worker)
 
-Pages Functions can't run on a schedule, so `workers/reminders/` is a small Worker with a Cron Trigger (`0 7 * * *`, 07:00 UTC) bound to the same D1 database. Its logic is in `src/rra/reminders.ts` and `src/shared/reminders.ts` and is unit-tested.
+Pages Functions can't run on a schedule, so `workers/reminders/` is a small Worker with a Cron Trigger (`0 7 * * *`, 07:00 UTC) bound to the same D1 database. Its logic is in `src/rra/reminders.ts` and `src/shared/reminders.ts` and is unit-tested. The Worker never prints emails: without `RESEND_API_KEY` it logs "mail not configured" and counts each digest as failed, so check reminders with the unit tests rather than a local Worker run.
 
 - **RRA:** for each agency with reminders on, one digest email listing its active, let, unregistered properties whose region window closes in 30, 7 or 1 day(s).
 - **Short-lets:** for each host with reminders on, one digest listing licence expiry dates and certificate dates 90, 30 or 7 days away (see [Short-lets plans and reminders](#plans-paywall-and-reminder-emails)).
+- **CBAM Records:** on the 1st of each month only (UK date), one email per account with reminders on, during the 45 free days or with a live plan: that month's check from the log (see [CBAM Records](#cbam-records-cbam)).
 - **Idempotent:** each (property, window, stage) is claimed in `reminder_log` before sending and marked sent after; a failed send frees its claims, and stale claims are freed after an hour. Running twice in a day sends nothing new.
 - **Off switch:** every reminder has an unsubscribe link and the `List-Unsubscribe` / `List-Unsubscribe-Post` one-click headers (`/rra/unsubscribe?t=`), and Account has an on/off box.
 - **Cap:** a capped answer stops the run for the day.
 
-Each app runs on its own, so a failure in one doesn't stop the other. Owner's steps (not done): put the real `database_id`s (`RRA_DB` and `SHORTLETS_DB`) in `workers/reminders/wrangler.toml`, then `cd apps/app/workers/reminders && npx wrangler deploy` and `npx wrangler secret put RESEND_API_KEY`.
+Each app runs on its own, so a failure in one doesn't stop the other. Owner's steps (not done): put the real `database_id`s (`RRA_DB`, `SHORTLETS_DB` and `CBAM_DB`) in `workers/reminders/wrangler.toml`, then `cd apps/app/workers/reminders && npx wrangler deploy` and `npx wrangler secret put RESEND_API_KEY`.
 
 ## Environment variables
 
@@ -201,7 +208,9 @@ Set on the Pages project (and the Worker where marked). Secrets via `wrangler �
 | `POLAR_PRODUCT_RRA_150`, `POLAR_PRODUCT_RRA_600` | no | Pages | Polar product IDs for the plans. |
 | `POLAR_WEBHOOK_SECRET_SHORTLETS` | yes | Pages | Secret of the Short-lets webhook endpoint. |
 | `POLAR_PRODUCT_SL_5_MONTHLY`, `POLAR_PRODUCT_SL_5_YEARLY`, `POLAR_PRODUCT_SL_20_MONTHLY` | no | Pages, Worker | Polar product IDs for the Short-lets plans (the Worker uses them to size reminder coverage). |
-| `RRA_TEST_TODAY`, `SHORTLETS_TEST_TODAY` | no | local only | Pin "today" for smoke runs; ignored unless the host is localhost. Never set in Cloudflare. |
+| `POLAR_WEBHOOK_SECRET_CBAM` | yes | Pages | Secret of the CBAM Records webhook endpoint. |
+| `POLAR_PRODUCT_CBAM_MONTHLY` | no | Pages, Worker | Polar product ID for the CBAM Records £19/month plan. |
+| `RRA_TEST_TODAY`, `SHORTLETS_TEST_TODAY`, `CBAM_TEST_TODAY` | no | local only | Pin "today" for smoke runs; ignored unless the host is localhost. Never set in Cloudflare. |
 
 ## Rules taken from GOV.UK
 
@@ -300,7 +309,7 @@ Create these as recurring GBP products in the same Polar organisation as RRA (sa
 
 **Reminder emails** (from `workers/reminders`, daily at 07:00 UTC, bound to `SHORTLETS_DB`): one digest per host with reminders on, to their account email, listing each licence expiry date and certificate date (the dates they typed) that is 90, 30 or 7 days away, e.g. "Loch View: Gas safety certificate due 30 Jun 2027 (7 days left)." A licence with a renewal submitted (or an exemption) gets no expiry reminder. Each (item, property, date, stage) is logged in `reminder_log`, so a repeat run sends nothing new. Every email has an unsubscribe link (`#/unsubscribe/<token>`) and one-click `List-Unsubscribe` headers (`POST /short-lets/api/unsubscribe?t=`); Account has the on/off box. Sends share the Resend cap handling above (`MAIL_DAILY_LIMIT` per app, 10 kept back for resets).
 
-**See it locally.** `npm run app:shortlets:smoke` shows both days. By hand, after `npm run app:shortlets:dev` has migrated the local D1s once: `npm run app:build && cd apps/app && npx wrangler pages dev dist --port 8789 --binding SHORTLETS_TEST_TODAY=2027-01-04`, sign up and add two properties (day 1: trial note, no limit). Stop it and start it again with `SHORTLETS_TEST_TODAY=2027-01-18` (day 15): the note changes to the free plan, the second property is marked as not covered by reminders, it stays editable and exportable, and adding a third shows the paywall. A new account that signed up on day 1 with no properties can add 1 on day 15, and the 2nd shows the paywall. `SHORTLETS_TEST_TODAY` only works on localhost (it can also go in `apps/app/.dev.vars`, which git ignores). Without `RESEND_API_KEY`, reset and reminder emails are printed to the `wrangler pages dev` console on localhost.
+**See it locally.** `npm run app:shortlets:smoke` shows both days. By hand, after `npm run app:shortlets:dev` has migrated the local D1s once: `npm run app:build && cd apps/app && npx wrangler pages dev dist --port 8789 --binding SHORTLETS_TEST_TODAY=2027-01-04`, sign up and add two properties (day 1: trial note, no limit). Stop it and start it again with `SHORTLETS_TEST_TODAY=2027-01-18` (day 15): the note changes to the free plan, the second property is marked as not covered by reminders, it stays editable and exportable, and adding a third shows the paywall. A new account that signed up on day 1 with no properties can add 1 on day 15, and the 2nd shows the paywall. `SHORTLETS_TEST_TODAY` only works on localhost (it can also go in `apps/app/.dev.vars`, which git ignores). Without `RESEND_API_KEY`, password-reset emails are printed to the `wrangler pages dev` console on localhost. Reminder emails come only from the reminder Worker, which doesn't print them: without the key it logs "mail not configured" and counts each digest as failed (the reminder logic is covered by `tests/short-lets-launch.test.ts` with a fake mailer).
 
 ### API (`/short-lets/api`)
 
@@ -329,3 +338,59 @@ Security matches the RRA app: PBKDF2 passwords, a hashed session token in a `__H
 2. `cd apps/app && npx wrangler d1 migrations apply shortlets_app --remote` (0001–0003).
 3. Deploy the `plainlab-app` Pages project as for RRA, with `POLAR_WEBHOOK_SECRET_SHORTLETS` and the `POLAR_PRODUCT_SL_*` variables.
 4. Put the same `database_id` in the `SHORTLETS_DB` block of `workers/reminders/wrangler.toml` and redeploy the reminder Worker.
+
+## CBAM Records (`/cbam/`)
+
+PlainLab CBAM Records is the vault behind the free [CBAM calculator](https://plainlab.dev/cbam/calculator/): a saved import log, the same UK CBAM £50,000 monthly check worked out on the server with the calculator's own modules (`src/cbam/*.js` at the repo root), a read-only record of each check, and a reminder email on the 1st of each month. It is the third app in this Pages project, with its own D1 database: `CBAM_DB` → `cbam_app` (placeholder id in `wrangler.toml` and `workers/reminders/wrangler.toml`). **Not deployed.** No Cloudflare, Polar or Resend resource exists for it.
+
+```
+functions/cbam/api/[[path]].ts   routes /cbam/api/* to src/cbam/api.ts
+src/cbam/              api, auth (shared lockout, crypto, reset), engine (rows + result via the calculator's modules), plan (45-day trial, paywall), reminders
+migrations/cbam/       0001 schema (users, sessions, rows, check_records with a no-UPDATE trigger, resets, subscriptions, reminder log)
+public/cbam/           index.html, app.css, app.js (plain JS, no build), self-hosted Outfit font
+scripts/cbam-smoke.mjs end-to-end check under wrangler pages dev
+tests/cbam-*.test.ts   API tests and server/calculator parity
+```
+
+### What it does
+
+- **Import log:** upload the calculator's "Download CSV" file or the template (preview first: rows with problems are listed and skipped; then add, or replace the log), or add, edit and delete rows one by one. Up to 2,000 rows, 1 MB per file. Fake sample data for a first look.
+- **Monthly check:** the rolling 12-month total on the latest 1st of the month, for today or any as-of date, and which rows count and why not (same rules and GOV.UK links as the calculator). Every result is worded "Based on what you entered…", and every screen and export says "General information, not tax advice." No liability or first-return dates are shown.
+- **Saved checks:** "Record this check" stores the result, the sentence and a copy of the rows with the time. A database trigger refuses any UPDATE, and there is no delete route, so the trail is read-only. Export all checks, or one check's rows, as CSV.
+- **Reminder:** on the 1st of each month (UK date), one email per account with reminders on: that month's check from the log. Sent by the daily reminder Worker, keyed `cbam:<account>:<YYYY-MM>` in `reminder_log`, so a second run sends nothing. Off switch in Account and an unsubscribe link with one-click headers in every email.
+
+### Plan and paywall
+
+- **Free for 45 days from sign-up**, every feature. The note reads "You're on the free plan: N days left. Every feature is unlocked until the end of <date>. …"
+- **From day 46 without a plan: read and export only.** The log, the monthly check and saved checks stay readable, and every CSV export and the import preview still work. Writes (add, edit, delete, upload, sample, clear, record a check) get `402 plan_required` with the plan and a checkout button, and no reminder is sent.
+- **The plan:** £19/month, Polar product from `POLAR_PRODUCT_CBAM_MONTHLY` (sandbox unless `POLAR_SERVER=production`). Webhook at `/cbam/api/billing/webhook` with `POLAR_WEBHOOK_SECRET_CBAM`; a live subscription unlocks writes and reminders, and a cancelled one locks them again at period end.
+- All checks are on the server (`requireWrite` in `src/cbam/api.ts`); the page only shows the note and the paywall.
+
+### Run, test
+
+From the repo root:
+
+```sh
+npm run app:cbam:dev       # migrates all three local D1s, serves http://localhost:8789/cbam/
+npm test                   # includes tests/cbam-*.test.ts
+npm run app:cbam:smoke     # throwaway D1 + wrangler pages dev on a free port: built page and CSP, sign up, CSV preview
+                           # and upload, vault result = calculator result, record a check, add/edit/delete a row,
+                           # CSRF and origin, then day 46: reads and exports work, a new check and other writes get 402
+                           # with the £19/month plan, then a password reset by email. Stops everything it started.
+npm run check              # runs everything, including the CBAM smoke
+```
+
+**Day 1 and after the line, by hand.** After `npm run app:cbam:dev` has migrated the local D1s once (stop it with Ctrl+C):
+
+```sh
+npm run app:build && cd apps/app && npx wrangler pages dev dist --port 8789 --binding CBAM_TEST_TODAY=2027-01-04
+```
+
+Open http://localhost:8789/cbam/#/signup, sign up, choose "Try it with fake sample data" (or upload a CSV from the calculator) and record a check: the note says 45 days left. Stop it and start it again with `CBAM_TEST_TODAY=2027-02-18` (day 46): the note says the free days ended, the log, saved checks and exports still work, and "Record this check", "Add an import" or an upload show the paywall. `CBAM_TEST_TODAY` only works on localhost and only changes "today"; saved-check times are the real clock. Chromium or Firefox; Safari drops the `__Host-cbam_sid` cookie on plain http (see the Short-lets note above). Without `RESEND_API_KEY`, password-reset emails are printed to the `wrangler pages dev` console; reminder emails come only from the reminder Worker, which logs "mail not configured" and counts each digest as failed (the reminder logic is covered by `tests/cbam-api.test.ts` with a fake mailer); without Polar settings the plan shows as not available to buy yet.
+
+### Deploy (needs the owner's go; not done)
+
+1. `npx wrangler d1 create cbam_app`, then paste the id into the `CBAM_DB` block of `apps/app/wrangler.toml` **and** `workers/reminders/wrangler.toml`.
+2. `cd apps/app && npx wrangler d1 migrations apply cbam_app --remote`.
+3. In Polar (sandbox first): create a £19/month product and a webhook endpoint for `https://app.plainlab.dev/cbam/api/billing/webhook` (subscription events). Set `POLAR_PRODUCT_CBAM_MONTHLY` (Pages and Worker) and the secret `POLAR_WEBHOOK_SECRET_CBAM` (Pages).
+4. Redeploy the `plainlab-app` Pages project and the reminder Worker (`RESEND_API_KEY` is already a secret there once set).

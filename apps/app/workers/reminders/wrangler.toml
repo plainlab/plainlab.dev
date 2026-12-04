@@ -21,6 +21,12 @@ database_name = "shortlets_app"
 database_id = "00000000-0000-0000-0000-000000000001" # placeholder: the same id as apps/app/wrangler.toml
 migrations_dir = "../../migrations/short-lets"
 
+[[d1_databases]]
+binding = "CBAM_DB"
+database_name = "cbam_app"
+database_id = "00000000-0000-0000-0000-000000000002" # placeholder: the same id as apps/app/wrangler.toml
+migrations_dir = "../../migrations/cbam"
+
 [vars]
 APP_URL = "https://app.plainlab.dev"
 MAIL_FROM = "PlainLab <no-reply@mail.plainlab.dev>"
@@ -30,3 +36,5 @@ MAIL_DAILY_LIMIT = "50"
 # Short-lets reminders follow each host's plan (free: 1 property). Set POLAR_PRODUCT_SL_5_MONTHLY,
 # POLAR_PRODUCT_SL_5_YEARLY and POLAR_PRODUCT_SL_20_MONTHLY here to the same product IDs as the Pages
 # project. Without them, a host with a live subscription gets reminders for up to 20 properties.
+# CBAM Records reminders go on the 1st of each month (UK date) to accounts in the 45-day free period or
+# with a live plan. Set POLAR_PRODUCT_CBAM_MONTHLY here too; without it, any live subscription counts.

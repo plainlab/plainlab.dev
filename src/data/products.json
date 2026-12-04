@@ -1,5 +1,5 @@
 {
-  "$comment": "Every PlainLab product, in one place. The home page cards, the footer, the 404 page, the sitemap (via hidden/retired) and docs/_redirects are built from this file. See README > Add a product.",
+  "$comment": "Every PlainLab product, in one place. The home page (Products cards and the compact Experiments list), the 404 page, the sitemap (via hidden/retired) and docs/_redirects are built from this file. Entries with an \"app\" also get a card on the app.plainlab.dev sign-in page (apps/app/scripts/launcher.mjs), and a tool page's <!--@start-free {\"product\": id}--> renders its Start free and Sign in links and plan from app.signup, app.signin and app.plan. Plan wording follows each product's mvp-spec.md \"Paywall rule\". See README > Add a product.",
   "products": [
     {
       "id": "mergram",
@@ -29,41 +29,85 @@
       "id": "rra",
       "name": "RRA Register Tracker",
       "status": "experiment",
-      "stage": "waitlist",
+      "stage": "free",
       "order": 30,
       "url": "/rra/",
-      "market": "UK · letting agents",
-      "highlight": "Landlords register by 14 Nov 2027",
-      "tagline": "For letting agents in England: each landlord's registration window, region by region, in one list.",
-      "source": { "label": "GOV.UK guidance for landlords", "url": "https://www.gov.uk/guidance/register-your-rental-property-service-guidance-for-landlords" },
-      "linkText": "About the RRA Register Tracker"
+      "market": "UK letting agents",
+      "tagline": "Every landlord's registration window in one list, for letting agents in England.",
+      "linkText": "About the RRA Register Tracker",
+      "app": {
+        "name": "RRA Register Tracker",
+        "path": "/rra/",
+        "oneLine": "For letting agents: each landlord's registration window, properties and chase list in one place.",
+        "signup": "/rra/signup",
+        "signin": "/rra/",
+        "plan": {
+          "free": [
+            "Every feature for 14 days, with no property limit.",
+            "Then free for up to 5 active properties."
+          ],
+          "prices": [
+            "£29/month for up to 150 properties",
+            "£49/month for up to 600 properties"
+          ]
+        }
+      }
     },
     {
       "id": "short-lets",
       "name": "Short-let register and licence tracker",
       "status": "experiment",
-      "stage": "waitlist",
+      "stage": "free",
       "order": 40,
       "url": "/short-lets/",
-      "market": "UK · short-let hosts",
-      "highlight": "England register expected March 2027",
-      "tagline": "Updates on England's planned short-let register, and licence renewal reminders for hosts in Scotland.",
-      "source": { "label": "GOV.UK holiday-let guidance", "url": "https://www.gov.uk/guidance/letting-out-a-self-catering-holiday-home-in-england-rules-and-regulations" },
-      "linkText": "About the short-let tracker"
+      "market": "UK short-let hosts",
+      "tagline": "England's planned short-let register, and licence renewal reminders in Scotland.",
+      "linkText": "About the short-let tracker",
+      "app": {
+        "name": "Short-lets",
+        "path": "/short-lets/",
+        "oneLine": "For hosts: your licence and certificate dates, with reminder emails before they're due.",
+        "signup": "/short-lets/#/signup",
+        "signin": "/short-lets/#/signin",
+        "plan": {
+          "free": [
+            "Every feature for 14 days, with no property limit.",
+            "Then free for 1 property, with every feature and its reminders."
+          ],
+          "prices": [
+            "£9/month or £79/year for up to 5 properties",
+            "£19/month for up to 20 properties"
+          ]
+        }
+      }
     },
     {
       "id": "cbam",
       "name": "UK CBAM threshold tracker",
       "mark": "C",
       "status": "experiment",
-      "stage": "waitlist",
+      "stage": "free",
       "order": 50,
       "url": "/cbam/",
-      "market": "UK · importers",
-      "highlight": "Monthly £50,000 check from 1 Jan 2027",
-      "tagline": "For UK importers: a monthly reminder to check your last 12 months of CBAM goods imports against the threshold.",
-      "source": { "label": "HMRC guidance", "url": "https://www.gov.uk/guidance/work-out-the-date-youll-need-to-register-for-carbon-border-adjustment-mechanism-cbam" },
-      "linkText": "About the CBAM tracker"
+      "market": "UK importers",
+      "tagline": "A monthly check of your last 12 months of CBAM goods imports against the threshold.",
+      "linkText": "About the CBAM tracker",
+      "app": {
+        "name": "CBAM Records",
+        "path": "/cbam/",
+        "oneLine": "For importers: a log of your CBAM goods imports and a saved record of each threshold check.",
+        "signup": "/cbam/#/signup",
+        "signin": "/cbam/#/signin",
+        "plan": {
+          "free": [
+            "The threshold calculator is free, with no limit and no account.",
+            "CBAM Records is free for the first 45 days."
+          ],
+          "prices": [
+            "CBAM Records: £19/month"
+          ]
+        }
+      }
     }
   ]
 }

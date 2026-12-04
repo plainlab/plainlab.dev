@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-nocheck: plain JS build script; type-checked JS is limited to src/cbam (tsconfig checkJs).
 // Writes migrations/rra/0002_councils.sql from src/data/councils-to-regions.json (GOV.UK's
 // "Regions of England and their local councils", converted by Vega). tests/councils.test.ts fails
 // if the two drift apart. Run: npm run app:councils

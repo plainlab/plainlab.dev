@@ -15,15 +15,15 @@
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/outfit-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/site.css?v=6ebd5dc5">
-<script src="/assets/forms.js?v=df366d9d" defer></script>
+<link rel="stylesheet" href="/assets/site.css?v=37992704">
+<script src="/assets/forms.js?v=82e39e86" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
 <header class="top">
   <div class="wrap">
     <a class="logo" href="/"><img class="logo-mark" src="/favicon.svg" width="24" height="24" alt=""><span class="wordmark">Plain<span class="wordmark-lab">Lab</span></span></a>
-    <nav class="nav" aria-label="Main"><ul><li><a href="/#products">Products</a></li><li><a href="/#experiments">Experiments</a></li><li><a href="mailto:hi@plainlab.dev">Contact</a></li></ul></nav>
+    <nav class="nav" aria-label="Main"><ul><li><a href="/#products">Products</a></li><li><a href="/#experiments">Experiments</a></li><li><a href="mailto:hi@plainlab.dev">Contact</a></li><li><a href="https://app.plainlab.dev/" class="nav-signin">Sign in</a></li></ul></nav>
   </div>
 </header>
 <main id="main">
@@ -31,7 +31,7 @@
   <div class="wrap">
     <p class="kicker">PlainLab</p>
     <h1>Small, focused software tools.</h1>
-    <p class="lede">PlainLab is an independent studio. We build small tools that each do one job, plainly. Mergram and GlowingFables are live. Alongside them we run experiments: we put a new idea in front of people early, often as a simple page or a waitlist, and keep building only the ones people use.</p>
+    <p class="lede">PlainLab is an independent studio. We build small tools that each do one job, plainly. Mergram and GlowingFables are live; alongside them we test a few early ideas.</p>
     <div class="actions">
       <a class="btn" href="#products">See our products</a>
       <a class="btn btn-line" href="mailto:hi@plainlab.dev">Email hi@plainlab.dev</a>
@@ -67,34 +67,28 @@
 <section class="band" id="experiments" aria-labelledby="experiments-title">
   <div class="wrap">
     <h2 id="experiments-title">Experiments</h2>
-    <p class="lede">Early ideas we're testing. Some will grow into products and some will stop. Where there's a waitlist, join it and we'll email you when there's something to try.</p>
-    <ul class="cards grid">
-      <li class="card card-experiment">
-        <div class="card-top"><span class="card-mark" aria-hidden="true">R</span><span class="badge badge-experiment">Experiment · waitlist</span></div>
-        <p class="for">UK · letting agents</p>
-        <h3><a href="/rra/">RRA Register Tracker</a></h3>
-        <p class="date">Landlords register by 14 Nov 2027</p>
-        <p>For letting agents in England: each landlord's registration window, region by region, in one list.</p>
-        <p class="src">Source: <a href="https://www.gov.uk/guidance/register-your-rental-property-service-guidance-for-landlords" rel="noopener">GOV.UK guidance for landlords</a></p>
-        <p class="more"><a href="/rra/">About the RRA Register Tracker</a></p>
+    <p class="lede">Early ideas we're testing. Some will grow into products and some will stop. Each one's page has the details.</p>
+    <ul class="rows">
+      <li class="row">
+        <div class="row-main">
+          <h3><a href="/rra/">RRA Register Tracker</a></h3>
+          <p>Every landlord's registration window in one list, for letting agents in England.</p>
+        </div>
+        <p class="row-meta"><span class="pill">UK letting agents</span><span class="badge badge-experiment">Experiment · free to try</span></p>
       </li>
-      <li class="card card-experiment">
-        <div class="card-top"><span class="card-mark" aria-hidden="true">S</span><span class="badge badge-experiment">Experiment · waitlist</span></div>
-        <p class="for">UK · short-let hosts</p>
-        <h3><a href="/short-lets/">Short-let register and licence tracker</a></h3>
-        <p class="date">England register expected March 2027</p>
-        <p>Updates on England's planned short-let register, and licence renewal reminders for hosts in Scotland.</p>
-        <p class="src">Source: <a href="https://www.gov.uk/guidance/letting-out-a-self-catering-holiday-home-in-england-rules-and-regulations" rel="noopener">GOV.UK holiday-let guidance</a></p>
-        <p class="more"><a href="/short-lets/">About the short-let tracker</a></p>
+      <li class="row">
+        <div class="row-main">
+          <h3><a href="/short-lets/">Short-let register and licence tracker</a></h3>
+          <p>England's planned short-let register, and licence renewal reminders in Scotland.</p>
+        </div>
+        <p class="row-meta"><span class="pill">UK short-let hosts</span><span class="badge badge-experiment">Experiment · free to try</span></p>
       </li>
-      <li class="card card-experiment">
-        <div class="card-top"><span class="card-mark" aria-hidden="true">C</span><span class="badge badge-experiment">Experiment · waitlist</span></div>
-        <p class="for">UK · importers</p>
-        <h3><a href="/cbam/">UK CBAM threshold tracker</a></h3>
-        <p class="date">Monthly £50,000 check from 1 Jan 2027</p>
-        <p>For UK importers: a monthly reminder to check your last 12 months of CBAM goods imports against the threshold.</p>
-        <p class="src">Source: <a href="https://www.gov.uk/guidance/work-out-the-date-youll-need-to-register-for-carbon-border-adjustment-mechanism-cbam" rel="noopener">HMRC guidance</a></p>
-        <p class="more"><a href="/cbam/">About the CBAM tracker</a></p>
+      <li class="row">
+        <div class="row-main">
+          <h3><a href="/cbam/">UK CBAM threshold tracker</a></h3>
+          <p>A monthly check of your last 12 months of CBAM goods imports against the threshold.</p>
+        </div>
+        <p class="row-meta"><span class="pill">UK importers</span><span class="badge badge-experiment">Experiment · free to try</span></p>
       </li>
     </ul>
   </div>
@@ -104,12 +98,11 @@
   <div class="wrap">
     <h2 id="how-title">How we work</h2>
     <ul class="list-plain prose">
-      <li><strong>One job per tool.</strong> Small tools that do one thing, not a platform to move to.</li>
-      <li><strong>Test before we build.</strong> An experiment starts small. It becomes a product only when people use it.</li>
-      <li><strong>Sources first.</strong> Every fact on our pages links to the page it comes from. If we can't source something, we leave it out.</li>
-      <li><strong>Not advice.</strong> Our tools help you keep track. For what a rule means for you, check the official guidance or ask an adviser.</li>
+      <li><strong>One job per tool.</strong> Small tools, not a platform to move to.</li>
+      <li><strong>Test before we build.</strong> An experiment becomes a product only when people use it.</li>
+      <li><strong>Sources first.</strong> Every fact on our pages links to where it comes from.</li>
+      <li><strong>Not advice.</strong> Our tools help you keep track; for what a rule means for you, check the official guidance.</li>
     </ul>
-    <p>Questions, or an idea for a tool? Email <a href="mailto:hi@plainlab.dev">hi@plainlab.dev</a>.</p>
   </div>
 </section>
 </main>
@@ -117,15 +110,11 @@
   <div class="wrap">
     <p><span class="wordmark">Plain<span class="wordmark-lab">Lab</span></span> is an independent studio building small, focused software tools.</p>
     <ul>
-      <li><a href="/">Home</a></li>
-      <li><a href="https://mergram.com" rel="noopener">Mergram</a></li>
-      <li><a href="https://glowingfables.com" rel="noopener">GlowingFables</a></li>
-      <li><a href="/rra/">RRA Register Tracker</a></li>
-      <li><a href="/short-lets/">Short-let register and licence tracker</a></li>
-      <li><a href="/cbam/">UK CBAM threshold tracker</a></li>
+      <li><a href="/#products">Products</a></li>
+      <li><a href="/#experiments">Experiments</a></li>
       <li><a href="/privacy/">Privacy</a></li>
       <li><a href="/terms/">Terms</a></li>
-      <li><a href="mailto:hi@plainlab.dev">hi@plainlab.dev</a></li>
+      <li><a href="mailto:hi@plainlab.dev">Contact</a></li>
     </ul>
     <p>Our UK tools give general information, not legal or tax advice, and are not affiliated with GOV.UK, HMRC or any council. This site uses no cookies or trackers.</p>
   </div>

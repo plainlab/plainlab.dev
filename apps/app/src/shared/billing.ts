@@ -4,11 +4,13 @@
 // The rule: every feature, with no limit, for the first 14 days from sign-up. After that a free
 // allowance (RRA: 5 active properties; short-lets: 1 property) unless a Polar plan is live. Existing
 // data always stays readable, editable and exportable; only adding beyond the limit needs a plan.
+// CBAM Records has its own rule (45 days, then read and export only without a plan): see src/cbam/plan.ts.
 
 import { addDays, daysBetween, formatShortDate, type ISODate } from "./dates";
 import { fail, json } from "./http";
 import { createCheckout, customerPortalUrl, LIVE_STATUSES, parseSubscriptionEvent, PolarError, verifySignature, type PolarEnv } from "./polar";
 
+/** The default trial length; an app can set its own (BillingApp.trialDays). */
 export const TRIAL_DAYS = 14;
 
 export interface Plan {
@@ -25,8 +27,10 @@ export interface Plan {
 
 export interface BillingApp {
   /** Sent to Polar as checkout metadata `app`, and checked on webhooks. */
-  app: "rra" | "short-lets";
+  app: "rra" | "short-lets" | "cbam";
   product: string;
+  /** Days from sign-up with every feature unlocked (default TRIAL_DAYS). */
+  trialDays?: number;
   plans: Plan[];
   freeLimit: number;
   /** "active properties" or "properties", for messages. */
@@ -62,6 +66,22 @@ export const SHORTLETS_BILLING: BillingApp = {
   unit: "properties",
   unitOne: "property",
   accountPath: "/short-lets/#/account",
+};
+
+/**
+ * CBAM Records (the vault). Its one plan unlocks writing (log changes, new saved checks, reminders); a
+ * plan "limit" of 1 and a free allowance of 0 express "on" and "off" for the shared code. The rule
+ * itself is in src/cbam/plan.ts.
+ */
+export const CBAM_BILLING: BillingApp = {
+  app: "cbam",
+  product: "CBAM Records",
+  trialDays: 45,
+  plans: [{ id: "cbam_month", name: "CBAM Records, monthly", limit: 1, pricePence: 1900, interval: "month", productEnv: "POLAR_PRODUCT_CBAM_MONTHLY" }],
+  freeLimit: 0,
+  unit: "vaults",
+  unitOne: "vault",
+  accountPath: "/cbam/#/account",
 };
 
 /** Any app env: Polar settings plus the POLAR_PRODUCT_* variables, read by name. */
@@ -104,7 +124,7 @@ export function entitlement(app: BillingApp, env: BillingEnv, trialStartedOn: IS
     if (!p || !LIVE_STATUSES.has(s.status) || (plan && plan.limit >= p.limit)) continue;
     plan = { id: p.id, name: p.name, limit: p.limit, status: s.status, renews_on: s.current_period_end?.slice(0, 10) ?? null, cancels_at_period_end: !!s.cancel_at_period_end };
   }
-  const ends = addDays(trialStartedOn, TRIAL_DAYS);
+  const ends = addDays(trialStartedOn, app.trialDays ?? TRIAL_DAYS);
   const left = Math.max(0, daysBetween(today, ends));
   const base = { free_limit: app.freeLimit, trial_started_on: trialStartedOn, trial_ends_on: ends, trial_days_left: left, plan };
   if (plan) return { ...base, phase: "paid", limit: plan.limit };
@@ -203,7 +223,7 @@ export const MAX_WEBHOOK_BYTES = 1_000_000;
 
 /**
  * Polar's subscription webhooks. The signature is checked against this app's secret before anything
- * is read; a webhook ID seen before is acknowledged and skipped; an event older than the stored
+ * is read; a webhook ID already applied is acknowledged and skipped; an event older than the stored
  * subscription is ignored; events for another PlainLab app (same Polar organisation) are acknowledged
  * and ignored. `accountExists` checks the account in this app's database.
  */
@@ -230,29 +250,36 @@ export async function handleWebhook(
   }
   const webhookId = request.headers.get("webhook-id")!.slice(0, 200);
   const type = String((payload as { type?: unknown })?.type ?? "").slice(0, 100);
-  const first = await db.prepare("INSERT OR IGNORE INTO billing_events (webhook_id, type, received_at) VALUES (?, ?, ?) RETURNING webhook_id").bind(webhookId, type, now).first();
-  if (!first) return json(202, { ok: true, duplicate: true });
+  if (await db.prepare("SELECT 1 FROM billing_events WHERE webhook_id = ?").bind(webhookId).first()) return json(202, { ok: true, duplicate: true });
+  // The event is recorded only together with its effect (one transaction below), so a delivery that
+  // fails half-way leaves no trace and Polar's retry applies it. Two deliveries at once both apply the
+  // same idempotent upsert.
+  const record = db.prepare("INSERT OR IGNORE INTO billing_events (webhook_id, type, received_at) VALUES (?, ?, ?)").bind(webhookId, type, now);
+  const ignore = async (why: string) => {
+    await record.run();
+    return json(202, { ok: true, ignored: why });
+  };
 
   const ev = parseSubscriptionEvent(payload);
-  if (!ev) return json(202, { ok: true, ignored: "not a subscription event" });
+  if (!ev) return ignore("not a subscription event");
   // Later events can lack metadata in principle; fall back to the account already linked to this subscription.
   let accountId = ev.app === app.app ? ev.accountId : null;
   if (accountId === null && ev.app === null) {
     const known = await db.prepare("SELECT account_id FROM subscriptions WHERE id = ?").bind(ev.subscriptionId).first<{ account_id: number }>();
     accountId = known?.account_id ?? null;
   }
-  if (accountId === null || !(await accountExists(accountId))) return json(202, { ok: true, ignored: "not for this app" });
+  if (accountId === null || !(await accountExists(accountId))) return ignore("not for this app");
 
-  await db
-    .prepare(
+  await db.batch([
+    db.prepare(
       `INSERT INTO subscriptions (id, account_id, customer_id, product_id, status, current_period_end, cancel_at_period_end, modified_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET customer_id = excluded.customer_id, product_id = excluded.product_id, status = excluded.status,
          current_period_end = excluded.current_period_end, cancel_at_period_end = excluded.cancel_at_period_end,
          modified_at = excluded.modified_at, updated_at = excluded.updated_at
        WHERE excluded.modified_at >= subscriptions.modified_at`,
-    )
-    .bind(ev.subscriptionId, accountId, ev.customerId, ev.productId, ev.status, ev.currentPeriodEnd, ev.cancelAtPeriodEnd ? 1 : 0, ev.modifiedAt, now)
-    .run();
+    ).bind(ev.subscriptionId, accountId, ev.customerId, ev.productId, ev.status, ev.currentPeriodEnd, ev.cancelAtPeriodEnd ? 1 : 0, ev.modifiedAt, now),
+    record,
+  ]);
   return json(200, { ok: true });
 }

@@ -1,0 +1,45 @@
+/* app.plainlab.dev/ sign-in page. PlainLab brand: Outfit headings, "Plain" in ink and "Lab" in teal #0D9488,
+   logo teal #14B8A6, teal-700 #0F766E buttons and links. The font and favicon are copied in by scripts/build.mjs. */
+@font-face { font-family: "Outfit"; src: url("/assets/fonts/outfit-latin-wght.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+:root {
+  --paper: #ffffff; --paper-2: #f6f5f1; --brand: #14b8a6; --brand-ink: #0d9488;
+  --ink: #1c1917; --muted: #57534e; --line: #d6d3d1;
+  --accent: #0f766e; --accent-dark: #115e59; --accent-soft: #f0fdfa; --focus: #b45309;
+  --radius: 10px;
+  --font-brand: "Outfit", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 1rem/1.55 var(--font); color: var(--ink); background: var(--paper-2); overflow-wrap: break-word; min-height: 100vh; display: flex; flex-direction: column; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:hover { color: var(--accent-dark); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
+.wrap { width: 100%; max-width: 720px; margin: 0 auto; padding: 0 20px; }
+.top { background: var(--paper); border-bottom: 1px solid var(--line); }
+.top .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-top: 14px; padding-bottom: 14px; }
+.logo { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+.wordmark { font-family: var(--font-brand); font-weight: 700; font-size: 1.35rem; color: var(--ink); letter-spacing: -0.01em; }
+.wordmark .lab { color: var(--brand-ink); }
+.back { font-weight: 600; display: inline-block; padding: 10px 0; }
+main.wrap { flex: 1; padding-top: 40px; padding-bottom: 40px; }
+h1 { font-family: var(--font-brand); font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.2rem); line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 8px; }
+.lede { font-size: 1.1rem; margin: 0 0 24px; }
+.small { font-size: 0.92rem; color: var(--muted); margin: 20px 0 0; }
+.apps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.app { display: grid; grid-template-columns: auto 1fr; gap: 12px 14px; align-items: start; background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--brand); border-radius: var(--radius); padding: 16px 18px; text-decoration: none; color: var(--ink); }
+.app:hover { border-color: var(--accent); border-left-color: var(--brand); color: var(--ink); }
+.app:hover .app-go { background: var(--accent-dark); }
+.app-mark { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-family: var(--font-brand); font-weight: 800; font-size: 1.25rem; }
+.app-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.app-name { font-family: var(--font-brand); font-weight: 700; font-size: 1.15rem; color: var(--accent); }
+.app-line { color: var(--muted); }
+.app-go { grid-column: 1 / -1; justify-self: start; background: var(--accent); color: #fff; font-weight: 700; border-radius: var(--radius); padding: 8px 16px; }
+.foot { border-top: 1px solid var(--line); background: var(--paper); font-size: 0.93rem; }
+.foot .wrap { display: flex; flex-wrap: wrap; gap: 6px 18px; padding-top: 18px; padding-bottom: 18px; }
+.foot a { color: var(--ink); }
+@media (min-width: 560px) {
+  .app { grid-template-columns: auto 1fr auto; gap: 6px 16px; align-items: center; }
+  .app-mark { width: 44px; height: 44px; }
+  .app-go { grid-column: auto; justify-self: end; }
+}

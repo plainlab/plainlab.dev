@@ -10,6 +10,7 @@
 //  3. Day 15: restarts the server on the same local D1 with "today" 14 days later, so the trial is
 //     over: the free-plan note, adding up to 5 active properties, then the paywall on the 6th, while
 //     existing properties stay editable and exportable.
+// Also: the sign-in page at / and noindex (meta tag and X-Robots-Tag) on pages, assets and every app's API.
 // Stops the server and Chrome at the end. Leaves nothing running or on disk.
 // Chrome: $CHROME_PATH, else Google Chrome or Playwright's Chromium. RRA_SMOKE_BROWSER=0 skips part 2.
 // SMOKE_VERBOSE=1 logs each step; SMOKE_SHOTS=<dir> saves a full-page screenshot of every checked page.
@@ -607,8 +608,26 @@ async function drive(cdp, tmp) {
   ok(expected.every((p) => pagesChecked.has(p)), `every page was checked (missing ${expected.filter((p) => !pagesChecked.has(p)).join(", ")})`);
 }
 
+// The sign-in page at / and noindex everywhere: the <meta> tag on the sign-in page and on one page of each
+// app, and the X-Robots-Tag header on those, on static assets and on each app's API (Functions) responses.
+async function launcherAndNoindexChecks() {
+  const home = await fetch(`${BASE}/`);
+  const html = await home.text();
+  ok(home.status === 200 && html.includes("<h1>Sign in to PlainLab</h1>"), `sign-in page at / (got ${home.status})`);
+  const cards = [...html.matchAll(/<a class="app" href="([^"]+)">/g)].map((m) => m[1]);
+  ok(JSON.stringify(cards) === JSON.stringify(["/rra/", "/short-lets/", "/cbam/"]), `sign-in page has a card for each app (got ${cards.join(", ")})`);
+  ok(html.includes('href="https://plainlab.dev/"') && html.includes('<span class="lab">Lab</span>'), "sign-in page links back to plainlab.dev and shows the wordmark");
+  for (const [url, page] of [["/", true], ["/rra/", true], ["/short-lets/", true], ["/cbam/", true], ["/assets/launcher.css", false], ["/favicon.svg", false], ["/assets/fonts/outfit-latin-wght.woff2", false], ["/rra/api/meta", false], ["/short-lets/api/meta", false], ["/cbam/api/meta", false], ["/cbam/api/me", false]]) {
+    const res = await fetch(BASE + url);
+    const body = await res.text();
+    ok(res.headers.get("x-robots-tag") === "noindex", `X-Robots-Tag: noindex on ${url} (${res.status}, got ${res.headers.get("x-robots-tag")})`);
+    if (page) ok(/<meta name="robots" content="noindex/.test(body), `<meta name="robots" content="noindex"> on ${url}`);
+  }
+}
+
 try {
   if (!(await ready())) throw new Error(`wrangler pages dev did not start:\n${log}`);
+  await launcherAndNoindexChecks();
   await apiChecks();
   await browserChecks();
 } catch (e) {

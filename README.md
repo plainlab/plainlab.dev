@@ -2,21 +2,22 @@
 
 The PlainLab studio site: a home page listing our products and experiments, one landing page per in-house experiment, privacy and terms. Static HTML built into `docs/`, plus one Cloudflare Pages Function (`POST /api/waitlist`) that stores waitlist sign-ups in a D1 (SQLite) database.
 
-**Nothing is deployed.** No Cloudflare project or D1 database exists yet, and this branch has not been pushed. See [Owner go-ahead list](#owner-go-ahead-list).
+**Nothing is deployed.** No Cloudflare project or D1 database exists yet, and this branch is not merged into `master`. See [Owner go-ahead list](#owner-go-ahead-list).
 
 ## Pages
 
 | Path | What it is | Waitlist project |
 | --- | --- | --- |
-| `/` | Studio home: Products (live) and Experiments, built from `src/data/products.json` | – |
+| `/` | Studio home: Products (live, as cards) and Experiments (a compact list), built from `src/data/products.json` | – |
 | `/rra/` | Renters' Rights Act register tracker | `rra` |
 | `/rra/register-deadlines-by-region/` | GOV.UK registration windows by region | `rra` |
 | `/rra/councils/` | Council licensing pages (Medway stub) | `councils` |
 | `/short-lets/` | England short-let register | `short-lets-england` |
 | `/short-lets/scotland/` | Scotland short-let licence renewals | `short-lets-scotland` |
 | `/cbam/` | UK CBAM threshold tracker | `cbam` |
-| `/privacy/` | Privacy notice (draft) | – |
-| `/terms/` | Terms of use (draft) | – |
+| `/cbam/calculator/` | UK CBAM £50,000 threshold calculator: runs in the browser, data in `localStorage` only. A reminder form (`detail` "calculator: monthly reminder") and, once a monthly check is recorded, the Records vault offer (`detail` "calculator: vault offer 19 GBP per month") | `cbam`, `cbam-vault` |
+| `/privacy/` | Privacy notice | – |
+| `/terms/` | Terms of use | – |
 | `/thanks/` | After a no-JavaScript sign-up (noindex) | – |
 | `/404.html` | Not found (noindex) | – |
 
@@ -29,14 +30,17 @@ src/pages/          page bodies (one HTML fragment per page, with a meta comment
 src/data/           data rendered into pages: products.json (every product) and the RRA region dates
 src/static/         copied as-is: assets/site.css, assets/forms.js, _headers, _redirects, favicon, .nojekyll
 scripts/build.mjs   wraps each page in the shared layout, writes docs/, sitemap.xml, robots.txt
-scripts/products.mjs  product list rules and rendering (cards, footer links, redirects)
+scripts/products.mjs  product list rules and rendering (cards, experiment rows, 404 links, redirects)
 server/waitlist.ts  waitlist logic (validation, origin check, honeypot, size cap, rate limit, insert)
 functions/api/      the Pages Function route that calls server/waitlist.ts
 migrations/         D1 schema
 tests/              unit tests (vitest)
 scripts/            check-links.mjs, smoke.mjs, stats.mjs
 docs/               build output (committed, so GitHub Pages can also serve it)
-apps/app/           app.plainlab.dev (RRA Register Tracker API; see apps/app/README.md)
+src/cbam/           CBAM calculator logic (calc, countries, logic, csv, store) + HMRC goods data (see src/cbam/README.md)
+src/static/assets/cbam/  the calculator page's UI module and stylesheet
+scripts/cbam-assets.mjs  copies src/cbam/*.js and the data into docs/assets/cbam/ with hashed imports
+apps/app/           app.plainlab.dev (RRA Register Tracker, Short-lets and CBAM Records apps; see apps/app/README.md)
 ```
 
 No runtime dependencies, no web fonts, no trackers, no third-party scripts, no cookies. The CSP in `src/static/_headers` allows only same-origin scripts, styles and requests.
@@ -57,7 +61,9 @@ No secrets or `.dev.vars` are needed. `wrangler.toml` holds the only settings: `
 npm run build
 ```
 
-Writes `docs/`. The build fails if a page is missing its title or description, has a duplicate title or description, does not have exactly one `<h1>`, uses inline `style=` or contains inline or third-party scripts. It lists any `{{PLACEHOLDER}}` still in a page.
+Writes `docs/`. The build fails if a page is missing its title or description, has a duplicate title or description, does not have exactly one `<h1>`, uses inline `style=` or contains inline or third-party scripts. A page can load its own files with `"styles"` and `"scripts"` in its meta comment (paths under `/assets/`; scripts load as ES modules).
+
+`{{PUBLISH_DATE}}` (the "Last updated" date on privacy and terms) is filled at build time with today's date in London. Set `PUBLISH_DATE=YYYY-MM-DD` to rebuild with a fixed date. The build fails if any other `{{PLACEHOLDER}}` is left in a page.
 
 ## Run locally
 
@@ -75,6 +81,14 @@ npm run preview            # or: npm run preview -- --port 4321
 
 It prints a localhost address and this machine's network addresses (e.g. `http://192.168.x.x:4173/`). Use a network address in browsers that block `localhost`, such as a sandboxed agent browser. If a browser still shows an old copy, add `?t=1` to the address. Stylesheet and script links carry a content hash (`site.css?v=…`), so visitors get the new files after each deploy.
 
+The apps at app.plainlab.dev run on their own (stop each with Ctrl+C; details, and how to see each app on day 1 and after its free days with a pinned "today", in apps/app/README.md):
+
+```sh
+npm run app:dev            # RRA Register Tracker   http://localhost:8789/rra/
+npm run app:shortlets:dev  # Short-lets             http://localhost:8789/short-lets/
+npm run app:cbam:dev       # CBAM Records           http://localhost:8789/cbam/  ("Try it with fake sample data" on the log)
+```
+
 Sign-ups made locally are counted by:
 
 ```sh
@@ -90,7 +104,7 @@ npm run typecheck   # strict TypeScript
 npm run links       # internal links and #anchors, canonicals, sitemap = every indexable page
 npm run links -- --external   # also fetch external links
 npm run smoke       # end-to-end against `wrangler pages dev` with a throwaway database
-npm run check       # all of the above (except --external), in order
+npm run check       # all of the above (except --external), in order, then the three app smoke tests
 ```
 
 The smoke test starts its own server on a free port and stops it at the end. It checks:
@@ -99,7 +113,9 @@ The smoke test starts its own server on a free port and stops it at the end. It 
 - one sign-up per project, a repeat sign-up and the no-JavaScript redirect;
 - rejections: invalid fields, an unknown project, a foreign or missing origin, the honeypot, an oversized body and an unsupported content type;
 - the rate limit;
-- the per-project counts from `npm run stats`.
+- the per-project counts from `npm run stats`;
+- the CBAM calculator: CSP, no inline code, every module it imports (with its `?v=` hash), the 41-row goods list, the CSV template and both sign-up forms' lists and detail tags (`cbam` and `cbam-vault`), and that the vault card is hidden until a check is recorded;
+- privacy and terms: a real "Last updated" date and no placeholder or draft text.
 
 ## Waitlist API
 
@@ -107,7 +123,7 @@ The smoke test starts its own server on a free port and stops it at the end. It 
 
 | Field | Rules |
 | --- | --- |
-| `project` | required: `rra`, `councils`, `short-lets-england`, `short-lets-scotland`, `cbam` |
+| `project` | required: `rra`, `councils`, `short-lets-england`, `short-lets-scotland`, `cbam`, `cbam-vault` |
 | `email` | required, max 254 characters, stored lower-case; the domain must be letters, digits, hyphens and dots (same pattern in `forms.js`, checked by a test) |
 | `consent` | required: `yes` (the checkbox) |
 | `name`, `company`, `detail` | optional, max 100 / 150 / 200 characters |
@@ -123,7 +139,7 @@ The checks run in this order:
 5. The fields are validated (400).
 6. Each IP may post `RATE_LIMIT` times per 10 minutes (429). The IP is stored only as a SHA-256 hash with the date, and those rows are deleted after an hour.
 
-A repeat sign-up for the same project and email gets the same answer as a new one, and no second row is stored.
+A repeat sign-up for the same project and email gets the same answer as a new one, and no second row is stored. Different projects are separate: an email on `cbam` that also asks about the vault gets a second row under `cbam-vault`.
 
 Without JavaScript, the browser checks the required fields first. Success then redirects (303) to `/thanks/?project=…`, and a server-side error redirects back to the project page at `#waitlist-invalid` or `#waitlist-rate`, where CSS (`:target`) shows the message, so no script is needed. Other methods than POST get 405. API responses set their own `no-store`, `nosniff`, `no-referrer` and CSP headers, because `_headers` only covers static files.
 
@@ -135,30 +151,32 @@ Without JavaScript, the browser checks the required fields first. Success then r
 
 ## Add a product
 
-Every product lives in one entry in `src/data/products.json`. The home page cards, the footer, the 404 page, which product pages go in `sitemap.xml`, and the redirects for retired products are all built from it.
+Every product lives in one entry in `src/data/products.json`. The home page lists, the 404 page, which product pages go in `sitemap.xml`, and the redirects for retired products are all built from it. Live products show as cards; experiments show as one compact row each (name, `tagline`, `market` tag, badge), so keep their dates and sources on the tool's own page. The footer is fixed at five studio links (Products, Experiments, Privacy, Terms, Contact; `FOOTER` in `scripts/build.mjs`) and the header has a Sign in link to app.plainlab.dev.
 
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `id` | yes | Short unique id, lowercase with hyphens |
-| `name` | yes | Shown as the card title and in the footer |
+| `name` | yes | Shown as the card or row title and on the 404 page |
 | `status` | yes | `live` (under **Products**), `experiment` (under **Experiments**) or `retired` (not shown) |
 | `order` | yes | Sort order, lowest first |
 | `url` | yes | `https://…` for a product on its own site, or `/folder/` for a page on plainlab.dev |
-| `tagline` | yes | One line saying what it does |
-| `linkText` | yes | Text of the link at the bottom of the card |
-| `detail` | no | A second line |
-| `market` | no | Who it's for, e.g. `UK · letting agents` |
-| `highlight` | no | A dated fact, shown in bold. It needs a `source` |
-| `source` | no | `{ "label": "...", "url": "https://..." }` for that fact |
+| `tagline` | yes | One line saying what it does (keep an experiment's under 100 characters: it's its row text) |
+| `linkText` | yes | Text of the link at the bottom of a card (rows link the name instead) |
+| `detail` | no | A second line (cards only) |
+| `market` | no | Who it's for, e.g. `UK letting agents` (the tag on a row) |
+| `highlight` | no | A dated fact, shown in bold on a card (not on rows). It needs a `source` |
+| `source` | no | `{ "label": "...", "url": "https://..." }` for that fact (cards only) |
 | `logo` | no | Path under `src/static`, e.g. `/assets/logos/name.svg`. Without one, the card shows the first letter of the name, or `mark` if set |
-| `stage` | no | `waitlist` adds "· waitlist" to the badge |
+| `stage` | no | `free` adds "· free to try" to the badge and needs `app.signup`, `app.signin` and `app.plan`; `waitlist` adds "· waitlist" |
 | `hidden` | no | `true` = not listed anywhere. Its pages are still built but get `noindex` and stay out of the sitemap |
 | `redirectTo` | no | For a retired `/folder/` product: where its old URLs go (default `/`) |
+| `app` | no | `{ "name", "path", "oneLine" }`: a card on the app.plainlab.dev sign-in page linking to that app (apps/app/README.md, Sign-in page). For stage `free` also `signup` and `signin` (paths on app.plainlab.dev, e.g. `/cbam/#/signup`) and `plan: { "free": [lines], "prices": [lines] }`, worded as in the product's mvp-spec.md "Paywall rule" |
 
 Common changes, each a one-entry edit followed by `npm run check`:
 
 - **External product:** add an entry with an `https://` URL, plus a logo in `src/static/assets/logos/` if there is one.
 - **New experiment page on plainlab.dev:** add the entry with `url: "/folder/"` and create `src/pages/folder/index.html`. The build fails if the page is missing. For a waitlist, also follow [Adding a project](#adding-a-project).
+- **Open an experiment's app:** set `stage` to `free` with the `app` links and plan above, and put `<!--@start-free {"product": "id"}-->` (Start free and Sign in buttons with a one-line plan) and `<!--@start-free {"product": "id", "section": true}-->` (the band with the free plan and prices, `id="start"`) on its pages. The link check fails if a Start free or Sign in link points at a page or `#/route` the app doesn't have.
 - **Promote an experiment:** change `status` to `live`.
 - **Retire one:** set `status` to `retired`. For a `/folder/` product, its pages are no longer built and `/folder/*` gets a 301 to `redirectTo` in `docs/_redirects`. That works on Cloudflare Pages only; GitHub Pages would show the 404 page. Keep the source folder if you might bring it back. The link check flags any page that still links to it.
 
@@ -193,7 +211,7 @@ npx wrangler d1 execute plainlab_site --remote --json --command "SELECT email, n
 
 Nothing below has been done. Each item needs the owner.
 
-1. **Legal pages.** Fill `{{LEGAL_ENTITY}}`, `{{ADDRESS}}` and `{{PUBLISH_DATE}}` in `src/pages/privacy/index.html` and `src/pages/terms/index.html`. Both pages carry a "Draft, not reviewed by a lawyer" banner: have them reviewed, then remove the banner.
+1. **Legal pages.** Privacy and terms name PlainLab only (no company or address yet, as the owner decided) and get their date at build time. Rebuild on the day you publish so "Last updated" is right. Add the company name and address when there is one.
 2. **Mailbox.** `hi@plainlab.dev` must receive mail before launch. It is the contact, unsubscribe and deletion address.
 3. **Facts.** Re-check the dated facts against their sources on the day you publish: the GOV.UK region dates, the short-let status and the HMRC CBAM wording. Each page shows the date it was checked.
 4. **Cloudflare.** In the Cloudflare account that already holds the plainlab.dev DNS zone, create the D1 database and Pages project (Deploy steps 1–5). Free plan; no paid add-ons are needed.
@@ -201,3 +219,8 @@ Nothing below has been done. Each item needs the owner.
 6. **Git.** Pushing this branch alone does not publish; merging into `master` does. The built site now lives in `docs/`, not the repo root, so if GitHub Pages still serves from `master` / root when you merge, plainlab.dev will show the README or a 404. Do one of these first: switch the domain to Cloudflare Pages (step 5), or set GitHub Pages' source to `master` / `/docs` in the repo settings at the same time as the merge.
 7. **Retention.** Deleting sign-ups after 24 months is manual (query under Data requests); run it at launch and at least monthly after. The rate-limit codes are cleared on each form post, so with no traffic they can outlive the hour; the privacy notice says this.
 8. **Old URLs.** `/privacy.html` and `/terms.html` are redirected by `_redirects` on Cloudflare only. Check whether any app store listing links to the old privacy URL, and update it if so.
+9. **CBAM calculator.** Before `/cbam/calculator/` goes live:
+   - the "Start the vault free" button links to vault sign-up at `https://app.plainlab.dev/cbam/#/signup`, so CBAM Records (`apps/app`, `/cbam/`) must be deployed first (apps/app/README.md, CBAM Records → Deploy);
+   - "Email me instead" posts to the separate `cbam-vault` list; export it with the query under Data requests (`project = 'cbam-vault'`);
+   - ideally have a customs or tax professional read the rules list and the 12-month window, which follows HMRC's worked example.
+10. **CBAM Records vault.** Create the `cbam_app` D1 database and put its id in `apps/app/wrangler.toml` and `apps/app/workers/reminders/wrangler.toml`; in Polar (sandbox first) create the £19/month product and set `POLAR_PRODUCT_CBAM_MONTHLY`, and the webhook secret `POLAR_WEBHOOK_SECRET_CBAM`. Steps in apps/app/README.md, CBAM Records → Deploy.

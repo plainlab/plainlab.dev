@@ -1,12 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { EMAIL_RE, isHoneypotFilled, isProject, originAllowed, parseBody, PROJECTS, validate } from "../server/waitlist";
+import { EMAIL_RE, handleWaitlist, isHoneypotFilled, isProject, originAllowed, parseBody, PROJECTS, validate, type Env } from "../server/waitlist";
 
 const good = { project: "cbam", email: "Name@Example.co.uk ", consent: "yes" };
 
 describe("projects", () => {
-  it("knows the five waitlists", () => {
-    expect(Object.keys(PROJECTS).sort()).toEqual(["cbam", "councils", "rra", "short-lets-england", "short-lets-scotland"]);
+  it("knows the six waitlists, with cbam-vault separate from cbam", () => {
+    expect(Object.keys(PROJECTS).sort()).toEqual(["cbam", "cbam-vault", "councils", "rra", "short-lets-england", "short-lets-scotland"]);
+    expect(isProject("cbam-vault")).toBe(true);
+    const r = validate({ project: "cbam-vault", email: "a@b.co", consent: "yes", detail: "calculator: vault offer 19 GBP per month" });
+    expect(r.ok && r.signup).toMatchObject({ project: "cbam-vault", detail: "calculator: vault offer 19 GBP per month" });
   });
   it("rejects unknown and inherited keys", () => {
     expect(isProject("rra")).toBe(true);
@@ -88,5 +91,62 @@ describe("honeypot", () => {
     expect(isHoneypotFilled({ website: "http://spam" })).toBe(true);
     expect(isHoneypotFilled({ website: "  " })).toBe(false);
     expect(isHoneypotFilled({})).toBe(false);
+  });
+});
+
+// A stand-in for D1 that runs the four statements handleWaitlist uses, with the UNIQUE (project, email)
+// key from migrations/0001_waitlist.sql, so the handler's real INSERT ... ON CONFLICT path is tested.
+function fakeDb() {
+  const waitlist: Array<Record<string, unknown>> = [];
+  let hits: Array<{ key: string; ts: number }> = [];
+  const prepare = (sql: string) => {
+    let args: unknown[] = [];
+    const stmt = {
+      bind: (...a: unknown[]) => { args = a; return stmt; },
+      run: async () => {
+        if (sql.startsWith("DELETE FROM rate_hits")) hits = hits.filter((h) => h.ts >= (args[0] as number));
+        else if (sql.startsWith("INSERT INTO rate_hits")) hits.push({ key: args[0] as string, ts: args[1] as number });
+        else if (sql.startsWith("INSERT INTO waitlist")) {
+          const [project, email, name, company, detail, consent_at] = args;
+          if (!waitlist.some((r) => r.project === project && r.email === email)) waitlist.push({ project, email, name, company, detail, consent_at });
+        } else throw new Error(`fakeDb: unexpected SQL ${sql}`);
+        return { success: true };
+      },
+      first: async () => {
+        if (!sql.startsWith("SELECT COUNT(*) AS n FROM rate_hits")) throw new Error(`fakeDb: unexpected SQL ${sql}`);
+        return { n: hits.filter((h) => h.key === args[0] && h.ts > (args[1] as number)).length };
+      },
+    };
+    return stmt;
+  };
+  return { db: { prepare } as unknown as D1Database, waitlist };
+}
+
+describe("handleWaitlist: the cbam-vault list", () => {
+  const send = (env: Env, body: Record<string, string>) =>
+    handleWaitlist(new Request("https://plainlab.dev/api/waitlist", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://plainlab.dev", "cf-connecting-ip": "203.0.113.9" },
+      body: JSON.stringify(body),
+    }), env);
+
+  it("stores a vault reservation as its own row", async () => {
+    const { db, waitlist } = fakeDb();
+    const res = await send({ DB: db }, { project: "cbam-vault", email: "Buyer@Example.co.uk", consent: "yes", detail: "calculator: vault offer 19 GBP per month" });
+    expect(res.status).toBe(200);
+    expect(waitlist).toEqual([expect.objectContaining({ project: "cbam-vault", email: "buyer@example.co.uk", detail: "calculator: vault offer 19 GBP per month" })]);
+  });
+
+  it("keeps a vault reservation from an email already on the cbam list", async () => {
+    const { db, waitlist } = fakeDb();
+    expect((await send({ DB: db }, { project: "cbam", email: "buyer@example.co.uk", consent: "yes", detail: "calculator: monthly reminder" })).status).toBe(200);
+    expect((await send({ DB: db }, { project: "cbam-vault", email: "BUYER@example.co.uk", consent: "yes", detail: "calculator: vault offer 19 GBP per month" })).status).toBe(200);
+    expect(waitlist.map((r) => [r.project, r.email, r.detail])).toEqual([
+      ["cbam", "buyer@example.co.uk", "calculator: monthly reminder"],
+      ["cbam-vault", "buyer@example.co.uk", "calculator: vault offer 19 GBP per month"],
+    ]);
+    // A repeat on either list still adds nothing and gives the same answer.
+    expect((await send({ DB: db }, { project: "cbam-vault", email: "buyer@example.co.uk", consent: "yes" })).status).toBe(200);
+    expect(waitlist).toHaveLength(2);
   });
 });

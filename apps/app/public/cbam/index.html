@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>PlainLab CBAM Records</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<header class="app-top">
+  <div class="wrap">
+    <a class="logo" href="#/log" aria-label="PlainLab CBAM Records, home">
+      <svg class="logo-mark" viewBox="0 0 256 256" aria-hidden="true" focusable="false"><defs><clipPath id="lm"><path d="M84.1 34h87.8v14.6h-20.5v41L207 209.6c0 7.8-4.9 11.7-14.6 11.7H63.6c-9.7 0-14.6-3.9-14.6-11.7l55.6-120V48.6H84.1V34Z"/></clipPath></defs><rect width="256" height="256" rx="56" fill="#F5F5F0"/><path d="M84.1 34h87.8v14.6h-20.5v41L207 209.6c0 7.8-4.9 11.7-14.6 11.7H63.6c-9.7 0-14.6-3.9-14.6-11.7l55.6-120V48.6H84.1V34Z" fill="#0A0A0A"/><g clip-path="url(#lm)"><path d="M72.4 156.9h111.2l35.1 76.1H37.3l35.1-76.1Z" fill="#14B8A6"/></g></svg>
+      <span><span class="wordmark-plain">Plain</span><span class="wordmark-lab">Lab</span></span>
+      <span class="product">CBAM Records</span>
+    </a>
+    <div class="who" id="who" hidden>
+      <span class="email" id="who-email"></span>
+      <button type="button" class="btn btn-line" data-action="signout">Sign out</button>
+    </div>
+  </div>
+</header>
+<nav class="app-nav" id="nav" aria-label="Main" hidden>
+  <ul>
+    <li><a href="#/log" data-nav="log"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/></svg>Import log</a></li>
+    <li><a href="#/import" data-nav="import"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V3M7 8l5-5 5 5M4 19h16"/></svg>Upload CSV</a></li>
+    <li><a href="#/checks" data-nav="checks"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4h16v16H4z"/><path d="m8 12 3 3 5-6"/></svg>Saved checks</a></li>
+    <li><a href="#/account" data-nav="account"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Account</a></li>
+  </ul>
+</nav>
+<div class="sr" id="live" role="status" aria-live="polite"></div>
+<main id="main" class="wrap" tabindex="-1"><p>Loading…</p><noscript><p>PlainLab CBAM Records needs JavaScript turned on.</p></noscript></main>
+<footer class="foot">
+  <div class="wrap">
+    <p>PlainLab CBAM Records keeps your import log and works out the UK CBAM £50,000 threshold check from what you enter, with the same rules as the <a href="https://plainlab.dev/cbam/calculator/">free calculator</a>. General information, not tax advice.</p>
+    <p><a href="#/terms">Terms</a> · <a href="#/privacy">Privacy notice</a> · <a href="mailto:hi@plainlab.dev">Contact PlainLab</a></p>
+  </div>
+</footer>
+</body>
+</html>

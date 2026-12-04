@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const PROJECTS = ["rra", "councils", "short-lets-england", "short-lets-scotland", "cbam"];
+const PROJECTS = ["rra", "councils", "short-lets-england", "short-lets-scotland", "cbam", "cbam-vault"];
 const args = process.argv.slice(2);
 const asJson = args.includes("--json");
 const where = args.includes("--remote") ? ["--remote"] : ["--local"];

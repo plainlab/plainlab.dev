@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-// @ts-expect-error plain JS build script without types
 import { councilsSql } from "../scripts/councils-sql.mjs";
 import data from "../src/data/councils-to-regions.json";
 

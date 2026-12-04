@@ -15,22 +15,22 @@
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/outfit-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/site.css?v=6ebd5dc5">
-<script src="/assets/forms.js?v=df366d9d" defer></script>
+<link rel="stylesheet" href="/assets/site.css?v=37992704">
+<script src="/assets/forms.js?v=82e39e86" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
 <header class="top">
   <div class="wrap">
     <a class="logo" href="/"><img class="logo-mark" src="/favicon.svg" width="24" height="24" alt=""><span class="wordmark">Plain<span class="wordmark-lab">Lab</span></span></a>
-    <nav class="nav" aria-label="Main"><ul><li><a href="/#products">Products</a></li><li><a href="/#experiments">Experiments</a></li><li><a href="mailto:hi@plainlab.dev">Contact</a></li></ul></nav>
+    <nav class="nav" aria-label="Main"><ul><li><a href="/#products">Products</a></li><li><a href="/#experiments">Experiments</a></li><li><a href="mailto:hi@plainlab.dev">Contact</a></li><li><a href="https://app.plainlab.dev/" class="nav-signin">Sign in</a></li></ul></nav>
   </div>
 </header>
 <nav class="crumbs wrap" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/short-lets/">Short lets</a></li><li><span aria-current="page">Scotland licence renewals</span></li></ol></nav>
 <main id="main">
 <section class="hero">
   <div class="wrap narrow">
-    <span class="tag">Early access / waitlist</span>
+    <span class="tag">Free to try</span>
     <h1>Short-let licence renewals in Scotland</h1>
     <p class="lede">Short-term let licences in Scotland are issued by councils. In Highland, a full licence normally lasts 3 years, and then you apply to renew:</p>
     <div class="quote">
@@ -40,45 +40,39 @@
     <div class="note">
       <p><strong>If your licence was granted in 2023, check its expiry date with your council.</strong> Other councils may set different terms, and the date on your licence is the one that counts.</p>
     </div>
-    <p>We're building a simple renewal tracker: your licence's expiry date, your council's renewal steps and reminders before it ends.</p>
+    <p>Our short-let tracker keeps your licence's expiry date, your council's renewal steps and a renew-by countdown, and emails you a reminder before it ends.</p>
+    <div class="actions">
+      <a class="btn" href="https://app.plainlab.dev/short-lets/#/signup">Start free</a>
+      <a class="btn btn-line" href="https://app.plainlab.dev/short-lets/#/signin">Sign in</a>
+    </div>
+    <p class="plan-line">Every feature for 14 days, with no property limit. Then free for 1 property, with every feature and its reminders. No card to start. <a href="#start">See prices</a>.</p>
   </div>
 </section>
-<section class="band band-alt" id="waitlist" aria-labelledby="waitlist-title">
-  <div class="wrap signup">
-    <div>
-      <p class="kicker">Early access waitlist</p>
-      <h2 id="waitlist-title">Get licence renewal reminders</h2>
-      <p class="lede">Join the waitlist and we'll email you when the renewal tracker is ready to try.</p>
-      <p class="small">We only use your details to email you about Scotland short-let licence renewals. Unsubscribe at any time. See the <a href="/privacy/#waitlist">privacy notice</a>.</p>
+<section class="band band-alt" id="start" aria-labelledby="start-title">
+  <div class="wrap narrow">
+    <h2 id="start-title">Track your licence renewal free</h2>
+    <div class="plan">
+      <div>
+        <h3>Free plan</h3>
+        <ul class="list-plain">
+          <li>Every feature for 14 days, with no property limit.</li>
+          <li>Then free for 1 property, with every feature and its reminders.</li>
+          <li>No card to start.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Paid plans</h3>
+        <ul class="list-plain">
+          <li>£9/month or £79/year for up to 5 properties</li>
+          <li>£19/month for up to 20 properties</li>
+        </ul>
+      </div>
     </div>
-    <form class="form js-waitlist" method="post" action="/api/waitlist" aria-labelledby="waitlist-title">
-      <input type="hidden" name="project" value="short-lets-scotland">
-      <p class="status bad nojs-msg" id="waitlist-invalid" tabindex="-1">Your details weren't sent. Please enter a valid email address and tick the consent box, then try again.</p>
-      <p class="status bad nojs-msg" id="waitlist-rate" tabindex="-1">Too many sign-ups from your connection. Please wait 10 minutes and try again.</p>
-      <div class="field">
-        <label for="wl-email">Email</label>
-        <input type="email" id="wl-email" name="email" autocomplete="email" required maxlength="254">
-      </div>
-      <div class="field">
-        <label for="wl-name">Name <span class="opt">(optional)</span></label>
-        <input type="text" id="wl-name" name="name" autocomplete="name" maxlength="100">
-      </div>
-      <div class="field">
-        <label for="wl-company">Business name <span class="opt">(optional)</span></label>
-        <input type="text" id="wl-company" name="company" autocomplete="organization" maxlength="150">
-      </div>
-      <div class="field">
-        <label for="wl-detail">Your council <span class="opt">(optional)</span></label>
-        <input type="text" id="wl-detail" name="detail" maxlength="200">
-      </div>
-      <div class="hp" aria-hidden="true"><label for="wl-website">Leave this empty</label><input type="text" id="wl-website" name="website" tabindex="-1" autocomplete="off"></div>
-      <div class="check">
-        <input type="checkbox" id="wl-consent" name="consent" value="yes" required>
-        <label for="wl-consent">Email me about Scotland short-let licence renewals: launch news and early access. I can unsubscribe at any time, and I've read the <a href="/privacy/#waitlist">privacy notice</a>.</label>
-      </div>
-      <button type="submit" class="btn">Join the waitlist</button>
-      <div class="status" role="status" aria-live="polite" hidden></div>
-    </form>
+    <div class="actions">
+      <a class="btn" href="https://app.plainlab.dev/short-lets/#/signup">Start free</a>
+      <a class="btn btn-line" href="https://app.plainlab.dev/short-lets/#/signin">Sign in</a>
+    </div>
+    <p class="small">Prices in GBP. Anything you've saved stays readable and exportable on the free plan.</p>
   </div>
 </section>
 </main>
@@ -86,15 +80,11 @@
   <div class="wrap">
     <p><span class="wordmark">Plain<span class="wordmark-lab">Lab</span></span> is an independent studio building small, focused software tools.</p>
     <ul>
-      <li><a href="/">Home</a></li>
-      <li><a href="https://mergram.com" rel="noopener">Mergram</a></li>
-      <li><a href="https://glowingfables.com" rel="noopener">GlowingFables</a></li>
-      <li><a href="/rra/">RRA Register Tracker</a></li>
-      <li><a href="/short-lets/">Short-let register and licence tracker</a></li>
-      <li><a href="/cbam/">UK CBAM threshold tracker</a></li>
+      <li><a href="/#products">Products</a></li>
+      <li><a href="/#experiments">Experiments</a></li>
       <li><a href="/privacy/">Privacy</a></li>
       <li><a href="/terms/">Terms</a></li>
-      <li><a href="mailto:hi@plainlab.dev">hi@plainlab.dev</a></li>
+      <li><a href="mailto:hi@plainlab.dev">Contact</a></li>
     </ul>
     <p>Our UK tools give general information, not legal or tax advice, and are not affiliated with GOV.UK, HMRC or any council. This site uses no cookies or trackers.</p>
   </div>

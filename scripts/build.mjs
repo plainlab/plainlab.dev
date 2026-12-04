@@ -5,28 +5,37 @@
 //   src/pages/404.html           the not-found page
 //   src/static/                  copied as is (assets, favicon, _headers, _redirects, .nojekyll)
 //   src/data/rra-regions.json    the GOV.UK region table, rendered where a page has <!--@rra-regions-->
-//   src/data/products.json       every product: home page cards (<!--@products {"status": ...}-->), footer,
+//   src/data/products.json       every product: home page cards and rows (<!--@products {"status": ...}-->),
 //                                404 links (<!--@product-links-->), hidden/retired pages and _redirects (scripts/products.mjs)
 //   CNAME                        copied to docs/CNAME
 //
+// Optional meta "styles" and "scripts" list extra files under assets/ for that page only (scripts load
+// as ES modules). The CBAM calculator's modules are built into assets/cbam/ (scripts/cbam-assets.mjs).
 // Each page body is wrapped in one layout (head with canonical and Open Graph tags, header, footer).
 // <!--@waitlist {"project": ..., "heading": ..., "intro": ...}--> in a page becomes the waitlist form.
+// <!--@start-free {"product": ...}--> becomes that app's Start free and Sign in buttons; with "section": true,
+// the band with its free plan and prices (scripts/products.mjs, startFreeHtml).
 // Then sitemap.xml (every indexable page) and robots.txt are written.
 // The build fails on: missing meta, duplicate titles or descriptions, not exactly one <h1>,
 // inline style attributes, inline or third-party scripts, and unknown directives.
+//
+// {{PUBLISH_DATE}} becomes the build date in the UK ("4 December 2026"), or PUBLISH_DATE=YYYY-MM-DD
+// when set (to rebuild an exact copy). Any other {{PLACEHOLDER}} left in a page fails the build.
 //
 // Usage: npm run build    (SITE_URL=... overrides https://plainlab.dev)
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
-import { hiddenPrefixes, loadProducts, productLinks, productsHtml, redirectLines, retiredPrefixes, validateProducts } from "./products.mjs";
+import { buildCbamAssets } from "./cbam-assets.mjs";
+import { hiddenPrefixes, loadProducts, productLinks, productsHtml, redirectLines, retiredPrefixes, startFreeHtml, validateProducts } from "./products.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-// Short content hash appended to asset URLs so browsers fetch a fresh copy after each change.
-const assetVersion = (name) => crypto.createHash("sha256").update(fs.readFileSync(path.join(root, "src/static/assets", name))).digest("hex").slice(0, 8);
 const SITE_URL = (process.env.SITE_URL ?? "https://plainlab.dev").replace(/\/$/, "");
 const out = path.join(root, "docs");
+// Short content hash appended to asset URLs so browsers fetch a fresh copy after each change. It hashes
+// the built file in docs/assets, so generated files (assets/cbam/) are versioned too.
+const assetVersion = (name) => crypto.createHash("sha256").update(fs.readFileSync(path.join(out, "assets", name))).digest("hex").slice(0, 8);
 const pagesDir = path.join(root, "src/pages");
 
 // Must match PROJECTS in server/waitlist.ts (tests/build.test.ts checks this).
@@ -36,7 +45,21 @@ export const WAITLISTS = {
   "short-lets-england": "the England short-let register",
   "short-lets-scotland": "Scotland short-let licence renewals",
   cbam: "the UK CBAM threshold tracker",
+  "cbam-vault": "the PlainLab CBAM records vault",
 };
+
+/** The publish date for {{PUBLISH_DATE}}: PUBLISH_DATE (YYYY-MM-DD) if set, else today in London. */
+export function publishDate(env = process.env, now = new Date()) {
+  const set = env.PUBLISH_DATE?.trim();
+  if (set) {
+    const d = new Date(`${set}T00:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(set) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== set)
+      throw new Error(`PUBLISH_DATE must be YYYY-MM-DD, got "${set}"`);
+    return longDate(set);
+  }
+  return now.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" });
+}
+let PUBLISH = "";
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const longDate = (iso) =>
@@ -113,13 +136,23 @@ const NAV = [
   ["/#products", "Products"],
   ["/#experiments", "Experiments"],
   ["mailto:hi@plainlab.dev", "Contact"],
+  ["https://app.plainlab.dev/", "Sign in"],
+];
+
+// The footer stays at five links; each tool's page is reached from the home page's lists (and the sitemap).
+export const FOOTER = [
+  ["/#products", "Products"],
+  ["/#experiments", "Experiments"],
+  ["/privacy/", "Privacy"],
+  ["/terms/", "Terms"],
+  ["mailto:hi@plainlab.dev", "Contact"],
 ];
 
 let PRODUCTS = [];
 
 function layout(meta, body, route) {
   const url = SITE_URL + route;
-  const nav = NAV.map(([href, label]) => `<li><a href="${href}">${label}</a></li>`).join("");
+  const nav = NAV.map(([href, label]) => `<li><a href="${href}"${href.startsWith("https://") ? ' class="nav-signin"' : ""}>${label}</a></li>`).join("");
   const crumbs = meta.crumbs
     ? `<nav class="crumbs wrap" aria-label="Breadcrumb"><ol>${meta.crumbs
         .map(([label, href], i, all) => (i === all.length - 1 ? `<li><span aria-current="page">${esc(label)}</span></li>` : `<li><a href="${href}">${esc(label)}</a></li>`))
@@ -143,8 +176,8 @@ ${meta.noindex ? '<meta name="robots" content="noindex">\n' : ""}<link rel="cano
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/outfit-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css?v=${assetVersion("site.css")}">
-<script src="/assets/forms.js?v=${assetVersion("forms.js")}" defer></script>
-</head>
+${(meta.styles ?? []).map((f) => `<link rel="stylesheet" href="/assets/${f}?v=${assetVersion(f)}">\n`).join("")}<script src="/assets/forms.js?v=${assetVersion("forms.js")}" defer></script>
+${(meta.scripts ?? []).map((f) => `<script type="module" src="/assets/${f}?v=${assetVersion(f)}"></script>\n`).join("")}</head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
 <header class="top">
@@ -160,11 +193,7 @@ ${body.trim()}
   <div class="wrap">
     <p><span class="wordmark">Plain<span class="wordmark-lab">Lab</span></span> is an independent studio building small, focused software tools.</p>
     <ul>
-      <li><a href="/">Home</a></li>
-      ${productLinks(PRODUCTS).join("\n      ")}
-      <li><a href="/privacy/">Privacy</a></li>
-      <li><a href="/terms/">Terms</a></li>
-      <li><a href="mailto:hi@plainlab.dev">hi@plainlab.dev</a></li>
+      ${FOOTER.map(([href, label]) => `<li><a href="${href}">${label}</a></li>`).join("\n      ")}
     </ul>
     <p>Our UK tools give general information, not legal or tax advice, and are not affiliated with GOV.UK, HMRC or any council. This site uses no cookies or trackers.</p>
   </div>
@@ -200,7 +229,11 @@ function render(file, hidden = []) {
     .replace(/<!--@waitlist\s+([\s\S]*?)-->/g, (_, j) => waitlistHtml(JSON.parse(j)))
     .replace(/<!--@rra-regions-->/g, () => regionsHtml())
     .replace(/<!--@products\s+([\s\S]*?)-->/g, (_, j) => productsHtml(PRODUCTS, JSON.parse(j)))
-    .replace(/<!--@product-links-->/g, () => productLinks(PRODUCTS).join("\n      "));
+    .replace(/<!--@start-free\s+([\s\S]*?)-->/g, (_, j) => startFreeHtml(PRODUCTS, JSON.parse(j)))
+    .replace(/<!--@product-links-->/g, () => productLinks(PRODUCTS).join("\n      "))
+    .replaceAll("{{PUBLISH_DATE}}", PUBLISH);
+  const left = [...new Set(body.match(/\{\{[A-Z_]+\}\}/g) ?? [])];
+  if (left.length) throw new Error(`${name}: placeholder ${left.join(", ")} left in the page`);
   const unknown = body.match(/<!--@[\w-]+/);
   if (unknown) throw new Error(`${name}: unknown directive ${unknown[0]}`);
   const html = layout(meta, body, route);
@@ -212,9 +245,11 @@ function render(file, hidden = []) {
 }
 
 export function build() {
+  PUBLISH = publishDate();
   fs.rmSync(out, { recursive: true, force: true });
   fs.cpSync(path.join(root, "src/static"), out, { recursive: true });
   fs.copyFileSync(path.join(root, "CNAME"), path.join(out, "CNAME"));
+  buildCbamAssets(root, out);
 
   PRODUCTS = validateProducts(loadProducts(root), { staticDir: path.join(root, "src/static") });
   const retired = retiredPrefixes(PRODUCTS);
@@ -253,9 +288,5 @@ export function build() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { pages, indexable } = build();
-  for (const p of pages) {
-    const left = [...new Set(p.html.match(/\{\{[A-Z_]+\}\}/g) ?? [])];
-    if (left.length) console.log(`Placeholders on ${p.route}: ${left.join(", ")}`);
-  }
-  console.log(`Built docs/ for ${SITE_URL}: ${pages.length} pages, ${indexable.length} in sitemap.xml`);
+  console.log(`Built docs/ for ${SITE_URL}: ${pages.length} pages, ${indexable.length} in sitemap.xml, publish date ${PUBLISH}`);
 }

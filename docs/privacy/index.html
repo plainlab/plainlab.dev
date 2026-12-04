@@ -15,31 +15,30 @@
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/outfit-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/site.css?v=6ebd5dc5">
-<script src="/assets/forms.js?v=df366d9d" defer></script>
+<link rel="stylesheet" href="/assets/site.css?v=37992704">
+<script src="/assets/forms.js?v=82e39e86" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
 <header class="top">
   <div class="wrap">
     <a class="logo" href="/"><img class="logo-mark" src="/favicon.svg" width="24" height="24" alt=""><span class="wordmark">Plain<span class="wordmark-lab">Lab</span></span></a>
-    <nav class="nav" aria-label="Main"><ul><li><a href="/#products">Products</a></li><li><a href="/#experiments">Experiments</a></li><li><a href="mailto:hi@plainlab.dev">Contact</a></li></ul></nav>
+    <nav class="nav" aria-label="Main"><ul><li><a href="/#products">Products</a></li><li><a href="/#experiments">Experiments</a></li><li><a href="mailto:hi@plainlab.dev">Contact</a></li><li><a href="https://app.plainlab.dev/" class="nav-signin">Sign in</a></li></ul></nav>
   </div>
 </header>
 <nav class="crumbs wrap" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><span aria-current="page">Privacy</span></li></ol></nav>
 <main id="main">
 <section class="band">
   <div class="wrap prose">
-    <p class="draft">Draft, not reviewed by a lawyer.</p>
     <h1>Privacy notice</h1>
-    <p class="muted">Last updated: {{PUBLISH_DATE}}</p>
+    <p class="muted">Last updated: 4 December 2026</p>
     <p>This notice explains how PlainLab uses personal data collected on plainlab.dev and in PlainLab apps that link here.</p>
 
     <h2 id="who">Who we are</h2>
-    <p>PlainLab is a trading name of {{LEGAL_ENTITY}}, {{ADDRESS}}. We are the controller of your personal data. Contact us at <a href="mailto:hi@plainlab.dev">hi@plainlab.dev</a>.</p>
+    <p>PlainLab runs plainlab.dev and the PlainLab apps that link here, and is the controller of your personal data. Contact us at <a href="mailto:hi@plainlab.dev">hi@plainlab.dev</a>.</p>
 
     <h2 id="waitlist">Waitlists</h2>
-    <p>Our project pages (RRA Register Tracker, council licensing pages, England short-let register, Scotland short-let licence renewals and the UK CBAM threshold tracker) each have a waitlist form.</p>
+    <p>Before their apps opened, our project pages (RRA Register Tracker, England short-let register, Scotland short-let licence renewals and the UK CBAM threshold tracker) each had a waitlist form, and we keep those sign-ups as described here. Today the council licensing pages and the CBAM calculator's Records vault form still use one.</p>
     <p><strong>What we collect:</strong></p>
     <ul>
       <li>your email address;</li>
@@ -54,15 +53,24 @@
     <p><strong>Unsubscribe or delete:</strong> use the unsubscribe link in any email from us, or email <a href="mailto:hi@plainlab.dev">hi@plainlab.dev</a>.</p>
     <p><strong>Abuse protection:</strong> to stop spam, we keep a one-way code made from your IP address and the date. Codes older than an hour are deleted automatically the next time anyone uses a sign-up form. We don't store your IP address itself.</p>
 
+    <h2 id="cbam-calculator">UK CBAM threshold calculator</h2>
+    <p><strong>Browser storage.</strong> The <a href="/cbam/calculator/">CBAM threshold calculator</a> saves the imports you enter and any checks you record in your browser's local storage on your device. They are never sent to us, and we can't see them. They stay until you press “Delete all my data” on the calculator or clear this site's data in your browser. A CSV file you import is read in your browser and isn't uploaded.</p>
+    <p><strong>Sign-up forms.</strong> The calculator has had two optional email forms. Each sends only what you type in it (your email address and the consent tick), handled exactly like the waitlists above, plus a tag saying which form you used:</p>
+    <ul>
+      <li>“calculator: monthly reminder”, on the CBAM threshold tracker list (<code>cbam</code>): you asked for the monthly check reminder. This form has been removed: monthly reminders now come with CBAM Records, and we keep earlier sign-ups as described above;</li>
+      <li>“calculator: vault offer 19 GBP per month”, on its own list for the CBAM Records vault (<code>cbam-vault</code>): you asked us to email you about the vault instead of starting it. This form appears only after you record a monthly check. It takes no payment.</li>
+    </ul>
+    <p>The two lists are kept separately, so asking about the vault doesn't remove you from the reminder list, or the other way round. Your import rows and recorded checks are never sent with either form.</p>
+
     <h2 id="cookies">Cookies and analytics</h2>
-    <p>plainlab.dev sets no cookies, stores nothing on your device and has no analytics, advertising or third-party scripts.</p>
+    <p>plainlab.dev sets no cookies and has no analytics, advertising or third-party scripts. The only thing stored on your device is what you choose to save in the <a href="#cbam-calculator">CBAM threshold calculator</a>.</p>
 
     <h2 id="apps">PlainLab apps</h2>
     <p>If you use a PlainLab app that links to this notice, we process your account details (such as name and email, including from Sign in with Google or Apple), the content you create or connect, and support messages, to provide the app. Purchases are handled by Apple or Google; we receive your purchase status, never your card details. An app may show an extra notice with details specific to it.</p>
     <p>If an app lets you connect a Google account, PlainLab's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements. You can remove access at any time in your <a href="https://myaccount.google.com/permissions" rel="noopener">Google Account permissions</a>.</p>
 
     <h2 id="processors">Who processes data for us</h2>
-    <p>The website, the waitlist form and its database run on Cloudflare (Cloudflare Pages, Functions and D1), which processes data on our behalf. If we later use an email service to send waitlist emails, it will also process data for us, and we will list it here. We do not sell personal data or use it for advertising. Where a processor handles data outside the UK, we rely on the safeguards UK law requires.</p>
+    <p>The website, the waitlist form and its database run on Cloudflare (Cloudflare Pages, Functions and D1), which processes data on our behalf. PlainLab web apps send account emails, such as sign-in links, password resets and reminders, through Resend. Paid plans in PlainLab web apps are sold through Polar, which handles the payment and gives us your subscription status, never your card details. If we use another email service for waitlist emails, we will list it here. We do not sell personal data or use it for advertising. Where a processor handles data outside the UK, we rely on the safeguards UK law requires.</p>
 
     <h2 id="rights">Your rights</h2>
     <p>Under UK GDPR you can ask to see your data, correct it, delete it, restrict or object to how we use it, and get a copy to take elsewhere. You can withdraw consent at any time. Email <a href="mailto:hi@plainlab.dev">hi@plainlab.dev</a>; we reply within one month.</p>
@@ -77,15 +85,11 @@
   <div class="wrap">
     <p><span class="wordmark">Plain<span class="wordmark-lab">Lab</span></span> is an independent studio building small, focused software tools.</p>
     <ul>
-      <li><a href="/">Home</a></li>
-      <li><a href="https://mergram.com" rel="noopener">Mergram</a></li>
-      <li><a href="https://glowingfables.com" rel="noopener">GlowingFables</a></li>
-      <li><a href="/rra/">RRA Register Tracker</a></li>
-      <li><a href="/short-lets/">Short-let register and licence tracker</a></li>
-      <li><a href="/cbam/">UK CBAM threshold tracker</a></li>
+      <li><a href="/#products">Products</a></li>
+      <li><a href="/#experiments">Experiments</a></li>
       <li><a href="/privacy/">Privacy</a></li>
       <li><a href="/terms/">Terms</a></li>
-      <li><a href="mailto:hi@plainlab.dev">hi@plainlab.dev</a></li>
+      <li><a href="mailto:hi@plainlab.dev">Contact</a></li>
     </ul>
     <p>Our UK tools give general information, not legal or tax advice, and are not affiliated with GOV.UK, HMRC or any council. This site uses no cookies or trackers.</p>
   </div>

@@ -1,16 +1,21 @@
-// The product list: src/data/products.json -> home page cards, footer, 404 links, _redirects,
+// The product list: src/data/products.json -> home page cards and rows, 404 links, _redirects,
 // and which product pages are built, hidden from the sitemap, or dropped.
 //
 // status   "live" (listed under Products), "experiment" (listed under Experiments),
 //          "retired" (not listed; an internal product's pages are not built and its path
 //          redirects to `redirectTo`, default "/", via _redirects on Cloudflare Pages)
+// stage    optional badge suffix: "waitlist" or "free" ("Experiment · free to try")
+// app      the signed-in app on app.plainlab.dev: { name, path, oneLine } for its sign-in card, and for
+//          stage "free" also signup, signin (paths there) and plan { free: [lines], prices: [lines] },
+//          which the tool page renders with <!--@start-free {"product": id}--> (startFreeHtml)
 // hidden   true = not listed anywhere, but an internal product's pages are still built,
 //          with noindex and left out of sitemap.xml (for drafts and soft launches)
 import fs from "node:fs";
 import path from "node:path";
 
 export const STATUSES = { live: "Live", experiment: "Experiment", retired: "Retired" };
-const STAGES = { waitlist: "waitlist" };
+const STAGES = { waitlist: "waitlist", free: "free to try" };
+export const APP_ORIGIN = "https://app.plainlab.dev";
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -46,6 +51,15 @@ export function validateProducts(list, { routes, staticDir } = {}) {
       throw new Error(`${where}: url must start with / or https://`);
     }
     if (p.logo && staticDir && !fs.existsSync(path.join(staticDir, p.logo))) throw new Error(`${where}: logo ${p.logo} not found in src/static`);
+    if (p.stage === "free") {
+      const a = p.app ?? {};
+      for (const k of ["signup", "signin"])
+        if (typeof a[k] !== "string" || !/^\/[a-z0-9-]+\/(#\/[a-z]+|[a-z]+)?$/.test(a[k])) throw new Error(`${where}: stage "free" needs app.${k}, a path on ${APP_ORIGIN} like /app/signup or /app/#/signup`);
+      const plan = a.plan ?? {};
+      for (const k of ["free", "prices"])
+        if (!Array.isArray(plan[k]) || !plan[k].length || plan[k].some((l) => typeof l !== "string" || !l.trim())) throw new Error(`${where}: stage "free" needs app.plan.${k}, a list of lines`);
+      if (!plan.prices.every((l) => /£\d/.test(l))) throw new Error(`${where}: every app.plan.prices line needs a £ price`);
+    }
     if (p.source && (!p.source.label || !p.source.url?.startsWith("https://"))) throw new Error(`${where}: source needs a label and an https url`);
   }
   return list;
@@ -62,8 +76,10 @@ export function redirectLines(list) {
 
 const linkAttrs = (p) => (isInternal(p) ? "" : ' rel="noopener"');
 
+const badgeText = (p) => STATUSES[p.status] + (p.stage ? ` · ${STAGES[p.stage]}` : "");
+
 export function cardHtml(p) {
-  const badge = STATUSES[p.status] + (p.stage ? ` · ${STAGES[p.stage]}` : "");
+  const badge = badgeText(p);
   const mark = p.logo
     ? `<img class="card-logo" src="${esc(p.logo)}" alt="" width="48" height="48">`
     : `<span class="card-mark" aria-hidden="true">${esc(p.mark ?? p.name[0])}</span>`;
@@ -79,10 +95,64 @@ export function cardHtml(p) {
       </li>`;
 }
 
-// <!--@products {"status": "live", "class": "one"}-->
+export const appUrl = (p, key) => APP_ORIGIN + p.app[key];
+
+// A tool page's way into its app (stage "free"). <!--@start-free {"product": "rra"}--> gives the
+// Start free and Sign in buttons with a one-line plan (for a hero); add "section": true for the full
+// band with the free plan and every price, from products.json app.plan.
+export function startFreeHtml(list, o) {
+  const p = list.find((x) => x.id === o.product);
+  if (!p) throw new Error(`@start-free: no product "${o.product}" in products.json`);
+  if (p.stage !== "free") throw new Error(`@start-free: ${p.id} is not stage "free"`);
+  const { plan } = p.app;
+  const buttons = `<div class="actions">
+      <a class="btn" href="${esc(appUrl(p, "signup"))}">Start free</a>
+      <a class="btn btn-line" href="${esc(appUrl(p, "signin"))}">Sign in</a>
+    </div>`;
+  if (!o.section) return `${buttons}
+    <p class="plan-line">${plan.free.map(esc).join(" ")} No card to start. <a href="#start">See prices</a>.</p>`;
+  return `<section class="band${o.alt ? " band-alt" : ""}" id="start" aria-labelledby="start-title">
+  <div class="wrap narrow">
+    <h2 id="start-title">${esc(o.heading ?? `Start using ${p.app.name}`)}</h2>
+    <div class="plan">
+      <div>
+        <h3>Free plan</h3>
+        <ul class="list-plain">
+          ${plan.free.map((l) => `<li>${esc(l)}</li>`).join("\n          ")}
+          <li>No card to start.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Paid plans</h3>
+        <ul class="list-plain">
+          ${plan.prices.map((l) => `<li>${esc(l)}</li>`).join("\n          ")}
+        </ul>
+      </div>
+    </div>
+    ${buttons}
+    <p class="small">Prices in GBP. Anything you've saved stays readable and exportable on the free plan.</p>
+  </div>
+</section>`;
+}
+
+// One compact row for the home page's Experiments list: name (linked to the tool's page), one line,
+// market tag and status badge. Dates, sources and detail stay on the tool's own page.
+export function rowHtml(p) {
+  return `<li class="row">
+        <div class="row-main">
+          <h3><a href="${esc(p.url)}"${linkAttrs(p)}>${esc(p.name)}</a></h3>
+          <p>${esc(p.tagline)}</p>
+        </div>
+        <p class="row-meta">${p.market ? `<span class="pill">${esc(p.market)}</span>` : ""}<span class="badge badge-${esc(p.status)}">${esc(badgeText(p))}</span></p>
+      </li>`;
+}
+
+// <!--@products {"status": "live", "class": "one"}-->  cards
+// <!--@products {"status": "experiment", "rows": true}-->  the compact list
 export function productsHtml(list, o) {
   const items = listed(list, o.status);
   if (!items.length) return "";
+  if (o.rows) return `<ul class="rows">\n      ${items.map(rowHtml).join("\n      ")}\n    </ul>`;
   return `<ul class="cards${o.class ? " " + esc(o.class) : ""}">\n      ${items.map(cardHtml).join("\n      ")}\n    </ul>`;
 }
 

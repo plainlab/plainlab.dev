@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { hiddenPrefixes, listed, loadProducts, productLinks, productsHtml, redirectLines, retiredPrefixes, validateProducts } from "../scripts/products.mjs";
+import { hiddenPrefixes, listed, loadProducts, productLinks, productsHtml, redirectLines, retiredPrefixes, startFreeHtml, validateProducts } from "../scripts/products.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const base = { tagline: "One line.", linkText: "More", order: 1 };
@@ -22,7 +22,60 @@ describe("products.json", () => {
     const html = productsHtml(products, { status: "experiment" });
     expect(productsHtml(products, { status: "live" })).toContain('href="https://glowingfables.com" rel="noopener"');
     expect(html).toContain('<a href="/rra/">RRA Register Tracker</a>');
-    expect(html).toContain("Experiment · waitlist");
+    expect(html).toContain("Experiment · free to try");
+    expect(html).not.toContain("waitlist");
+  });
+
+  it("renders Experiments as compact rows: name linked to its page, one line, market tag and badge, no dates or sources", () => {
+    const html = productsHtml(products, { status: "experiment", rows: true });
+    expect(html.match(/<li class="row">/g)).toHaveLength(3);
+    expect(html).toContain('<h3><a href="/cbam/">UK CBAM threshold tracker</a></h3>');
+    expect(html).toContain('<span class="pill">UK letting agents</span><span class="badge badge-experiment">Experiment · free to try</span>');
+    expect(html).not.toMatch(/Source:|class="date"|\b20\d\d\b/);
+    for (const p of listed(products, "experiment")) expect(p.tagline.length, p.id).toBeLessThanOrEqual(100);
+  });
+});
+
+describe("Start free", () => {
+  const products = loadProducts(root);
+  const links = {
+    rra: ["https://app.plainlab.dev/rra/signup", "https://app.plainlab.dev/rra/"],
+    "short-lets": ["https://app.plainlab.dev/short-lets/#/signup", "https://app.plainlab.dev/short-lets/#/signin"],
+    cbam: ["https://app.plainlab.dev/cbam/#/signup", "https://app.plainlab.dev/cbam/#/signin"],
+  };
+
+  it.each(Object.entries(links))("%s: Start free goes to its app's sign-up page and Sign in to its sign-in page", (id, [signup, signin]) => {
+    for (const section of [false, true]) {
+      const html = startFreeHtml(products, { product: id, section });
+      expect(html).toContain(`<a class="btn" href="${signup}">Start free</a>`);
+      expect(html).toContain(`<a class="btn btn-line" href="${signin}">Sign in</a>`);
+      expect(html).not.toMatch(/waitlist/i);
+    }
+  });
+
+  // Each product's mvp-spec.md "Paywall rule" (4 December 2026).
+  it.each([
+    ["rra", ["14 days, with no property limit", "free for up to 5 active properties"], ["£29/month for up to 150 properties", "£49/month for up to 600 properties"]],
+    ["short-lets", ["14 days, with no property limit", "free for 1 property"], ["£9/month or £79/year for up to 5 properties", "£19/month for up to 20 properties"]],
+    ["cbam", ["calculator is free, with no limit", "CBAM Records is free for the first 45 days"], ["CBAM Records: £19/month"]],
+  ])("%s: shows the free plan and GBP prices from its paywall rule", (id, free, prices) => {
+    const p = products.find((x) => x.id === id);
+    expect(p.app.plan.prices).toEqual(prices);
+    const html = startFreeHtml(products, { product: id, section: true });
+    for (const s of [...free, ...prices, "No card to start."]) expect(html).toContain(s);
+    expect(startFreeHtml(products, { product: id })).toContain(free[0]);
+  });
+
+  it("refuses an unknown product, a product not open yet, and a free product without links or prices", () => {
+    expect(() => startFreeHtml(products, { product: "nope" })).toThrow(/no product/);
+    expect(() => startFreeHtml([{ ...base, id: "w", name: "W", status: "experiment", stage: "waitlist", url: "/w/" }], { product: "w" })).toThrow(/not stage "free"/);
+    const free = { ...base, id: "f", name: "F", status: "experiment", stage: "free", url: "/f/" };
+    const app = { name: "F", path: "/f/", oneLine: "F.", signup: "/f/signup", signin: "/f/", plan: { free: ["Free."], prices: ["£5/month"] } };
+    expect(() => validateProducts([{ ...free, app }])).not.toThrow();
+    expect(() => validateProducts([{ ...free, app: { ...app, signup: undefined } }])).toThrow(/app\.signup/);
+    expect(() => validateProducts([{ ...free, app: { ...app, signin: "https://evil.example/" } }])).toThrow(/app\.signin/);
+    expect(() => validateProducts([{ ...free, app: { ...app, plan: { free: ["Free."], prices: [] } } }])).toThrow(/prices/);
+    expect(() => validateProducts([{ ...free, app: { ...app, plan: { free: ["Free."], prices: ["5 dollars"] } } }])).toThrow(/£ price/);
   });
 });
 
