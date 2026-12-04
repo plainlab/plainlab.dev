@@ -7,7 +7,7 @@ import { EU_EEA_CH, EXCLUSIONS_URL, WORK_OUT_URL, buildGoodsIndex, type GoodsFil
 import { buildCountries } from "../src/cbam/countries.js";
 import {
   INFERRED_7204, SAMPLE_AS_OF, codeCheckView, computeResult, describeRow, makeRecord, money, parseDateText, parseMoney,
-  runForward, sampleRows, validateForm, type Row,
+  isOverMaxMoney, runForward, sampleRows, validateForm, type Row,
 } from "../src/cbam/logic.js";
 import { MAX_ROWS, TEMPLATE_CSV, csvCell, parseCsv, readCsv, toCsv } from "../src/cbam/csv.js";
 import { KEYS, cleanRow, createStore } from "../src/cbam/store.js";
@@ -146,6 +146,19 @@ describe("the add-import form", () => {
     const res = validateForm({ ...ok, date: "", code: "7318", value: "0", kg: "lots", country: "" }, countries);
     if (!("errors" in res)) throw new Error("should fail");
     expect(res.errors.map(([f]) => f)).toEqual(["date", "code", "value", "kg", "country"]);
+  });
+  it("says when an amount is over £1bn instead of calling it not above £0", () => {
+    expect(isOverMaxMoney("1,000,000,001")).toBe(true);
+    expect(isOverMaxMoney("1000000000")).toBe(false);
+    expect(isOverMaxMoney("99999999999999")).toBe(true);
+    expect(isOverMaxMoney("abc")).toBe(false);
+    const big = validateForm({ ...ok, value: "£2,000,000,000" }, countries);
+    expect(big).toEqual({ errors: [["value", "Enter an amount up to £1,000,000,000."]] });
+    expect(validateForm({ ...ok, value: "1000000000" }, countries)).toMatchObject({ row: { valuePence: 100_000_000_000 } });
+    expect(runForward("5000000000", "2027-11-20")).toEqual({ errors: [["amount", "Enter an amount up to £1,000,000,000."]] });
+    const res = readCsv("tax_point_date,commodity_code,value_gbp,origin_country,procedure\n2027-02-09,73181590,1500000000,IN,normal", countries);
+    if ("fileError" in res) throw new Error(res.fileError);
+    expect(res.errors).toEqual(["Row 2: the value “1500000000” is over £1,000,000,000. Check it's in pounds, not pence."]);
   });
   it("parses money and dates the way people type them", () => {
     expect(parseMoney("12,500")).toBe(1_250_000);

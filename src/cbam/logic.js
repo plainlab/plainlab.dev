@@ -87,6 +87,12 @@ export function parseMoney(text) {
   return pence !== null && pence > 0 && pence <= MAX_VALUE_PENCE ? pence : null;
 }
 
+/** True when text is a plain amount over £1bn, so the error can say so. @param {unknown} text */
+export function isOverMaxMoney(text) {
+  const t = String(text ?? "").replace(/[\s,£]/g, "");
+  return /^\d+(\.\d+)?$/.test(t) && Number(t) * 100 > MAX_VALUE_PENCE;
+}
+
 /** Net kg, optional: "" → null; "1,900.5" → 1900.5; anything else → undefined (an error). @param {unknown} text */
 export function parseKg(text) {
   const t = String(text ?? "").replace(/[\s,]/g, "");
@@ -133,6 +139,7 @@ export function validateForm(v, countries) {
   else if (code.length < 8 || code.length > 10) errors.push(["code", `Use 8 to 10 digits. You entered ${code.length}.`]);
   const valuePence = parseMoney(v.value);
   if (!String(v.value).trim()) errors.push(["value", "Enter the value in pounds."]);
+  else if (valuePence === null && isOverMaxMoney(v.value)) errors.push(["value", "Enter an amount up to £1,000,000,000."]);
   else if (valuePence === null) errors.push(["value", "Enter an amount above £0, like 9800 or 9,800.50."]);
   const kg = parseKg(v.kg);
   if (kg === undefined) errors.push(["kg", "Enter the weight in kilograms, like 1900, or leave it empty."]);
@@ -287,6 +294,7 @@ export function runForward(amountText, fromText) {
   const errors = [];
   const amountPence = parseMoney(amountText);
   if (!String(amountText).trim()) errors.push(["amount", "Enter the amount you expect to import, in pounds."]);
+  else if (amountPence === null && isOverMaxMoney(amountText)) errors.push(["amount", "Enter an amount up to £1,000,000,000."]);
   else if (amountPence === null) errors.push(["amount", "Enter an amount above £0, like 60000."]);
   if (!isISODate(fromText)) errors.push(["from", "Enter the date the 30 days start on."]);
   else if (fromText < START_DATE) errors.push(["from", "HMRC's forward test applies on or after 1 January 2027. Choose a start date from 1 January 2027."]);

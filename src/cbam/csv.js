@@ -1,7 +1,7 @@
 // @ts-check
 // CSV import and export for the CBAM calculator. Runs in the browser (the file is read there and never
 // uploaded) and in Node for tests. Ported from Iris's prototype (design/prototype/assets/calc-core.js).
-import { parseDateText, parseKg, parseMoney, parseProcedure } from "./logic.js";
+import { isOverMaxMoney, parseDateText, parseKg, parseMoney, parseProcedure } from "./logic.js";
 
 /**
  * @typedef {import("./countries.js").Countries} Countries
@@ -84,6 +84,7 @@ export function validateCsvRow(f, n, countries) {
   else if (code.length < 8 || code.length > 10) errors.push(pre + `the commodity code ${q(f.code)} has ${code.length} digits. Use 8 to 10 digits.`);
   const valuePence = parseMoney(f.value);
   if (!f.value.trim()) errors.push(pre + "the value is empty.");
+  else if (valuePence === null && isOverMaxMoney(f.value)) errors.push(pre + `the value ${q(f.value)} is over £1,000,000,000. Check it's in pounds, not pence.`);
   else if (valuePence === null) errors.push(pre + `the value ${q(f.value)} isn't an amount above £0. Enter pounds, like 12500 or 12,500.50.`);
   const kg = parseKg(f.kg);
   if (kg === undefined) errors.push(pre + `the weight ${q(f.kg)} isn't a number. Use kilograms, like 1900, or leave it empty.`);
