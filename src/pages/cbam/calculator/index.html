@@ -1,0 +1,308 @@
+<!--meta {
+  "title": "UK CBAM £50,000 threshold calculator: free monthly check | PlainLab",
+  "description": "Free calculator for the UK CBAM £50,000 registration threshold. Add your CBAM goods imports and see your rolling 12-month total, in your browser, with no login.",
+  "nav": "cbam",
+  "crumbs": [["Home", "/"], ["UK CBAM threshold tracker", "/cbam/"], ["Calculator"]],
+  "styles": ["cbam/calculator.css"],
+  "scripts": ["cbam/calculator.js"]
+}-->
+<div class="no-print">
+<section class="hero">
+  <div class="wrap col">
+    <span class="tag">Free tool</span>
+    <h1>UK CBAM £50,000 threshold calculator</h1>
+    <p class="lede">Add your CBAM goods imports. See, month by month, whether the previous 12 months reached £50,000, and the date your total first did.</p>
+    <ul class="chips">
+      <li>No account or login</li>
+      <li>Your data stays in this browser</li>
+      <li>Rules from HMRC guidance, checked 4 December 2026</li>
+    </ul>
+    <noscript><p class="status bad">This calculator needs JavaScript to run. It doesn't send your data anywhere. Please turn JavaScript on and reload the page.</p></noscript>
+    <nav class="jump" aria-label="On this page">
+      <ol>
+        <li><a href="#code-check">Check a code</a></li>
+        <li><a href="#imports">1 Add imports</a></li>
+        <li><a href="#result">2 See your result</a></li>
+        <li><a href="#records">3 Record the check</a></li>
+        <li><a href="#reminder">Monthly reminder</a></li>
+        <li><a href="#rules">How the checks work</a></li>
+      </ol>
+    </nav>
+  </div>
+</section>
+
+<section class="band band-alt" id="code-check" aria-labelledby="code-title">
+  <div class="wrap col">
+    <p class="kicker">Optional</p>
+    <h2 id="code-title">Check a commodity code</h2>
+    <p>See whether a code is on HMRC's CBAM goods list. A listed heading covers the sub-headings under it.</p>
+    <form class="form" id="code-form" novalidate>
+      <div class="field">
+        <label for="code-input">Commodity code</label>
+        <input type="text" id="code-input" inputmode="numeric" autocomplete="off" maxlength="16" aria-describedby="code-hint">
+        <p class="hint" id="code-hint">4 to 10 digits, like 7318 or 7318 15 90. Spaces and dots are fine.</p>
+      </div>
+      <button type="submit" class="btn">Check code</button>
+    </form>
+    <div id="code-result" role="status" aria-live="polite"></div>
+    <p class="src">Source: HMRC, <a href="https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam" rel="noopener">Check which goods are in scope of CBAM</a> and its five sector pages. List last checked 4 December 2026.</p>
+  </div>
+</section>
+
+<section class="band" id="imports" aria-labelledby="imports-title">
+  <div class="wrap">
+    <p class="kicker">Step 1</p>
+    <h2 id="imports-title">Add your imports</h2>
+    <p class="prose">One row for each import of CBAM goods. Imports before 1 January 2027 are kept in your list but don't count toward the total.</p>
+    <div class="note">
+      <p><strong>Your data stays in this browser.</strong> Rows are saved on this device only. We never receive them. Clearing your browser data, or using a private window, removes them, so export a CSV to keep a copy.</p>
+    </div>
+    <p class="status bad" id="storage-warning" role="alert" hidden>Your browser isn't letting this page save data, so your rows will be lost when you close or reload it. You can still use the calculator. Export a CSV before you leave.</p>
+
+    <div class="toolbar" role="group" aria-label="Import list actions">
+      <button type="button" class="btn" id="add-btn" aria-controls="row-form" aria-expanded="false">Add an import</button>
+      <button type="button" class="btn btn-line" id="csv-btn" aria-controls="csv-panel" aria-expanded="false">Import a CSV</button>
+      <button type="button" class="btn btn-line" id="export-btn">Export CSV</button>
+      <button type="button" class="btn btn-line" id="sample-remove-btn" hidden>Remove sample rows</button>
+    </div>
+
+    <section class="panel" id="csv-panel" aria-labelledby="csv-title" hidden>
+      <h3 id="csv-title">Import from a CSV file</h3>
+      <ol class="steps">
+        <li><a href="/cbam/calculator/import-template.csv" download>Download the CSV template</a>. It has two fake example rows to show the layout. Delete them before you import.</li>
+        <li>Fill in one row per import. Dates can be YYYY-MM-DD or DD/MM/YYYY.</li>
+        <li>Choose your file below. We check every row before anything is added.</li>
+      </ol>
+      <details class="cols">
+        <summary>What each column needs</summary>
+        <div class="scroll" role="region" aria-label="CSV columns" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Column</th><th scope="col">Needed?</th><th scope="col">What to put in it</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">tax_point_date</th><td>Yes</td><td>The tax-point date, like 2027-02-09 or 09/02/2027</td></tr>
+              <tr><th scope="row">commodity_code</th><td>Yes</td><td>8 to 10 digits, like 73181590</td></tr>
+              <tr><th scope="row">description</th><td>No</td><td>What the goods are, up to 200 characters</td></tr>
+              <tr><th scope="row">value_gbp</th><td>Yes</td><td>The value you enter, in pounds, like 9800 or 9,800.50</td></tr>
+              <tr><th scope="row">net_kg</th><td>No</td><td>Net weight in kilograms, like 1900</td></tr>
+              <tr><th scope="row">origin_country</th><td>Yes</td><td>Country name or 2-letter code, like India or IN</td></tr>
+              <tr><th scope="row">procedure</th><td>Yes</td><td><code>normal</code>, or <code>special</code> for temporary admission or another special procedure</td></tr>
+              <tr><th scope="row">notes</th><td>No</td><td>Anything you want to remember, up to 300 characters</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+      <div class="field">
+        <label for="csv-file">CSV file</label>
+        <input type="file" id="csv-file" accept=".csv,text/csv" aria-describedby="csv-file-hint">
+        <p class="hint" id="csv-file-hint">Up to 1 MB or 2,000 rows. The file is read in your browser and isn't uploaded.</p>
+      </div>
+      <div id="csv-result" role="status" aria-live="polite" tabindex="-1"></div>
+      <div class="actions"><button type="button" class="btn btn-line" id="csv-close">Close</button></div>
+    </section>
+
+    <form class="panel" id="row-form" aria-labelledby="row-form-title" novalidate hidden>
+      <h3 id="row-form-title">Add an import</h3>
+      <p class="status bad" id="row-form-error" role="alert" tabindex="-1" hidden></p>
+      <div class="grid-form">
+        <div class="field">
+          <label for="f-date">Tax-point date</label>
+          <input type="date" id="f-date" name="date" required aria-describedby="f-date-hint">
+          <p class="hint" id="f-date-hint">The tax-point date HMRC asks you to record.</p>
+        </div>
+        <div class="field">
+          <label for="f-code">Commodity code</label>
+          <input type="text" id="f-code" name="code" inputmode="numeric" autocomplete="off" maxlength="16" required aria-describedby="f-code-hint">
+          <p class="hint" id="f-code-hint">8 to 10 digits, like 7318 15 90.</p>
+        </div>
+        <div class="field wide">
+          <label for="f-desc">Description <span class="opt">(optional)</span></label>
+          <input type="text" id="f-desc" name="desc" maxlength="200" autocomplete="off" aria-describedby="f-desc-hint">
+          <p class="hint" id="f-desc-hint">Not needed for the total. HMRC's <a href="https://www.gov.uk/guidance/keeping-records-for-carbon-border-adjustment-mechanism-cbam" rel="noopener">records guidance</a> lists the description as something to keep.</p>
+        </div>
+        <div class="field">
+          <label for="f-value">Value in £</label>
+          <input type="text" id="f-value" name="value" inputmode="decimal" autocomplete="off" required aria-describedby="f-value-hint">
+          <p class="hint" id="f-value-hint">The value you enter. Use the same kind of figure for every row.</p>
+        </div>
+        <div class="field">
+          <label for="f-kg">Net weight in kg <span class="opt">(optional)</span></label>
+          <input type="text" id="f-kg" name="kg" inputmode="decimal" autocomplete="off" aria-describedby="f-kg-hint">
+          <p class="hint" id="f-kg-hint">Not needed for the total. HMRC's <a href="https://www.gov.uk/guidance/keeping-records-for-carbon-border-adjustment-mechanism-cbam" rel="noopener">records guidance</a> lists net weight as something to keep.</p>
+        </div>
+        <div class="field">
+          <label for="f-country">Country of origin</label>
+          <select id="f-country" name="country" required aria-describedby="f-country-hint"></select>
+          <p class="hint" id="f-country-hint">Where the goods originate, which can differ from where they were shipped from.</p>
+        </div>
+        <fieldset class="field choice" aria-describedby="f-proc-hint">
+          <legend>Procedure</legend>
+          <label class="radio"><input type="radio" name="procedure" value="normal" checked> Normal import</label>
+          <label class="radio"><input type="radio" name="procedure" value="special"> Temporary admission or another special procedure</label>
+          <p class="hint" id="f-proc-hint">HMRC says goods under these procedures don't count until they're released into free circulation with duty due.</p>
+        </fieldset>
+        <div class="field wide">
+          <label for="f-notes">Notes <span class="opt">(optional)</span></label>
+          <input type="text" id="f-notes" name="notes" maxlength="300" autocomplete="off">
+        </div>
+      </div>
+      <div class="preview" id="row-preview" aria-live="polite"></div>
+      <div class="actions">
+        <button type="submit" class="btn" id="row-save">Save import</button>
+        <button type="button" class="btn btn-line" id="row-cancel">Cancel</button>
+      </div>
+    </form>
+
+    <div id="rows-status" class="status" role="status" aria-live="polite" tabindex="-1" hidden></div>
+    <div id="rows-region"><p class="muted">Loading your saved imports…</p></div>
+  </div>
+</section>
+
+<section class="band band-alt" id="result" aria-labelledby="result-title">
+  <div class="wrap">
+    <p class="kicker">Step 2</p>
+    <h2 id="result-title">Your result</h2>
+    <div class="field asof">
+      <label for="asof">Check as of</label>
+      <input type="date" id="asof" aria-describedby="asof-hint">
+      <p class="hint" id="asof-hint">Today, unless you change it. HMRC says to check on the first day of each month.</p>
+    </div>
+    <div id="result-card" class="result-card" role="region" aria-labelledby="result-title" aria-live="polite"></div>
+    <p class="small" id="value-note">The calculator adds up the value you enter for each row. We haven't confirmed which measure of value HMRC uses for the threshold, so check the <a href="https://www.gov.uk/government/publications/carbon-border-adjustment-mechanism-cbam-policy-summary/carbon-border-adjustment-mechanism-cbam-policy-summary" rel="noopener">HMRC CBAM policy summary</a> before you rely on a total. Use the same kind of figure for every row.</p>
+    <div class="result-grid">
+      <div id="monthly-region"></div>
+      <section class="card forward" aria-labelledby="fwd-title">
+        <h3 id="fwd-title">Forward test: the next 30 days</h3>
+        <p>HMRC's guidance says you must register if you expect to import CBAM goods worth £50,000 or more within the next 30 days. This applies on or after 1 January 2027. <span class="src">Source: <a href="https://www.gov.uk/guidance/work-out-the-date-youll-need-to-register-for-carbon-border-adjustment-mechanism-cbam" rel="noopener">HMRC, Work out the date you'll need to register for CBAM</a>.</span></p>
+        <form id="fwd-form" novalidate>
+          <div class="field">
+            <label for="fwd-amount">Expected CBAM goods imports in the next 30 days (£)</label>
+            <input type="text" id="fwd-amount" inputmode="decimal" autocomplete="off" aria-describedby="fwd-amount-hint">
+            <p class="hint" id="fwd-amount-hint">The value you enter, like 60000.</p>
+          </div>
+          <div class="field">
+            <label for="fwd-from">The 30 days start on</label>
+            <input type="date" id="fwd-from">
+          </div>
+          <button type="submit" class="btn">Test the next 30 days</button>
+        </form>
+        <div id="fwd-result" role="status" aria-live="polite"></div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="records" aria-labelledby="records-title">
+  <div class="wrap">
+    <p class="kicker">Step 3</p>
+    <h2 id="records-title">Record the check</h2>
+    <p class="prose">Save today's result so you can show when you checked. A record keeps the figures as they were when you saved it, even if you change rows later. You can print or save a summary as a PDF from your browser.</p>
+    <div class="actions">
+      <button type="button" class="btn" id="record-btn">Record this check</button>
+      <button type="button" class="btn btn-line" id="print-btn">Print summary</button>
+    </div>
+    <div id="record-status" class="status" role="status" aria-live="polite" tabindex="-1" hidden></div>
+    <div id="records-region"></div>
+  </div>
+</section>
+
+<section class="band band-alt" id="reminder" aria-labelledby="reminder-title">
+  <div class="wrap signup">
+    <div>
+      <p class="kicker">Monthly reminder</p>
+      <h2 id="reminder-title">Remind me on the 1st of each month</h2>
+      <p class="lede">HMRC says to run the check on the first day of each month. Leave your email and we'll remind you.</p>
+      <p class="small"><strong>Reminders aren't sent yet.</strong> We're collecting sign-ups first and will email you when they start. Only the email address you type here is sent to us. Your import rows never leave this browser. See the <a href="/privacy/#cbam-calculator">privacy notice</a>.</p>
+    </div>
+    <form class="form js-waitlist" method="post" data-ok="Thanks, you're on the reminder list. Reminders aren't sent yet: we'll email you when they start. You can unsubscribe at any time." action="/api/waitlist" aria-labelledby="reminder-title">
+      <input type="hidden" name="project" value="cbam">
+      <input type="hidden" name="detail" value="calculator: monthly reminder">
+      <div class="field">
+        <label for="rm-email">Email</label>
+        <input type="email" id="rm-email" name="email" autocomplete="email" required maxlength="254">
+      </div>
+      <div class="hp" aria-hidden="true"><label for="rm-website">Leave this empty</label><input type="text" id="rm-website" name="website" tabindex="-1" autocomplete="off"></div>
+      <div class="check">
+        <input type="checkbox" id="rm-consent" name="consent" value="yes" required>
+        <label for="rm-consent">Email me monthly CBAM threshold reminders and news about this tool. I can unsubscribe at any time, and I've read the <a href="/privacy/#waitlist">privacy notice</a>.</label>
+      </div>
+      <button type="submit" class="btn">Remind me on the 1st of each month</button>
+      <div class="status" role="status" aria-live="polite" hidden></div>
+    </form>
+  </div>
+</section>
+
+<section class="band" id="vault" aria-labelledby="vault-title">
+  <div class="wrap col">
+    <div class="card vault">
+      <span class="tag">Not built yet</span>
+      <h2 id="vault-title">Want your records kept for you?</h2>
+      <p>This calculator keeps your rows in this browser only, so clearing your browser data deletes them. A records vault would keep your list on our servers, so it can:</p>
+      <ul class="list-plain">
+        <li>send the monthly reminder and keep each check on file</li>
+        <li>let more than one person in your team use the same list</li>
+        <li>show who changed what, and when</li>
+      </ul>
+      <p><strong>Planned price: £19 a month.</strong> Reserving takes no payment and doesn't commit you. It adds your email to the list for this idea, and we'll email you before anything is charged.</p>
+      <button type="button" class="btn" id="vault-btn" aria-controls="vault-form" aria-expanded="false">Reserve the vault at £19/month</button>
+      <form class="form js-waitlist" id="vault-form" method="post" data-ok="Thanks, your place is reserved. Nothing is charged: we'll email you before anything is built or billed. You can unsubscribe at any time." action="/api/waitlist" aria-labelledby="vault-title" hidden>
+        <input type="hidden" name="project" value="cbam">
+        <input type="hidden" name="detail" value="calculator: reserve vault 19 GBP per month">
+        <div class="field">
+          <label for="vt-email">Email</label>
+          <input type="email" id="vt-email" name="email" autocomplete="email" required maxlength="254">
+        </div>
+        <div class="hp" aria-hidden="true"><label for="vt-website">Leave this empty</label><input type="text" id="vt-website" name="website" tabindex="-1" autocomplete="off"></div>
+        <div class="check">
+          <input type="checkbox" id="vt-consent" name="consent" value="yes" required>
+          <label for="vt-consent">Email me about the PlainLab records vault: whether we build it and what it costs. I can unsubscribe at any time, and I've read the <a href="/privacy/#waitlist">privacy notice</a>.</label>
+        </div>
+        <button type="submit" class="btn">Reserve my place</button>
+        <div class="status" role="status" aria-live="polite" hidden></div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="band band-alt" id="rules" aria-labelledby="rules-title">
+  <div class="wrap col">
+    <h2 id="rules-title">How the checks work</h2>
+    <p>Each rule below comes from HMRC's guidance, last checked on 4 December 2026. Guidance can change, so read the HMRC page before you rely on a result.</p>
+    <ul class="rules">
+      <li><strong>The monthly check.</strong> From 1 January 2027, on the first day of each month, check whether you've imported £50,000 or more of CBAM goods into the UK in the previous 12 months. <span class="src">Source: <a href="https://www.gov.uk/guidance/work-out-the-date-youll-need-to-register-for-carbon-border-adjustment-mechanism-cbam" rel="noopener">HMRC, Work out the date you'll need to register for CBAM</a>.</span></li>
+      <li><strong>Which 12 months.</strong> HMRC's worked example for 1 April 2028 looks at 31 March 2027 up to and including 1 April 2028. We use the same window for every check date. That's our reading of the example: HMRC doesn't state it as a separate rule. <span class="src">Source: <a href="https://www.gov.uk/guidance/work-out-the-date-youll-need-to-register-for-carbon-border-adjustment-mechanism-cbam" rel="noopener">HMRC, Work out the date you'll need to register for CBAM</a>.</span></li>
+      <li><strong>The date your total reached £50,000.</strong> HMRC's guidance says you may be liable to register from “the date your imports met the £50,000 registration threshold”. We find the first monthly check whose 12-month total is £50,000 or more, then show the date inside that window when the running total, adding your imports in date order, reached £50,000. <span class="src">Source: <a href="https://www.gov.uk/guidance/work-out-the-date-youll-need-to-register-for-carbon-border-adjustment-mechanism-cbam" rel="noopener">HMRC, Work out the date you'll need to register for CBAM</a>.</span></li>
+      <li><strong>The forward test.</strong> You must register if you expect to import CBAM goods worth £50,000 or more within the next 30 days, on or after 1 January 2027. If both tests apply, HMRC's guidance explains which date to use. <span class="src">Source: <a href="https://www.gov.uk/guidance/work-out-the-date-youll-need-to-register-for-carbon-border-adjustment-mechanism-cbam" rel="noopener">HMRC, Work out the date you'll need to register for CBAM</a>.</span></li>
+      <li><strong>Imports before 1 January 2027.</strong> Don't include them. <span class="src">Source: <a href="https://www.gov.uk/guidance/work-out-the-date-youll-need-to-register-for-carbon-border-adjustment-mechanism-cbam" rel="noopener">HMRC, Work out the date you'll need to register for CBAM</a>.</span></li>
+      <li><strong>Goods from the EU, EEA or Switzerland.</strong> From 1 January 2027, goods originating there don't count toward the threshold. Goods that were only moved through them do count. Goods of UK origin, including Northern Ireland, don't count either. <span class="src">Source: <a href="https://www.gov.uk/guidance/imported-carbon-border-adjustment-cbam-goods-that-may-not-contribute-towards-the-registration-threshold" rel="noopener">HMRC, Imported CBAM goods that may not contribute towards the registration threshold</a> (updated 23 November 2026). Country list: <a href="https://www.gov.uk/eu-eea" rel="noopener">GOV.UK, Countries in the EU and EEA</a>.</span></li>
+      <li><strong>Temporary admission and special procedures.</strong> Goods under temporary admission with full relief, or another special procedure, don't count until they're released into free circulation with duty due. <span class="src">Source: <a href="https://www.gov.uk/guidance/imported-carbon-border-adjustment-cbam-goods-that-may-not-contribute-towards-the-registration-threshold" rel="noopener">HMRC, Imported CBAM goods that may not contribute towards the registration threshold</a>.</span></li>
+      <li><strong>Which goods are in scope.</strong> Aluminium, cement, fertiliser, hydrogen, and iron and steel. A listed heading includes the sub-headings under it, and some entries have exceptions. <span class="src">Source: <a href="https://www.gov.uk/government/publications/check-which-goods-are-in-scope-of-carbon-border-adjustment-mechanism-cbam" rel="noopener">HMRC, Check which goods are in scope of CBAM</a> and its sector pages.</span></li>
+      <li><strong>Value.</strong> The calculator adds up the value you enter. We haven't confirmed which measure of value HMRC uses for the threshold. <span class="src">See: <a href="https://www.gov.uk/government/publications/carbon-border-adjustment-mechanism-cbam-policy-summary/carbon-border-adjustment-mechanism-cbam-policy-summary" rel="noopener">HMRC, CBAM policy summary</a>.</span></li>
+      <li><strong>Records to keep.</strong> From 1 January 2027, for each CBAM good: the 8-digit commodity code and description, tax-point date, value, net weight, exemption evidence and proof of origin. Keep them for 6 years. There's a £500 fixed penalty for not keeping records. <span class="src">Source: <a href="https://www.gov.uk/guidance/keeping-records-for-carbon-border-adjustment-mechanism-cbam" rel="noopener">HMRC, Keeping records for CBAM</a> (updated 23 November 2026).</span></li>
+      <li><strong>When registration opens.</strong> 1 January 2028. <span class="src">Source: <a href="https://www.gov.uk/government/collections/check-if-youll-need-to-register-for-carbon-border-adjustment-mechanism-cbam" rel="noopener">HMRC, Check if you'll need to register for CBAM</a> (updated 10 November 2026).</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="band" id="your-data" aria-labelledby="data-title">
+  <div class="wrap col">
+    <h2 id="data-title">Your data in this browser</h2>
+    <p id="data-summary">You have no imports or recorded checks saved in this browser.</p>
+    <button type="button" class="btn btn-danger" id="delete-all-btn" aria-controls="delete-confirm" aria-expanded="false">Delete all my data</button>
+    <div class="panel danger" id="delete-confirm" role="group" aria-labelledby="delete-title" hidden>
+      <h3 id="delete-title" tabindex="-1">Delete everything?</h3>
+      <p id="delete-text"></p>
+      <div class="actions">
+        <button type="button" class="btn btn-danger" id="delete-yes">Yes, delete everything</button>
+        <button type="button" class="btn btn-line" id="delete-no">Keep my data</button>
+      </div>
+    </div>
+    <div id="delete-status" class="status ok" role="status" aria-live="polite" tabindex="-1" hidden></div>
+    <div class="note disclaimer">
+      <p><strong>General information, not tax advice.</strong> Results are based on what you enter and on HMRC guidance as we last read it. They aren't checked by HMRC and don't replace advice from a tax or customs professional.</p>
+    </div>
+  </div>
+</section>
+</div>
+
+<!-- Print summary: hidden on screen, the only thing printed. Filled in by calculator.js. Add ?view=print to see it on screen. -->
+<section class="print-summary" id="print-summary" aria-hidden="true"></section>

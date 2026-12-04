@@ -59,7 +59,7 @@ try {
   // Pages
   const sitemap = await (await fetch(`${BASE}/sitemap.xml`)).text();
   const routes = [...sitemap.matchAll(/<loc>https:\/\/plainlab\.dev([^<]+)<\/loc>/g)].map((m) => m[1]);
-  ok(routes.length === 9, `sitemap lists 9 pages (got ${routes.length})`);
+  ok(routes.length === 10, `sitemap lists 10 pages (got ${routes.length})`);
   for (const r of [...routes, "/thanks/"]) {
     const res = await fetch(BASE + r);
     const html = await res.text();
@@ -84,6 +84,41 @@ try {
     const html = await (await fetch(BASE + page)).text();
     ok(html.includes(`name="project" value="${project}"`) && html.includes('action="/api/waitlist"'), `${page} has the ${project} waitlist form`);
     ok(html.includes('id="waitlist-invalid"') && html.includes('id="waitlist-rate"') && !/<form[^>]*novalidate/.test(html), `${page} shows no-JS errors and keeps browser validation`);
+  }
+
+  // CBAM calculator: the page, its CSS, every module it imports (with the hashed ?v= the build wrote),
+  // the full goods list, the CSV template and both sign-up forms with their detail tags.
+  {
+    const calc = await fetch(`${BASE}/cbam/calculator/`);
+    const html = await calc.text();
+    ok((calc.headers.get("content-security-policy") ?? "").includes("script-src 'self'"), "CSP header on the calculator");
+    ok(!/<script(?![^>]*\ssrc="\/)/.test(html) && !/\sstyle=/.test(html), "calculator has no inline script or style");
+    ok(/(href|action)="\/cbam\/calculator\/"/.test(await (await fetch(`${BASE}/cbam/`)).text()), "/cbam/ links to the calculator");
+    const css = html.match(/href="(\/assets\/cbam\/calculator\.css\?v=[0-9a-f]+)"/);
+    ok(css && (await fetch(BASE + css[1])).status === 200, "calculator CSS is served");
+    const entry = html.match(/<script type="module" src="(\/assets\/cbam\/calculator\.js\?v=[0-9a-f]+)"/);
+    ok(Boolean(entry), "calculator loads its module");
+    const seen = new Set();
+    const load = async (url) => {
+      if (seen.has(url)) return;
+      seen.add(url);
+      const r = await fetch(BASE + url);
+      ok(r.status === 200 && /javascript/.test(r.headers.get("content-type") ?? ""), `${url} is served as JavaScript (got ${r.status} ${r.headers.get("content-type")})`);
+      const src = await r.text();
+      for (const m of src.matchAll(/(?:\bfrom\s*|\bimport\s*)"\.\/([\w-]+\.js\?v=[0-9a-f]{8})"/g)) await load("/assets/cbam/" + m[1]);
+      ok(!/(?:\bfrom\s*|\bimport\s*)"\.\/[\w-]+\.js"/.test(src), `${url} has no unversioned imports`);
+    };
+    if (entry) await load(entry[1]);
+    ok(seen.size === 8, `calculator loads 8 modules (got ${seen.size})`);
+    const goodsUrl = [...seen].find((u) => u.includes("goods-data.js"));
+    const goodsSrc = goodsUrl ? await (await fetch(BASE + goodsUrl)).text() : "";
+    const goods = goodsSrc ? JSON.parse(goodsSrc.slice(goodsSrc.indexOf("export default ") + 15).trim().replace(/;$/, "")) : null;
+    ok(goods?.goods?.length === 41, `goods data has 41 goods (got ${goods?.goods?.length})`);
+    const tpl = await fetch(`${BASE}/cbam/calculator/import-template.csv`);
+    ok(tpl.status === 200 && (await tpl.text()).startsWith("tax_point_date,commodity_code,"), "CSV template is served");
+    ok(html.includes('name="detail" value="calculator: monthly reminder"') && html.includes('name="detail" value="calculator: reserve vault 19 GBP per month"'), "calculator sign-up forms carry their detail tags");
+    ok((html.match(/name="project" value="cbam"/g) ?? []).length === 2, "both calculator forms post to the cbam list");
+    ok(html.includes("General information, not tax advice.") && !/you are liable/i.test(html), "calculator disclaimer, and no liability claim");
   }
 
   // One JSON sign-up per project, as forms.js sends it
