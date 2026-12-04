@@ -1,0 +1,21 @@
+landlord_name,landlord_email,landlord_phone,landlord_number,address,postcode,council,let_status
+Harriet Vale,harriet.vale@example.com,07700 900101,,"12 Sample Street, Birmingham",B5 7XA,Birmingham City Council,let
+Harriet Vale,harriet.vale@example.com,07700 900101,,"Flat 3, 40 Example Road, Birmingham",B12 9QZ,Birmingham City Council,let
+Harriet Vale,harriet.vale@example.com,07700 900101,,"7 Demo Lane, Coventry",CV2 4XB,Coventry City Council,let
+Harriet Vale,harriet.vale@example.com,07700 900101,,"19 Placeholder Close, Solihull",B91 3XD,Solihull Metropolitan Borough Council,becoming let
+Harriet Vale,harriet.vale@example.com,07700 900101,,"2 Fictional Terrace, Dudley",DY1 2XE,Dudley Metropolitan Borough Council,let
+Oakmere Holdings,lettings@oakmere.example.com,0121 496 0010,,"Flat 1, 8 Sample Street, Cambridge",CB1 3XF,Cambridgeshire County Council,let
+Oakmere Holdings,lettings@oakmere.example.com,0121 496 0010,,"Flat 2, 8 Sample Street, Cambridge",CB1 3XF,Cambridgeshire County Council,let
+Oakmere Holdings,lettings@oakmere.example.com,0121 496 0010,,"31 Example Avenue, Luton",LU1 5XG,Luton Borough Council,let
+Oakmere Holdings,lettings@oakmere.example.com,0121 496 0010,,"5 Demo Mews, Norwich",NR2 1XH,Norfolk County Council,let
+Oakmere Holdings,lettings@oakmere.example.com,0121 496 0010,,"88 Specimen Road, Peterborough",PE1 4XJ,Peterborough City Council,not let
+Tomasz Brennan,tomasz.brennan@example.com,07700 900222,,"14 Sample Street, Derby",DE1 2XK,Derby City Council,let
+Tomasz Brennan,tomasz.brennan@example.com,07700 900222,,"3 Example Gardens, Nottingham",NG7 1XL,Nottingham City Council,let
+Tomasz Brennan,tomasz.brennan@example.com,07700 900222,,"26 Demo Street, Leicester",LE2 0XM,Leicester City Council,let
+Tomasz Brennan,tomasz.brennan@example.com,07700 900222,,"9 Mock Row, Lincoln",LN1 1XN,Lincolnshire County Council,becoming let
+Priya Lomax,priya.lomax@example.com,07700 900333,,"17 Sample Street, Brighton",BN2 3XP,Brighton & Hove City Council,let
+Priya Lomax,priya.lomax@example.com,07700 900333,,"4 Example Hill, Maidstone",ME14 2XQ,Kent County Council,let
+Priya Lomax,priya.lomax@example.com,07700 900333,,"Flat 6, 22 Demo Road, Southampton",SO14 3XR,Hampshire County Council,let
+Priya Lomax,priya.lomax@example.com,07700 900333,,"61 Placeholder Way, Camden",NW1 8XS,Camden,let
+Priya Lomax,priya.lomax@example.com,07700 900333,,"10 Example Square, Croydon",CR0 1XT,Croydon,let
+Priya Lomax,priya.lomax@example.com,07700 900333,,"33 Fictional Street, Leeds",LS6 2XU,Leeds City Council,let
