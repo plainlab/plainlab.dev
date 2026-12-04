@@ -47,8 +47,9 @@ export function resetEmail(product: string, link: string): { subject: string; te
   };
 }
 
-export function validateNewPassword(password: unknown): string | null {
-  if (typeof password !== "string" || password.length < 10) return "Password must be at least 10 characters.";
+/** RRA asks for 10 characters, short-lets for 8 (each app's sign-up minimum). */
+export function validateNewPassword(password: unknown, min = 10): string | null {
+  if (typeof password !== "string" || password.length < min) return `Password must be at least ${min} characters.`;
   if (password.length > 256) return "Use 256 characters or fewer.";
   return null;
 }
