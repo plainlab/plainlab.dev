@@ -831,6 +831,9 @@
     }
   });
 
+  // The skip link's "#main" would be read as a route and open the default screen: move focus to main instead.
+  document.querySelector(".skip").addEventListener("click", function (e) { e.preventDefault(); main.focus(); });
+
   window.addEventListener("hashchange", function () {
     state.editLicence = !!state.openLicence; state.openLicence = false; state.editCert = null; state.confirmDelete = false;
     render();

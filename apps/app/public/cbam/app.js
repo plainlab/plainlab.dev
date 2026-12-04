@@ -701,6 +701,9 @@
     p.then(done).catch(function (e) { if (e && e.message === "signed_out") return; done(null); });
   }
 
+  // The skip link's "#main" would be read as a route and open the default screen: move focus to main instead.
+  document.querySelector(".skip").addEventListener("click", function (e) { e.preventDefault(); main.focus(); });
+
   window.addEventListener("hashchange", function () {
     state.confirm = null;
     if (route().name !== "import") state.upload = null;
