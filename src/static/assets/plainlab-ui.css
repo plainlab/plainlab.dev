@@ -217,6 +217,38 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border: 2px solid var(
 .rows-dated .badge { justify-self: start; margin-top: var(--sp-1); }
 @media (min-width: 720px) { .key { grid-template-columns: 1fr 1fr; } }
 
+/* App chrome, the same in every app on app.plainlab.dev. Bar: logo and app name left; All apps, Account and
+   Sign out right. Tabs below it, current tab marked with aria-current="page" and a 2px teal underline.
+   <header class="app-bar"><div class="wrap"><a class="logo" href="/rra/board"><img class="logo-mark" src="/favicon.svg" width="24" height="24" alt=""><span class="wordmark">Plain<span class="lab">Lab</span></span><span class="app-bar-name">RRA Register Tracker</span></a>
+     <nav class="app-bar-links" aria-label="Account"><a href="/">All apps</a><a href="/rra/account">Account</a><button class="btn btn-line btn-sm" type="button" id="signout">Sign out</button></nav></div></header>
+   <nav class="app-tabs" aria-label="Main"><div class="wrap"><ul><li><a href="..." aria-current="page">Properties</a></li>...</ul></div></nav> */
+.app-bar { background: var(--paper); border-bottom: 1px solid var(--line); }
+.app-bar .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-4); min-height: 60px; }
+.app-bar .logo { min-width: 0; }
+.app-bar-name { font-size: var(--fs-small); font-weight: 600; color: var(--ink-2); border-left: 1px solid var(--line); padding-left: var(--sp-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-bar-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-3); font-size: var(--fs-small); }
+.app-bar-links a { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--ink-2); }
+.app-bar-links a:hover { color: var(--teal-800); }
+.app-bar-links a[aria-current="page"] { color: var(--ink); font-weight: 600; }
+.app-tabs { background: var(--paper); border-bottom: 1px solid var(--line); }
+.app-tabs ul { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--sp-1); overflow-x: auto; scrollbar-width: none; }
+.app-tabs li { flex: none; }
+.app-tabs a { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); padding: 0 var(--sp-3); color: var(--ink-2); font-weight: 600; font-size: var(--fs-small); text-decoration: none; white-space: nowrap; box-shadow: inset 0 -2px 0 transparent; }
+.app-tabs li:first-child a { padding-left: 0; }
+.app-tabs a:hover { color: var(--ink); text-decoration: none; }
+.app-tabs a[aria-current="page"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--teal-700); }
+.app-tabs .count { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 0.75rem; line-height: 1.4; text-align: center; font-variant-numeric: tabular-nums; }
+.app-main { padding-block: var(--sp-6) var(--sp-8); }
+.page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--sp-3) var(--sp-5); margin-bottom: var(--sp-5); }
+.page-head h1 { font-size: var(--fs-h2); margin: 0; }
+.page-head .lede, .page-head .sub { margin: var(--sp-2) 0 0; font-size: var(--fs-body); color: var(--ink-2); max-width: 60ch; }
+.page-head .actions { margin: 0; }
+.app-foot { border-top: 1px solid var(--line); background: var(--mist); color: var(--ink-3); font-size: var(--fs-small); }
+.app-foot .wrap { padding-block: var(--sp-4); }
+.app-foot p { margin: 0 0 var(--sp-2); max-width: 80ch; }
+.app-foot p:last-child { margin: 0; }
+@media (max-width: 479px) { .app-bar .wordmark { display: none; } .app-bar-name { border-left: 0; padding-left: 0; font-size: var(--fs-body); color: var(--ink); } }
+
 /* Loading: skeleton rows, never a bare spinner */
 .skel { display: block; height: 1em; border-radius: 4px; background: linear-gradient(90deg, var(--sunk), var(--mist), var(--sunk)); background-size: 200% 100%; }
 .sk-mark { width: 44px; height: 44px; } .sk-60 { width: 60%; } .sk-50 { width: 50%; }
