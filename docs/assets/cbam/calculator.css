@@ -79,11 +79,13 @@ fieldset.choice legend { font-weight: 650; padding: 0; margin-bottom: 4px; }
 
 /* Import list: cards below 720px, table from 720px */
 .rows-table { display: none; }
-.rows-cards { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 12px; }
+.rows-cards { list-style: none; padding: 0; margin: 16px 0 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.rows-cards > li { min-width: 0; }
 .row-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
-.row-top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; font-size: 1.05rem; }
+.row-top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; font-size: 1.05rem; overflow-wrap: anywhere; }
+.row-top > * { min-width: 0; }
 .row-top .money { font-weight: 700; font-variant-numeric: tabular-nums; }
-.row-sub { margin: 4px 0 8px; color: var(--muted); font-size: 0.93rem; }
+.row-sub { margin: 4px 0 8px; color: var(--muted); font-size: 0.93rem; overflow-wrap: anywhere; }
 .row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .list-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; align-items: baseline; margin-top: 20px; }
 .list-head h3 { margin: 0; }
@@ -147,6 +149,7 @@ body.view-print .print-summary { display: block; max-width: 820px; margin: 0 aut
   .rows-table { display: block; }
   .rows-table table { min-width: 880px; }
   .rows-table th, .rows-table td { vertical-align: top; }
+  .rows-table td:nth-child(3) { overflow-wrap: anywhere; min-width: 12rem; } /* long words in Description or Notes wrap */
   .result-grid { grid-template-columns: 3fr 2fr; align-items: start; }
   .record { grid-template-columns: 1fr auto; align-items: center; column-gap: 16px; }
   .record .btn { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
