@@ -4,11 +4,13 @@
 // The rule: every feature, with no limit, for the first 14 days from sign-up. After that a free
 // allowance (RRA: 5 active properties; short-lets: 1 property) unless a Polar plan is live. Existing
 // data always stays readable, editable and exportable; only adding beyond the limit needs a plan.
+// CBAM Records has its own rule (45 days, then read and export only without a plan): see src/cbam/plan.ts.
 
 import { addDays, daysBetween, formatShortDate, type ISODate } from "./dates";
 import { fail, json } from "./http";
 import { createCheckout, customerPortalUrl, LIVE_STATUSES, parseSubscriptionEvent, PolarError, verifySignature, type PolarEnv } from "./polar";
 
+/** The default trial length; an app can set its own (BillingApp.trialDays). */
 export const TRIAL_DAYS = 14;
 
 export interface Plan {
@@ -25,8 +27,10 @@ export interface Plan {
 
 export interface BillingApp {
   /** Sent to Polar as checkout metadata `app`, and checked on webhooks. */
-  app: "rra" | "short-lets";
+  app: "rra" | "short-lets" | "cbam";
   product: string;
+  /** Days from sign-up with every feature unlocked (default TRIAL_DAYS). */
+  trialDays?: number;
   plans: Plan[];
   freeLimit: number;
   /** "active properties" or "properties", for messages. */
@@ -62,6 +66,22 @@ export const SHORTLETS_BILLING: BillingApp = {
   unit: "properties",
   unitOne: "property",
   accountPath: "/short-lets/#/account",
+};
+
+/**
+ * CBAM Records (the vault). Its one plan unlocks writing (log changes, new saved checks, reminders); a
+ * plan "limit" of 1 and a free allowance of 0 express "on" and "off" for the shared code. The rule
+ * itself is in src/cbam/plan.ts.
+ */
+export const CBAM_BILLING: BillingApp = {
+  app: "cbam",
+  product: "CBAM Records",
+  trialDays: 45,
+  plans: [{ id: "cbam_month", name: "CBAM Records, monthly", limit: 1, pricePence: 1900, interval: "month", productEnv: "POLAR_PRODUCT_CBAM_MONTHLY" }],
+  freeLimit: 0,
+  unit: "vaults",
+  unitOne: "vault",
+  accountPath: "/cbam/#/account",
 };
 
 /** Any app env: Polar settings plus the POLAR_PRODUCT_* variables, read by name. */
@@ -104,7 +124,7 @@ export function entitlement(app: BillingApp, env: BillingEnv, trialStartedOn: IS
     if (!p || !LIVE_STATUSES.has(s.status) || (plan && plan.limit >= p.limit)) continue;
     plan = { id: p.id, name: p.name, limit: p.limit, status: s.status, renews_on: s.current_period_end?.slice(0, 10) ?? null, cancels_at_period_end: !!s.cancel_at_period_end };
   }
-  const ends = addDays(trialStartedOn, TRIAL_DAYS);
+  const ends = addDays(trialStartedOn, app.trialDays ?? TRIAL_DAYS);
   const left = Math.max(0, daysBetween(today, ends));
   const base = { free_limit: app.freeLimit, trial_started_on: trialStartedOn, trial_ends_on: ends, trial_days_left: left, plan };
   if (plan) return { ...base, phase: "paid", limit: plan.limit };

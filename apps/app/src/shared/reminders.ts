@@ -1,4 +1,4 @@
-// Reminder emails, shared by both apps and run once a day by the scheduled Worker in
+// Reminder emails, shared by the apps and run once a day by the scheduled Worker in
 // workers/reminders (Pages Functions can't run on a schedule). Each app works out what is due; this
 // file sends one digest per account and makes the run safe to repeat:
 //
@@ -37,6 +37,8 @@ export interface DigestOptions {
   unsubscribePage: (token: string) => string;
   /** One-click (RFC 8058) unsubscribe endpoint for the List-Unsubscribe header. */
   unsubscribeApi: (token: string) => string;
+  /** Optional closing paragraph, before the link to see everything. */
+  outro?: string;
 }
 
 export interface RunSummary {
@@ -80,6 +82,7 @@ export async function sendDigests(db: D1Database, mailer: Mailer, digests: Diges
     const text = [
       o.intro(items.length),
       items.map((i) => `- ${i.line}`).join("\n"),
+      ...(o.outro ? [o.outro] : []),
       `See everything in ${o.product}: ${o.appLink}`,
       `You get these because reminders are on for your account. Turn them off: ${o.unsubscribePage(d.unsubscribeToken)}`,
       "PlainLab",
