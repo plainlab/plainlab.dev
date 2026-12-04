@@ -9,6 +9,8 @@
 //                                404 links (<!--@product-links-->), hidden/retired pages and _redirects (scripts/products.mjs)
 //   CNAME                        copied to docs/CNAME
 //
+// Optional meta "styles" and "scripts" list extra files under assets/ for that page only (scripts load
+// as ES modules). The CBAM calculator's modules are built into assets/cbam/ (scripts/cbam-assets.mjs).
 // Each page body is wrapped in one layout (head with canonical and Open Graph tags, header, footer).
 // <!--@waitlist {"project": ..., "heading": ..., "intro": ...}--> in a page becomes the waitlist form.
 // Then sitemap.xml (every indexable page) and robots.txt are written.
@@ -20,13 +22,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
+import { buildCbamAssets } from "./cbam-assets.mjs";
 import { hiddenPrefixes, loadProducts, productLinks, productsHtml, redirectLines, retiredPrefixes, validateProducts } from "./products.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-// Short content hash appended to asset URLs so browsers fetch a fresh copy after each change.
-const assetVersion = (name) => crypto.createHash("sha256").update(fs.readFileSync(path.join(root, "src/static/assets", name))).digest("hex").slice(0, 8);
 const SITE_URL = (process.env.SITE_URL ?? "https://plainlab.dev").replace(/\/$/, "");
 const out = path.join(root, "docs");
+// Short content hash appended to asset URLs so browsers fetch a fresh copy after each change. It hashes
+// the built file in docs/assets, so generated files (assets/cbam/) are versioned too.
+const assetVersion = (name) => crypto.createHash("sha256").update(fs.readFileSync(path.join(out, "assets", name))).digest("hex").slice(0, 8);
 const pagesDir = path.join(root, "src/pages");
 
 // Must match PROJECTS in server/waitlist.ts (tests/build.test.ts checks this).
@@ -143,8 +147,8 @@ ${meta.noindex ? '<meta name="robots" content="noindex">\n' : ""}<link rel="cano
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/outfit-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css?v=${assetVersion("site.css")}">
-<script src="/assets/forms.js?v=${assetVersion("forms.js")}" defer></script>
-</head>
+${(meta.styles ?? []).map((f) => `<link rel="stylesheet" href="/assets/${f}?v=${assetVersion(f)}">\n`).join("")}<script src="/assets/forms.js?v=${assetVersion("forms.js")}" defer></script>
+${(meta.scripts ?? []).map((f) => `<script type="module" src="/assets/${f}?v=${assetVersion(f)}"></script>\n`).join("")}</head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
 <header class="top">
@@ -215,6 +219,7 @@ export function build() {
   fs.rmSync(out, { recursive: true, force: true });
   fs.cpSync(path.join(root, "src/static"), out, { recursive: true });
   fs.copyFileSync(path.join(root, "CNAME"), path.join(out, "CNAME"));
+  buildCbamAssets(root, out);
 
   PRODUCTS = validateProducts(loadProducts(root), { staticDir: path.join(root, "src/static") });
   const retired = retiredPrefixes(PRODUCTS);
