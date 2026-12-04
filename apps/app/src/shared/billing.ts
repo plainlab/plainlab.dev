@@ -5,7 +5,7 @@
 // allowance (RRA: 5 active properties; short-lets: 1 property) unless a Polar plan is live. Existing
 // data always stays readable, editable and exportable; only adding beyond the limit needs a plan.
 
-import { addDays, daysBetween, type ISODate } from "./dates";
+import { addDays, daysBetween, formatShortDate, type ISODate } from "./dates";
 import { fail, json } from "./http";
 import { createCheckout, customerPortalUrl, LIVE_STATUSES, parseSubscriptionEvent, PolarError, verifySignature, type PolarEnv } from "./polar";
 
@@ -44,7 +44,7 @@ export const RRA_BILLING: BillingApp = {
   ],
   freeLimit: 5,
   unit: "active properties",
-  accountPath: "/rra/account.html",
+  accountPath: "/rra/account",
 };
 
 export const SHORTLETS_BILLING: BillingApp = {
@@ -135,8 +135,10 @@ export function billingBody(app: BillingApp, env: BillingEnv, e: Entitlement, us
 export function planNote(app: BillingApp, e: Entitlement, used: number): string | null {
   if (e.phase === "paid") return null;
   if (e.phase === "trial")
-    return `Every feature is unlocked, with no limit, until ${e.trial_ends_on} (${e.trial_days_left} day${e.trial_days_left === 1 ? "" : "s"} left). After that the free plan keeps ${app.freeLimit} ${app.freeLimit === 1 ? app.unit.replace(/s$/, "") : app.unit}, and everything you've added stays readable, editable and exportable.`;
-  return `You're on the free plan: ${Math.min(used, e.free_limit)} of ${e.free_limit} ${e.free_limit === 1 ? app.unit.replace(/s$/, "") : app.unit} used${used > e.free_limit ? ` (${used} saved; all stay readable, editable and exportable)` : ""}. Adding more needs a plan.`;
+    return `Every feature is unlocked, with no limit, until the end of ${formatShortDate(addDays(e.trial_ends_on, -1))} (${e.trial_days_left} day${e.trial_days_left === 1 ? "" : "s"} left). After that the free plan keeps ${app.freeLimit} ${app.freeLimit === 1 ? app.unit.replace(/s$/, "") : app.unit}, and everything you've added stays readable, editable and exportable.`;
+  const unit = e.free_limit === 1 ? app.unit.replace(/s$/, "") : app.unit;
+  if (used < e.free_limit) return `You're on the free plan: ${used} of ${e.free_limit} ${unit} used. To go past ${e.free_limit}, choose a plan.`;
+  return `You're on the free plan: ${e.free_limit} of ${e.free_limit} ${unit} used${used > e.free_limit ? ` (${used} saved; all stay readable, editable and exportable)` : ""}. Adding more needs a plan.`;
 }
 
 /** The answer when an add needs a plan: 402 with the plans, so the UI can show checkout. */

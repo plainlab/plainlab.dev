@@ -49,8 +49,8 @@ export async function runRraReminders(env: RraReminderEnv, mailer: Mailer, now: 
     limit: dailyLimit(env),
     product: "RRA Register Tracker",
     intro: (n) => `${n === 1 ? "This property's" : "These properties'"} registration window${n === 1 ? " closes" : "s close"} soon and ${n === 1 ? "isn't" : "aren't"} marked as registered yet:`,
-    appLink: `${base}/rra/chase.html`,
-    unsubscribePage: (t) => `${base}/rra/unsubscribe.html?t=${t}`,
+    appLink: `${base}/rra/chase`,
+    unsubscribePage: (t) => `${base}/rra/unsubscribe?t=${t}`,
     unsubscribeApi: (t) => `${base}/rra/api/unsubscribe?t=${t}`,
   });
 }

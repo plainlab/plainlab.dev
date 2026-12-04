@@ -22,6 +22,10 @@
   function meta() { if (!metaCache) { metaCache = R.api("/meta"); } return metaCache; }
   function councilMap(m) { var o = {}; (m.councils || []).forEach(function (c) { o[c.name.toLowerCase()] = c; }); return o; }
   function fail(root, what) { root.innerHTML = R.errorState(what); }
+  /** The trial / free-plan note, under the flash messages. */
+  function planNote(s) { var slot = $("#flash"); if (slot && s && s.billing) { slot.insertAdjacentHTML("afterend", '<div id="plan-note">' + R.planNoteHtml(s.billing) + "</div>"); } }
+  /** A 402 from the API: the free plan (or the current plan) is full. Shows the plans with checkout. */
+  function paywall(r) { if (r.status !== 402) { return false; } R.showPaywall($("#flash"), r.data); return true; }
 
   /* ================= SIGN IN / SIGN UP ================= */
   function pwToggle() {
@@ -44,7 +48,7 @@
       R.api("/signin", { body: { email: em, password: pw }, allow401: true }).then(function (r) {
         busy(btn, false);
         if (r.status === 200) { window.location.href = nextUrl(); return; }
-        if (r.status === 401) { R.showErrors(f, [{ id: "password", msg: "Email or password is not right. Check them and try again." }]); return; }
+        if (r.status === 401) { R.showErrors(f, [{ id: "password", msg: "Email or password is not right. Check them and try again, or reset your password." }]); return; }
         if (r.status === 429) { R.clearErrors(f); $("#flash").innerHTML = R.noteHtml("bad", "err", "<p><strong>Too many attempts.</strong> Wait 15 minutes and try again.</p>", "alert"); return; }
         if (r.status === 400 && r.data.errors) { R.showErrors(f, R.apiErrors(r.data.errors)); return; }
         R.formProblem(f, r.status);
@@ -61,7 +65,7 @@
       if (!name) { errs.push({ id: "agency", msg: "Enter your agency name." }); }
       if (!em) { errs.push({ id: "email", msg: "Enter an email address." }); }
       if (pw.length < 10) { errs.push({ id: "password", msg: "Password must be at least 10 characters." }); }
-      if (!$("#terms").checked) { errs.push({ id: "terms", msg: "Tick the box to agree to the draft terms and privacy notice." }); }
+      if (!$("#terms").checked) { errs.push({ id: "terms", msg: "Tick the box to agree to the terms and privacy notice." }); }
       if (!R.showErrors(f, errs)) { return; }
       busy(btn, true);
       R.api("/signup", { body: { agency_name: name, email: em, password: pw, terms: true }, allow401: true }).then(function (r) {
@@ -103,6 +107,7 @@
       R.api("/properties/" + encodeURIComponent(f.extra.undo) + "/restore", { body: {} }).then(function (r) {
         if (r.status === 200) { R.setFlash("Restored. " + (r.data.property ? r.data.property.address : "The property") + " is back on the board."); window.location.reload(); return; }
         busy(btn, false);
+        if (paywall(r)) { return; }
         slot.innerHTML = R.noteHtml("bad", "err", "<p><strong>We could not undo that.</strong> " + esc((r.data.errors && r.data.errors.address) || "Open the Archived filter and restore it from there.") + "</p>", "alert");
       });
     });
@@ -111,6 +116,7 @@
     var root = $("#root");
     R.start("board").then(function (s) {
       if (!s) { return null; }
+      planNote(s);
       undoFlash(showFlash());
       return Promise.all([R.api("/board" + (q.get("archived") === "1" ? "?archived=1" : "")), meta()]);
     }).then(function (res) {
@@ -230,6 +236,7 @@
       onSave(body).then(function (r) {
         busy(btn, false);
         if (r.status === 400 && r.data.errors) { R.showErrors(f, R.apiErrors(r.data.errors, DETAIL_ERR)); return; }
+        if (paywall(r)) { R.clearErrors(f); return; }
         if (r.status !== 200 && r.status !== 201) { R.formProblem(f, r.status, r.data); }
       });
     });
@@ -238,6 +245,7 @@
     var root = $("#root");
     R.start("board").then(function (s) {
       if (!s) { return null; }
+      planNote(s);
       return Promise.all([R.api("/landlords"), meta()]);
     }).then(function (res) {
       if (!res) { return; }
@@ -302,6 +310,7 @@
           R.api("/properties/" + id + "/restore", { body: {} }).then(function (r) {
             if (r.status === 200 || (r.status === 409 && r.data.error === "not_archived")) { R.setFlash("Restored. The property is back on the board and can be edited."); window.location.reload(); return; }
             busy(btn, false);
+            if (paywall(r)) { return; }
             $("#flash").innerHTML = R.noteHtml("bad", "err", "<p><strong>Not restored.</strong> " + esc((r.data.errors && r.data.errors.address) || "Check your connection and try again.") + "</p>", "alert");
           });
         });
@@ -538,11 +547,11 @@
   var COLS = [["landlord_name", "Yes", "Text"], ["landlord_email", "Yes", "name@example.com"], ["landlord_phone", "No", "Digits, spaces and + ( ) -"], ["landlord_number", "No", "L-1234-5678"], ["address", "Yes", "1 Example Road, Exampleton"], ["postcode", "Yes", "AB1 2CD"], ["council", "Yes", "As in the council list"], ["let_status", "Yes", "let, becoming let or not let"]];
   function importPage() {
     var root = $("#root");
-    R.start("import").then(function (s) { if (s) { intro(); } });
+    R.start("import").then(function (s) { if (s) { planNote(s); intro(); } });
     function intro() {
       root.innerHTML = '<ol class="steps"><li><div><h2>Download the template</h2><p>One row per property. Landlords are matched by email, so a landlord with several properties repeats their details on each row.</p>' +
         '<a class="btn btn-line" id="tpl" href="/rra/api/import/template.csv" download="plainlab-rra-import-template.csv">' + R.ICON.down + "Download CSV template</a>" +
-        '<div class="scroll mt12"><table><caption class="sr">Template columns</caption><thead><tr><th scope="col">Column</th><th scope="col">Required</th><th scope="col">Format</th></tr></thead><tbody>' +
+        '<div class="scroll mt12" tabindex="0" role="region" aria-label="Template columns (scrolls sideways)"><table><caption class="sr">Template columns</caption><thead><tr><th scope="col">Column</th><th scope="col">Required</th><th scope="col">Format</th></tr></thead><tbody>' +
         COLS.map(function (r) { return "<tr><td><code>" + r[0] + "</code></td><td>" + r[1] + "</td><td>" + r[2] + "</td></tr>"; }).join("") +
         '</tbody></table></div><p class="small mt8">Up to 1,000 rows and 1 MB. Every imported property starts as Not started: set the status on each property afterwards. ' + R.srcLink("C", "which council is in which region") + "</p></div></li>" +
         '<li><div><h2>Choose your file</h2><form id="up" novalidate><div class="field" data-field="file"><label for="file">CSV file</label><input id="file" name="file" type="file" accept=".csv,text/csv"></div><div class="actions"><button class="btn" type="submit">Check file</button></div></form></div></li></ol>' + R.neverNote();
@@ -601,6 +610,7 @@
         (warnings.length ? R.noteHtml("warn", "warn", warnings.map(function (w) { return "<p>" + esc(w.message) + "</p>"; }).join("")) : "") +
         (rowErrs.length ? "<p>Rows with problems are skipped. Fix them in your file and import them again, or import the ready rows now.</p>" + errorsTable(rowErrs) : R.noteHtml("ok", "check", "<p><strong>No problems found.</strong></p>")) +
         kept +
+        (res.needs_plan ? R.noteHtml("warn", "warn", "<p><strong>This file has more properties than your plan allows.</strong> You can add " + plural(res.plan_room || 0, "more property", "more properties") + " now. Remove rows from the file, or choose a plan to import them all.</p>", "status") : "") +
         (res.ready ? "<p>" + plural(res.new_landlords, "new landlord", "new landlords") + " will be added, and " + plural(res.matched_landlords, "landlord", "landlords") + " already on your list will be matched by email.</p>" : "") +
         '<div class="actions"><button type="button" class="btn" id="go"' + (res.ready ? "" : " disabled") + ">Import " + plural(res.ready, "property", "properties") + "</button>" +
         (rowErrs.length ? '<button type="button" class="btn btn-line" id="errcsv">' + R.ICON.down + "Download problems (CSV)</button>" : "") + '<button type="button" class="btn btn-quiet" id="again">Choose a different file</button></div>';
@@ -611,6 +621,7 @@
         R.api("/import", { csv: text }).then(function (r) {
           if (r.status === 200) { done(text, r.data); return; }
           busy(btn, false);
+          if (paywall(r)) { return; }
           if (r.status === 400 && r.data.error === "invalid_file") { fatal(r.data.message); return; }
           root.insertAdjacentHTML("afterbegin", R.noteHtml("bad", "err", "<p><strong>Nothing was imported.</strong> Check your connection and try again.</p>", "alert"));
         });
@@ -633,13 +644,28 @@
       if (!r) { return; }
       if (r.status !== 200) { fail(root, "your account"); return; }
       showFlash();
+      if (q.get("checkout") === "done") { $("#flash").innerHTML = R.flashBox("Thanks. Your plan starts as soon as Polar confirms the payment, usually within a minute. Reload this page to see it."); }
       var a = r.data.agency, u = r.data.user;
       root.innerHTML = '<div class="page-head"><h1>Account</h1></div><div class="panel narrow"><form id="acct" novalidate>' +
         R.field({ id: "agency", label: "Agency name", value: a.name, auto: "organization" }) + R.field({ id: "login", label: "Sign-in email", value: u.email, readonly: true, hint: "One shared login for your agency." }) +
         R.field({ id: "msg", label: "Email to quote in chaser messages", type: "email", value: a.chaser_email || "", inputmode: "email", hint: "The email landlords give GOV.UK when they register a property. " + R.srcLink("B", "landlords giving the agency's email") }) +
         '<div class="actions"><button class="btn" type="submit">Save</button></div></form></div>' +
-        '<div class="panel narrow"><h2>Password</h2><p>To change or reset your password, contact PlainLab at <a class="contact" href="mailto:' + R.CONTACT + '">' + R.CONTACT + "</a>. Password reset by email is not in the pilot yet.</p></div>" +
-        '<div class="panel narrow">' + R.neverNote() + '<p><a href="' + B + 'terms">Terms and privacy (draft)</a></p></div>';
+        '<section class="panel narrow" id="plan" aria-labelledby="plan-h"><h2 id="plan-h">Plan</h2><div id="plan-body"><p>Loading…</p></div></section>' +
+        '<section class="panel narrow" aria-labelledby="rem-h"><h2 id="rem-h">Reminder emails</h2><form id="rem" novalidate><div class="choice"><input type="checkbox" id="reminders"' + (r.data.reminders ? " checked" : "") + ' aria-describedby="rem-hint"><label for="reminders">Email me when a registration window is closing</label></div>' +
+        '<p class="hint" id="rem-hint">One email a day at most, to ' + esc(u.email) + ", 30, 7 and 1 day before a let property's window closes while it is still unregistered.</p>" +
+        '<div class="actions"><button class="btn btn-line" type="submit">Save reminder setting</button></div></form></section>' +
+        '<section class="panel narrow" aria-labelledby="pw-h2"><h2 id="pw-h2">Password</h2><p>To change your password, we email you a link that works once, for one hour.</p><div class="actions"><a class="btn btn-line" href="' + B + "forgot?email=" + encodeURIComponent(u.email) + '">Reset password by email</a></div></section>' +
+        '<div class="panel narrow">' + R.neverNote() + '<p><a href="' + B + 'terms">Terms and privacy</a></p></div>';
+      drawPlan();
+      $("#rem").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var btn = $("button[type=submit]", e.currentTarget), on = $("#reminders").checked; busy(btn, true);
+        R.api("/account", { method: "PATCH", body: { reminders: on } }).then(function (r3) {
+          busy(btn, false);
+          if (r3.status === 200) { R.announce(on ? "Reminder emails are on." : "Reminder emails are off."); return; }
+          R.formProblem(e.currentTarget, r3.status);
+        });
+      });
       $("#acct").addEventListener("submit", function (e) {
         e.preventDefault();
         var f = e.currentTarget, errs = [], n = $("#agency").value.trim(), em = $("#msg").value.trim();
@@ -657,10 +683,90 @@
     });
   }
 
+  function drawPlan() {
+    var body = $("#plan-body");
+    R.api("/billing").then(function (r) {
+      if (r.status !== 200) { body.innerHTML = "<p>We could not load your plan. Reload the page to try again.</p>"; return; }
+      var b = r.data, e = b.entitlement, used = plural(b.used, "active property", "active properties");
+      var now = e.phase === "paid"
+        ? "<p><strong>" + esc(e.plan.name) + "</strong>: up to " + e.plan.limit + " " + esc(b.unit) + ". You have " + used + "." + (e.plan.renews_on ? " " + (e.plan.cancels_at_period_end ? "Ends" : "Renews") + " on " + R.fmt(e.plan.renews_on) + "." : "") + (e.plan.status === "past_due" ? " <strong>The last payment failed.</strong> Update your card in the billing portal." : "") + "</p>"
+        : e.phase === "trial" ? "<p><strong>Free trial</strong>: every feature, with no limit, for " + R.days(e.trial_days_left) + " more. You have " + used + ".</p>"
+        : "<p><strong>Free plan</strong>: up to " + e.free_limit + " " + esc(b.unit) + ". You have " + used + ".</p>";
+      body.innerHTML = now + (b.note ? "<p class=\"small\">" + esc(b.note) + "</p>" : "") +
+        (b.portal ? '<div class="actions"><button type="button" class="btn btn-line" id="portal">Manage plan, card and invoices</button></div>' : "") +
+        '<div class="plan-msg"></div>' + (e.phase === "paid" ? "" : "<h3 class=\"mt16\">Plans</h3>" + R.plansHtml(b));
+      R.wirePlans(body);
+      if (b.portal) {
+        $("#portal").addEventListener("click", function (ev) {
+          var btn = ev.currentTarget; busy(btn, true);
+          R.api("/billing/portal", { body: {} }).then(function (r2) {
+            if (r2.status === 200 && r2.data.url) { window.location.href = r2.data.url; return; }
+            busy(btn, false);
+            $(".plan-msg", body).innerHTML = R.noteHtml("bad", "err", "<p>" + esc(r2.data.message || "We could not open the billing portal. Try again.") + "</p>", "alert");
+          });
+        });
+      }
+    });
+  }
+
+  /* ================= PASSWORD RESET, UNSUBSCRIBE (public) ================= */
+  function forgotPage() {
+    authLogo();
+    var f = $("#forgot");
+    if (q.get("email")) { $("#email").value = q.get("email"); }
+    f.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var em = $("#email").value.trim(), btn = $("button[type=submit]", f);
+      if (!R.showErrors(f, em ? [] : [{ id: "email", msg: "Enter your email address." }])) { return; }
+      busy(btn, true);
+      R.api("/password/forgot", { body: { email: em }, allow401: true }).then(function (r) {
+        busy(btn, false);
+        if (r.status === 200) { $("#root-forgot").innerHTML = R.noteHtml("ok", "check", '<p id="sent" tabindex="-1">' + esc(r.data.message) + "</p>", "status") + '<p><a href="' + B + '">Back to sign in</a></p>'; $("#sent").focus(); return; }
+        if (r.status === 429) { R.clearErrors(f); $("#flash").innerHTML = R.noteHtml("bad", "err", "<p><strong>Too many requests.</strong> Wait a while and try again.</p>", "alert"); return; }
+        if (r.status === 400 && r.data.errors) { R.showErrors(f, R.apiErrors(r.data.errors)); return; }
+        R.formProblem(f, r.status);
+      });
+    });
+  }
+  function resetPage() {
+    authLogo(); pwToggle();
+    var f = $("#reset"), token = (window.location.hash.match(/token=([A-Za-z0-9_-]+)/) || [])[1] || "";
+    /* The token stays in the fragment (never sent in a URL to the server); drop it from the address bar. */
+    if (window.history.replaceState) { window.history.replaceState(null, "", window.location.pathname); }
+    if (!token) { $("#flash").innerHTML = R.noteHtml("bad", "err", '<p>This link is incomplete. <a href="' + B + 'forgot">Ask for a new reset link</a>.</p>', "alert"); f.hidden = true; return; }
+    f.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var pw = $("#password").value, btn = $("button[type=submit]", f), errs = [];
+      if (pw.length < 10) { errs.push({ id: "password", msg: "Use at least 10 characters." }); }
+      if (!R.showErrors(f, errs)) { return; }
+      busy(btn, true);
+      R.api("/password/reset", { body: { token: token, password: pw }, allow401: true }).then(function (r) {
+        busy(btn, false);
+        if (r.status === 200) { R.setFlash("Password changed. You are signed in, and any other devices were signed out."); window.location.href = B + "board"; return; }
+        if (r.status === 400 && r.data.errors && r.data.errors.password) { R.showErrors(f, [{ id: "password", msg: r.data.errors.password }]); return; }
+        if (r.status === 400) { R.clearErrors(f); f.hidden = true; $("#flash").innerHTML = R.noteHtml("bad", "err", "<p>" + esc(r.data.message || "This reset link has expired or was already used.") + ' <a href="' + B + 'forgot">Get a new link</a>.</p>', "alert"); return; }
+        R.formProblem(f, r.status);
+      });
+    });
+  }
+  function unsubscribePage() {
+    authLogo();
+    var t = q.get("t") || "", btn = $("#unsub");
+    if (window.history.replaceState) { window.history.replaceState(null, "", window.location.pathname + (t ? "?t=" + encodeURIComponent(t) : "")); }
+    btn.addEventListener("click", function () {
+      busy(btn, true);
+      R.api("/unsubscribe?t=" + encodeURIComponent(t), { body: {}, allow401: true }).then(function (r) {
+        busy(btn, false);
+        $("#flash").innerHTML = r.status === 200 ? R.noteHtml("ok", "check", "<p><strong>Reminder emails are off.</strong> You can turn them back on from Account.</p>", "status") : R.noteHtml("bad", "err", "<p>We could not turn reminders off. Check your connection and try again.</p>", "alert");
+        if (r.status === 200) { btn.hidden = true; }
+      });
+    });
+  }
+
   /* ================= TERMS (public) ================= */
   function termsPage() { authLogo(); }
 
   /* ---------- boot ---------- */
-  var pages = { signin: signInPage, signup: signUpPage, board: boardPage, property: propertyPage, "property-new": propertyNewPage, landlords: landlordsPage, landlord: landlordPage, chase: chasePage, fees: feesPage, import: importPage, account: accountPage, terms: termsPage };
+  var pages = { signin: signInPage, signup: signUpPage, board: boardPage, property: propertyPage, "property-new": propertyNewPage, landlords: landlordsPage, landlord: landlordPage, chase: chasePage, fees: feesPage, import: importPage, account: accountPage, terms: termsPage, forgot: forgotPage, reset: resetPage, unsubscribe: unsubscribePage };
   if (pages[page]) { pages[page](); }
 })();

@@ -4,8 +4,12 @@
 //     checks CSRF and origin rejection, signs out.
 //  2. Browser: drives the real pages in headless Chrome (over the DevTools protocol, no extra
 //     dependencies) at 360px wide: sign up, add a landlord, add a property, set "Property registered",
-//     chase list, fee, CSV import, CSV export, archive and undo. Every page is checked for console or
+//     chase list, fee, CSV import, CSV export, archive and undo, password reset by email (the link is
+//     read from the local console mailer's output), unsubscribe. Every page is checked for console or
 //     CSP errors and for sideways scroll.
+//  3. Day 15: restarts the server on the same local D1 with "today" 14 days later, so the trial is
+//     over: the free-plan note, adding up to 5 active properties, then the paywall on the 6th, while
+//     existing properties stay editable and exportable.
 // Stops the server and Chrome at the end. Leaves nothing running or on disk.
 // Chrome: $CHROME_PATH, else Google Chrome or Playwright's Chromium. RRA_SMOKE_BROWSER=0 skips part 2.
 // SMOKE_VERBOSE=1 logs each step; SMOKE_SHOTS=<dir> saves a full-page screenshot of every checked page.
@@ -35,12 +39,30 @@ const BASE = `http://localhost:${port}`;
 // one (East of England), so the board chip and chase list can be compared. The API honours this
 // RRA_TEST_TODAY binding only on localhost.
 const TEST_TODAY = "2027-03-18";
+// Sign-up day is day 1 of the 14-day trial; day 15 is the first day on the free plan.
+const DAY_15 = "2027-04-01";
 
 execFileSync(wrangler, ["d1", "migrations", "apply", "rra_app", "--local", "--persist-to", state], { cwd: app, stdio: "ignore" });
-const server = spawn(wrangler, ["pages", "dev", "public", "--port", String(port), "--persist-to", state, "--binding", `RRA_TEST_TODAY=${TEST_TODAY}`], { cwd: app, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+let server = null;
 let log = "";
-server.stdout.on("data", (d) => (log += d));
-server.stderr.on("data", (d) => (log += d));
+function startServer(today) {
+  server = spawn(wrangler, ["pages", "dev", "dist", "--port", String(port), "--persist-to", state, "--binding", `RRA_TEST_TODAY=${today}`], { cwd: app, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+  server.stdout.on("data", (d) => (log += d));
+  server.stderr.on("data", (d) => (log += d));
+}
+/** Stops the server and starts it again on the same local D1 with another "today". */
+async function restartServer(today) {
+  const old = server;
+  const exited = new Promise((r) => old.on("exit", r));
+  killGroup(old);
+  await Promise.race([exited, sleep(5000)]);
+  for (let i = 0; i < 40; i++) {
+    try { await fetch(`${BASE}/rra/api/meta`); await sleep(250); } catch { break; }
+  }
+  startServer(today);
+  if (!(await ready())) throw new Error(`wrangler pages dev did not restart:\n${log.slice(-2000)}`);
+}
+startServer(TEST_TODAY);
 let chrome = null;
 const killGroup = (p) => { if (p) try { process.kill(-p.pid, "SIGTERM"); } catch {} };
 const stop = () => { killGroup(chrome); killGroup(server); };
@@ -293,8 +315,10 @@ async function drive(cdp, tmp) {
 
   // Signed out: an app page sends you to sign in and comes back after.
   await goto("/rra/board", "signin (redirect)", `location.pathname === "/rra/" && location.search.includes("next=")`);
-  await goto("/rra/terms", "terms", has("main", "Draft, not yet reviewed"));
+  await goto("/rra/terms", "terms", has("main", "Terms and privacy"));
   ok(await evaluate(`!/\\bcompliant\\b/i.test(document.body.innerText)`), "terms page makes no compliance claim");
+  ok(await evaluate(`/Published \\d{1,2} [A-Z][a-z]+ \\d{4}\\./.test(document.body.innerText) && !document.body.innerText.includes("{{") && !/draft/i.test(document.body.innerText)`), "terms page has a publish date and no draft banner or placeholders");
+  ok(await evaluate(`document.body.innerText.includes("not legal or tax advice") && document.body.innerText.includes("PlainLab") && !/LEGAL_ENTITY|ADDRESS|Ltd\\b|Limited\\b/.test(document.body.innerText)`), "terms page names PlainLab only and keeps the not-advice line");
 
   // 1. Sign up.
   await goto("/rra/signup", "signup", "!!document.querySelector('#signup')");
@@ -308,6 +332,7 @@ async function drive(cdp, tmp) {
   await click("#signup button[type=submit]");
   await waitFor(`${at("/rra/board")} && ${has("#root", "Add your first property")}`, "empty board after sign-up");
   ok(await evaluate(flash("Account created")), "sign-up shows a confirmation");
+  ok(await evaluate(`${text("#plan-note")}.includes("Every feature is unlocked, with no limit, until the end of 31 Mar 2027 (14 days left)")`), `day 1: board shows the trial note (got ${await evaluate(text("#plan-note"))})`);
   ok(await evaluate(`${text(".foot")}.includes("never stores your GOV.UK password")`), "footer shows the never-stores note");
   await checkPage("board (empty)");
 
@@ -405,6 +430,13 @@ async function drive(cdp, tmp) {
   ].join("\n"));
   await goto("/rra/import", "import", "!!document.querySelector('#file')");
   ok(await evaluate(`document.querySelector("#tpl").getAttribute("href") === "/rra/api/import/template.csv"`), "template download link");
+  ok(await evaluate(`(() => { const r = document.querySelector(".steps .scroll"); return r.tabIndex === 0 && r.getAttribute("role") === "region" && /Template columns/.test(r.getAttribute("aria-label")); })()`), "N1: template columns table is a focusable, labelled region");
+  // Real keyboard: Tab from the template link lands on the table, which shows a focus outline.
+  await evaluate(`document.querySelector("#tpl").focus()`);
+  for (const type of ["rawKeyDown", "keyUp"]) await cdp.send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+  const n1 = await evaluate(`(() => { const r = document.querySelector(".steps .scroll"), cs = getComputedStyle(r); return [document.activeElement === r, r.matches(":focus-visible"), cs.outlineStyle, cs.outlineWidth].join(" "); })()`);
+  ok(/^true true solid 3px$/.test(n1), `N1: Tab reaches the table region and it shows a 3px focus outline (got ${n1})`);
+  await evaluate(`document.activeElement.blur()`);
   ok((await evaluate(`fetch("/rra/api/import/template.csv").then((r) => r.text())`)).replace(/^\uFEFF/, "").startsWith("landlord_name,landlord_email"), "template CSV has the columns");
   const { root } = await cdp.send("DOM.getDocument", { depth: 1 });
   const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#file" });
@@ -500,14 +532,78 @@ async function drive(cdp, tmp) {
   await fill("#password", "wrong password!");
   await click("#signin button[type=submit]");
   await waitFor(has(".errsum", "Email or password is not right"), "wrong password message");
-  ok(await evaluate(`${text("#pw-help")}.includes("hi@plainlab.dev")`), "password help says to contact PlainLab");
+  ok(await evaluate(`document.querySelector("#pw-help a")?.getAttribute("href") === "/rra/forgot" && !${text("#pw-help")}.includes("hi@plainlab.dev")`), "password help links to reset by email");
   problems.length = 0;
   await fill("#password", "a long password");
   await click("#signin button[type=submit]");
   await waitFor(`${at("/rra/board")} && !!document.querySelector("#count")`, "signed in again");
   await checkPage("board (signed in)");
 
-  const expected = ["signin", "terms", "signup", "board", "landlord", "property-new", "property", "account", "chase", "fees", "import", "landlords"];
+  // 10. Password reset by email. Locally, with no RESEND_API_KEY, the email is printed to the server log.
+  await click("#signout");
+  await waitFor(`location.pathname === "/rra/"`, "signed out for reset");
+  await click("#pw-help a");
+  await waitFor(`location.pathname === "/rra/forgot" && !!document.querySelector("#forgot")`, "forgot page");
+  await checkPage("forgot");
+  const logStart = log.length;
+  await fill("#email", email);
+  await click("#forgot button[type=submit]");
+  await waitFor(has("#root-forgot", "If an account uses that email"), "forgot answer");
+  let link = null;
+  for (let i = 0; i < 40 && !link; i++) { link = /http:\/\/localhost:\d+(\/rra\/reset#token=[A-Za-z0-9_-]{43})/.exec(log.slice(logStart))?.[1] ?? null; if (!link) await sleep(250); }
+  ok(!!link, "reset email (local console mailer) has a /rra/reset#token= link");
+  if (link) {
+    await goto(link, "reset", "!!document.querySelector('#reset')");
+    ok(await evaluate(`location.hash === ""`), "reset page drops the token from the address bar");
+    await fill("#password", "a new long password");
+    await click("#reset button[type=submit]");
+    await waitFor(`${at("/rra/board")} && ${flash("Password changed")}`, "signed in after reset");
+    await goto(link, "reset (used link)", "!!document.querySelector('#reset')");
+    await fill("#password", "another long password");
+    await click("#reset button[type=submit]");
+    await waitFor(has("#flash", "expired or was already used"), "used reset link is refused");
+    ok(true, "a reset link works once");
+  }
+  await goto("/rra/unsubscribe?t=" + "0".repeat(32), "unsubscribe", "!!document.querySelector('#unsub')");
+  await click("#unsub");
+  await waitFor(has("#flash", "Reminder emails are off"), "unsubscribe answer");
+
+  // 11. Day 15: the trial is over. 4 active properties, the free plan keeps 5.
+  await restartServer(DAY_15);
+  await goto("/rra/board", "board (day 15)", "!!document.querySelector('#count')");
+  ok(await evaluate(`${text("#plan-note")}.includes("You're on the free plan: 4 of 5 active properties used. To go past 5, choose a plan.")`), `day 15: board shows the free-plan note (got ${await evaluate(text("#plan-note"))})`);
+  const addOne = async (n) => {
+    await goto("/rra/property-new", `property-new (day 15, #${n})`, "!!document.querySelector('#details')");
+    await fill("#address", `${n} Plan Street, Leeds`);
+    await fill("#postcode", "LS1 1AA");
+    await fill("#council", "Leeds City Council");
+    await evaluate(`(() => { const s = document.querySelector("#landlord"); s.value = [...s.options].find((o) => /^\\d+$/.test(o.value)).value; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+    await check("#let-let");
+    await click("#details button[type=submit]");
+  };
+  await addOne(5);
+  await waitFor(`location.pathname === "/rra/property" && ${has("h1", "5 Plan Street")}`, "5th property added on the free plan");
+  await addOne(6);
+  await waitFor(has("#flash", "Choose a plan to add more"), "paywall on the 6th property");
+  await checkPage("property-new (paywall)");
+  ok(await evaluate(`${text("#flash")}.includes("Your free plan covers 5 active properties") && document.querySelectorAll("#flash [data-plan]").length === 2 && document.activeElement?.id === "pw-h"`), "paywall explains the limit, lists both plans and takes focus");
+  ok(await evaluate(`[...document.querySelectorAll("#flash [data-plan]")].every((b) => b.disabled) && ${text("#flash")}.includes("Plans aren't available to buy yet")`), "with no Polar settings, plan buttons are off and say so");
+  const after = await evaluate(`(async () => {
+    const b = await RRA.api("/board"); const id = b.data.rows[0].id;
+    const e = await RRA.api("/properties/" + id, { method: "PATCH", body: { notes: "still editable" } });
+    const x = await fetch("/rra/api/export.csv"); const c = await RRA.api("/billing/checkout", { body: { plan: "rra_150" } });
+    return [b.data.rows.length, e.status, x.status, c.status, c.data.error].join(" ");
+  })()`);
+  ok(after === "5 200 200 503 billing_not_configured", `day 15 over the line: 5 rows readable, edit 200, export 200, checkout 503 without Polar (got ${after})`);
+  await goto("/rra/account", "account (day 15)", "!!document.querySelector('#plan-body .plans')");
+  ok(await evaluate(`${text("#plan-body")}.includes("Free plan: up to 5 active properties. You have 5 active properties.")`), `account shows the free plan (got ${await evaluate(text("#plan-body"))})`);
+  ok(await evaluate(`document.querySelector("#reminders").checked === true`), "reminder emails are on by default (an unknown unsubscribe token changes nothing)");
+  await click("#reminders");
+  await click("#rem button[type=submit]");
+  await waitFor(`${text("#live")}.includes("Reminder emails are off")`, "reminders turned off");
+  ok((await evaluate(`RRA.api("/account").then((r) => r.data.reminders)`)) === false, "turning reminders off is saved");
+
+  const expected = ["signin", "terms", "signup", "board", "landlord", "property-new", "property", "account", "chase", "fees", "import", "landlords", "forgot", "reset", "unsubscribe"];
   ok(expected.every((p) => pagesChecked.has(p)), `every page was checked (missing ${expected.filter((p) => !pagesChecked.has(p)).join(", ")})`);
 }
 

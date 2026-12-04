@@ -31,7 +31,7 @@ export interface DigestOptions {
   product: string;
   /** Opening paragraph, e.g. "These registration windows close soon:". */
   intro: (count: number) => string;
-  /** Where to see everything, e.g. https://app.plainlab.dev/rra/board.html */
+  /** Where to see everything, e.g. https://app.plainlab.dev/rra/board */
   appLink: string;
   /** Page that turns reminders off, given the account's token. */
   unsubscribePage: (token: string) => string;

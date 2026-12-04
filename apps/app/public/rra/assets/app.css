@@ -309,7 +309,6 @@ details.how summary { cursor: pointer; font-weight: 650; min-height: var(--tap);
 .linkbtn:hover { color: var(--accent-dark); }
 .undo-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 .undo-row p { margin: 0; }
-.draft { border: 2px dashed var(--tag-ink); background: var(--tag-bg); color: var(--tag-ink); border-radius: var(--radius); padding: var(--s3) var(--s4); font-weight: 700; margin-bottom: var(--s4); }
 .doc { max-width: 720px; }
 .doc h2 { margin-top: var(--s5); }
 .history { list-style: none; padding: 0; margin: 0; font-size: 0.92rem; }
@@ -317,3 +316,15 @@ details.how summary { cursor: pointer; font-weight: 650; min-height: var(--tap);
 .history li:first-child { border-top: 0; }
 .chip-archived[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); }
 .contact { font-weight: 600; }
+
+/* ---------- plans and the paywall ---------- */
+.plans { list-style: none; padding: 0; display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.plan { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s3) var(--s4); background: var(--paper); display: flex; flex-direction: column; }
+.plan h3 { margin-bottom: var(--s1, 4px); }
+.plan .price { font-size: 1.35rem; font-weight: 700; margin-bottom: var(--s2); font-variant-numeric: tabular-nums; }
+.plan .btn { margin-top: auto; }
+.paywall { border-left: 4px solid var(--accent); }
+#plan-note .notice { margin-bottom: var(--s4); }
+
+/* A sideways-scrolling table that keyboard users can reach and scroll (Safari doesn't focus it otherwise). */
+.scroll[tabindex]:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }

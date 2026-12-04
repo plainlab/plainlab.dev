@@ -159,7 +159,7 @@
       return '<li><a href="' + BASE + n[0] + '"' + (n[1] === active ? ' aria-current="page"' : "") + ">" + ICON[n[3]] + "<span>" + n[2] + "</span>" + (n[1] === "chase" && count ? '<span class="count">' + count + '<span class="sr"> to chase</span></span>' : "") + "</a></li>";
     }).join("") + "</ul></nav>";
     var foot = '<footer class="foot"><div class="wrap"><p>' + neverHtml() + '</p><p>Landlords stay legally responsible for registering. Sources: ' + extLink("A", "guidance for landlords") + " · " + extLink("B", "guidance for agents") +
-      '</p><p>This tracker shows the dates and statuses you enter. It does not tell you whether a landlord has met any legal requirement.</p><p><a href="' + BASE + 'terms">Terms and privacy (draft)</a> · Questions? <a href="mailto:' + CONTACT + '">' + CONTACT + "</a></p></div></footer>";
+      '</p><p>This tracker shows the dates and statuses you enter. It does not tell you whether a landlord has met any legal requirement.</p><p><a href="' + BASE + 'terms">Terms and privacy</a> · Questions? <a href="mailto:' + CONTACT + '">' + CONTACT + "</a></p></div></footer>";
     document.body.classList.add("has-nav");
     document.body.insertAdjacentHTML("afterbegin", '<a class="skip" href="#main">Skip to main content</a>' + top + nav);
     var main = $("main"); if (main) { main.insertAdjacentHTML("afterend", foot + '<div class="live" id="live" role="status" aria-live="polite"></div>'); }
@@ -252,6 +252,44 @@
   }
   function busy(btn, on) { if (!btn) { return; } btn.disabled = on; if (on) { btn.setAttribute("aria-busy", "true"); } else { btn.removeAttribute("aria-busy"); } }
 
+  /* ---------- plans and the paywall (all limits are enforced by the API; this only shows them) ---------- */
+  /** The gentle note before the line (trial or free plan). Empty on a paid plan. */
+  function planNoteHtml(billing, withLink) {
+    if (!billing || !billing.note) { return ""; }
+    return noteHtml("info", "info", "<p>" + esc(billing.note) + (withLink === false ? "" : ' <a href="' + BASE + 'account#plan">See plans</a>') + "</p>");
+  }
+  /** One button per plan. Plans not set up yet show as unavailable instead of failing at checkout. */
+  function plansHtml(billing) {
+    var plans = (billing && billing.plans) || [], any = plans.some(function (p) { return p.available; });
+    return '<ul class="plans">' + plans.map(function (p) {
+      return '<li class="plan"><h3>' + esc(p.name) + '</h3><p class="price">' + esc(p.price) + '</p><p class="small">Up to ' + p.limit + " " + esc(billing.unit) + ".</p>" +
+        '<button type="button" class="btn" data-plan="' + esc(p.id) + '"' + (p.available ? "" : ' disabled aria-describedby="plans-off"') + ">Choose " + esc(p.name) + '<span class="sr"> (' + esc(p.price) + ")</span></button></li>";
+    }).join("") + "</ul>" + (any ? '<p class="small">Payment is handled by Polar. You can change or cancel your plan at any time from Account.</p>' : '<p class="small" id="plans-off">Plans aren\'t available to buy yet. Everything you have added stays readable, editable and exportable.</p>');
+  }
+  /** Sends plan buttons inside `root` to Polar's hosted checkout. */
+  function wirePlans(root) {
+    $$("[data-plan]", root).forEach(function (b) {
+      b.addEventListener("click", function () {
+        busy(b, true);
+        api("/billing/checkout", { body: { plan: b.getAttribute("data-plan") } }).then(function (r) {
+          if (r.status === 200 && r.data.url) { w.location.href = r.data.url; return; }
+          busy(b, false);
+          var box = $(".plan-msg", root);
+          var msg = r.data.message || (r.status === 0 ? "We could not reach PlainLab. Check your connection and try again." : "We could not start checkout. Try again.");
+          if (box) { box.innerHTML = noteHtml("bad", "err", "<p>" + esc(msg) + "</p>", "alert"); } else { announce(msg); }
+        });
+      });
+    });
+  }
+  /** The paywall: shown when the API answers 402 plan_required. Replaces the contents of `slot`. */
+  function showPaywall(slot, data) {
+    var b = data.billing || {};
+    slot.innerHTML = '<section class="panel paywall" aria-labelledby="pw-h"><h2 id="pw-h" tabindex="-1">Choose a plan to add more</h2><p>' + esc(data.message || "Your free plan is full.") + "</p>" +
+      '<div class="plan-msg"></div>' + plansHtml(b) + "</section>";
+    wirePlans(slot);
+    var h = $("#pw-h", slot); h.focus(); h.scrollIntoView({ block: "start" });
+  }
+
   /* ---------- CSV (client side: reading an import file, building the problems file) ---------- */
   function parseCsv(text) {
     var rows = [], row = [], cell = "", q = false, i, c;
@@ -289,6 +327,7 @@
     pill: pill, flag: flag, winText: winText, clockText: clockText, srcLink: srcLink, noteHtml: noteHtml, neverNote: neverNote, neverHtml: neverHtml, logoHtml: logoHtml,
     setFlash: setFlash, takeFlash: takeFlash, flashBox: flashBox, announce: announce,
     start: start, skeleton: skeleton, errorState: errorState, notFoundHtml: notFoundHtml,
+    planNoteHtml: planNoteHtml, plansHtml: plansHtml, wirePlans: wirePlans, showPaywall: showPaywall,
     field: field, clearErrors: clearErrors, showErrors: showErrors, apiErrors: apiErrors, formProblem: formProblem, busy: busy,
     parseCsv: parseCsv, toCsv: toCsv, download: download
   };

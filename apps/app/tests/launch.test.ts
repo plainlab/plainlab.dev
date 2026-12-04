@@ -100,7 +100,7 @@ describe("password reset", () => {
     expect(known.data.message).toMatch(/If an account uses that email/);
     expect(mailer.sent).toHaveLength(1);
     expect(mailer.sent[0]).toMatchObject({ to: "owner@acme.co.uk", kind: "password_reset", subject: "Reset your RRA Register Tracker password" });
-    expect(mailer.sent[0].text).toMatch(new RegExp(`${BASE}/rra/reset.html#token=[A-Za-z0-9_-]{43}`));
+    expect(mailer.sent[0].text).toMatch(new RegExp(`${BASE}/rra/reset#token=[A-Za-z0-9_-]{43}`));
     // Only a hash is stored.
     const token = /#token=([A-Za-z0-9_-]{43})/.exec(mailer.sent[0].text)![1];
     const rows = db.raw.prepare("SELECT token_hash FROM password_resets").all() as { token_hash: string }[];
@@ -159,7 +159,7 @@ describe("paywall: 14 days unlimited, then 5 active properties free", () => {
     for (let i = 1; i <= 7; i++) expect((await addProperty(a, l, i)).status).toBe(201);
     const s = await call("/session", { cookie: a.cookie });
     expect(s.data.billing.entitlement).toMatchObject({ phase: "trial", limit: null, trial_started_on: "2027-02-20", trial_ends_on: "2027-03-06", trial_days_left: 14 });
-    expect(s.data.billing.note).toMatch(/Every feature is unlocked, with no limit, until 2027-03-06 \(14 days left\)/);
+    expect(s.data.billing.note).toMatch(/Every feature is unlocked, with no limit, until the end of 5 Mar 2027 \(14 days left\)/);
   });
 
   it("on day 15 keeps existing data usable but needs a plan to add, import or restore beyond 5", async () => {
@@ -265,13 +265,13 @@ describe("Polar", () => {
       products: ["prod_600"],
       customer_email: "owner@acme.co.uk",
       metadata: { app: "rra", account_id: "1" },
-      success_url: `${BASE}/rra/account.html?checkout=done`,
+      success_url: `${BASE}/rra/account?checkout=done`,
     });
     expect((await call("/billing/portal", as(a, { method: "POST" }))).status).toBe(404);
     await webhook(subscriptionEvent("subscription.active"));
     expect((await call("/billing/checkout", as(a, { body: { plan: "rra_600" } }))).status).toBe(409);
     expect((await call("/billing/portal", as(a, { method: "POST" }))).data.url).toBe("https://sandbox.polar.sh/portal/xyz");
-    expect(JSON.parse(calls[1].init.body as string)).toEqual({ customer_id: "cus_1", return_url: `${BASE}/rra/account.html` });
+    expect(JSON.parse(calls[1].init.body as string)).toEqual({ customer_id: "cus_1", return_url: `${BASE}/rra/account` });
   });
 
   it("says plans aren't available when Polar isn't configured", async () => {
@@ -305,7 +305,7 @@ describe("reminder emails", () => {
     expect(m.text).not.toMatch(/Not Let/);
     expect(m.headers!["List-Unsubscribe"]).toMatch(new RegExp(`^<${BASE}/rra/api/unsubscribe\\?t=[0-9a-f]{32}>$`));
     expect(m.headers!["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
-    expect(m.text).toMatch(new RegExp(`${BASE}/rra/unsubscribe.html\\?t=[0-9a-f]{32}`));
+    expect(m.text).toMatch(new RegExp(`${BASE}/rra/unsubscribe\\?t=[0-9a-f]{32}`));
   });
 
   it("retries the next day when sending fails or the cap is hit", async () => {

@@ -111,7 +111,7 @@ export async function handleApi(request: Request, env: Env, now = Date.now(), op
     if (path === "/account") return method === "GET" ? await account(ctx, session) : method === "PATCH" ? await updateAccount(ctx, session) : notAllowed("GET, PATCH");
     if (path === "/billing") return method === "GET" ? await billing(ctx, session) : notAllowed("GET");
     if (path === "/billing/checkout") return method === "POST" ? await checkout(ctx, session) : notAllowed("POST");
-    if (path === "/billing/portal") return method === "POST" ? await openPortal(ctx.env, ctx.db, session.agencyId, `${appOrigin(ctx.env.APP_URL, ctx.url)}/rra/account.html`) : notAllowed("POST");
+    if (path === "/billing/portal") return method === "POST" ? await openPortal(ctx.env, ctx.db, session.agencyId, `${appOrigin(ctx.env.APP_URL, ctx.url)}/rra/account`) : notAllowed("POST");
     if (path === "/fee") return method === "GET" ? await feeEstimate(ctx, session) : notAllowed("GET");
     if (path === "/landlords") return method === "GET" ? await listLandlords(ctx, session) : method === "POST" ? await createLandlord(ctx, session) : notAllowed("GET, POST");
     let m = /^\/landlords\/(\d{1,12})$/.exec(path);
@@ -290,7 +290,7 @@ async function sendResetEmail(ctx: Ctx, email: string): Promise<void> {
     if (!user) return;
     if ((await reserveAttempt(ctx.db, await attemptKey("reset-email", email), RESET_EMAIL_LIMIT, ctx.now, RESET_EMAIL_WINDOW_MS)) === null) return;
     const token = await createResetToken(ctx.db, user.id, ctx.now);
-    const { subject, text } = resetEmail("RRA Register Tracker", `${appOrigin(ctx.env.APP_URL, ctx.url)}/rra/reset.html#token=${token}`);
+    const { subject, text } = resetEmail("RRA Register Tracker", `${appOrigin(ctx.env.APP_URL, ctx.url)}/rra/reset#token=${token}`);
     await sendWithBudget(ctx.db, ctx.mailer, { to: email, subject, text, html: textToHtml(text), kind: "password_reset" }, { now: ctx.now, limit: dailyLimit(ctx.env), priority: "reset" });
   } catch (e) {
     console.error("password reset email failed", String(e).slice(0, 200));
