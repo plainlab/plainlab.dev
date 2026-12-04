@@ -2,17 +2,25 @@
 // a failure in one app's run is logged and doesn't stop the other's.
 import { runRraReminders, type RraReminderEnv } from "../../src/rra/reminders";
 import { mailerFromEnv } from "../../src/shared/mail";
+import { runShortletsReminders, type ShortletsReminderEnv } from "../../src/short-lets/reminders";
 
-export type Env = RraReminderEnv;
+export type Env = RraReminderEnv & ShortletsReminderEnv;
+
+const RUNS = {
+  rra: runRraReminders,
+  short_lets: runShortletsReminders,
+} as const;
 
 export async function runAll(env: Env, now: number): Promise<Record<string, unknown>> {
   const mailer = mailerFromEnv(env, false);
   const out: Record<string, unknown> = {};
-  try {
-    out.rra = await runRraReminders(env, mailer, now);
-  } catch (e) {
-    console.error("rra reminders failed", String(e).slice(0, 300));
-    out.rra = { error: true };
+  for (const [name, run] of Object.entries(RUNS)) {
+    try {
+      out[name] = await run(env, mailer, now);
+    } catch (e) {
+      console.error(`${name} reminders failed`, String(e).slice(0, 300));
+      out[name] = { error: true };
+    }
   }
   console.log("reminders", JSON.stringify(out));
   return out;
