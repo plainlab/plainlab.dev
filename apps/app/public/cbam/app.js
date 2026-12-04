@@ -28,7 +28,7 @@
   function plural(n, one, many) { return n.toLocaleString("en-GB") + " " + (n === 1 ? one : many || one + "s"); }
   function announce(t) { live.textContent = ""; setTimeout(function () { live.textContent = t; }, 40); }
   function ext(url, text) {
-    return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + text + '<span class="sr"> (opens in a new tab)</span></a>';
+    return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + text + '<span class="sr-only"> (opens in a new tab)</span></a>';
   }
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -45,11 +45,22 @@
     return d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
   }
 
-  var ICONS = {
-    info: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 7.2v4M8 4.9v.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-    err: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 4.6v4M8 10.9v.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-    ok: '<svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m5 8.2 2.2 2.2L11 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-  };
+  /** Integer pence as the server writes money: "£31,240", or "£31,240.50" when there are pence. */
+  var GBP0 = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
+  var GBP2 = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", minimumFractionDigits: 2 });
+  function money(pence) { return pence % 100 === 0 ? GBP0.format(pence / 100) : GBP2.format(pence / 100); }
+  /** HMRC's threshold: £50,000 of CBAM goods in the rolling 12 months (src/cbam/calc.js THRESHOLD_PENCE). */
+  var THRESHOLD_PENCE = 5000000;
+  var THRESHOLD = "£50,000";
+  /** At or above this share of the threshold (and below it), the check is "Close to threshold". */
+  var CLOSE_SHARE = 0.8;
+  /** "2027-02-17" minus n days, as ISO. */
+  function addDays(iso, n) {
+    var d = new Date(iso + "T12:00:00Z");
+    if (isNaN(d.getTime())) return "";
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
 
   // ---------- API ----------
   function request(method, path, body, contentType) {
@@ -88,11 +99,11 @@
     var items = keys.map(function (k) { return '<li><a href="#' + esc(ids[k] || k) + '" data-focus="' + esc(ids[k] || k) + '">' + esc(errors[k]) + "</a></li>"; });
     if (extra) items.push("<li>" + esc(extra) + "</li>");
     if (!items.length) return "";
-    return '<div class="errsum" role="alert" tabindex="-1" id="errsum"><h2>' + (items.length === 1 ? "There is a problem" : "There are " + items.length + " problems") + "</h2><ul>" + items.join("") + "</ul></div>";
+    return '<div class="notice notice-bad errsum" role="alert" tabindex="-1" id="errsum"><h2>' + (items.length === 1 ? "There is a problem" : "There are " + items.length + " problems") + "</h2><ul>" + items.join("") + "</ul></div>";
   }
   function fieldErr(errors, name) {
     if (!errors || !errors[name]) return "";
-    return '<p class="err" id="' + esc(name) + '-err">' + ICONS.err + "<span><span class=\"sr\">Error: </span>" + esc(errors[name]) + "</span></p>";
+    return '<p class="err" id="' + esc(name) + '-err"><span><span class="sr-only">Error: </span>' + esc(errors[name]) + "</span></p>";
   }
   function ariaFor(errors, name, hintId) {
     var bad = errors && errors[name];
@@ -102,10 +113,10 @@
   function flashHtml() {
     if (!state.flash) return "";
     var f = state.flash; state.flash = null;
-    return '<div class="flash' + (f.bad ? " bad" : "") + '" role="status">' + (f.bad ? ICONS.err : ICONS.ok) + "<span>" + esc(f.text) + "</span></div>";
+    return '<div class="notice flash' + (f.bad ? " notice-bad bad" : "") + '" role="status"><p>' + esc(f.text) + "</p></div>";
   }
   function notice(text, bad) {
-    return '<div class="notice ' + (bad ? "notice-bad" : "notice-info") + '"' + (bad ? ' role="alert"' : "") + ">" + (bad ? ICONS.err : ICONS.info) + "<div><p>" + esc(text) + "</p></div></div>";
+    return '<div class="notice' + (bad ? " notice-bad" : "") + '"' + (bad ? ' role="alert"' : "") + "><p>" + esc(text) + "</p></div>";
   }
   var OFFLINE = "We couldn't reach PlainLab. Check your connection and try again.";
 
@@ -134,6 +145,9 @@
     privacy: { auth: null, fn: viewPrivacy }
   };
 
+  /** Skeletons the shape of a page: the title, the key panel and three table rows. */
+  var LOADING = '<div class="loading" aria-busy="true"><span class="sr-only" role="status">Loading</span><span class="skel sk-h1"></span><span class="skel sk-key"></span><span class="skel sk-row"></span><span class="skel sk-row"></span><span class="skel sk-row"></span></div>';
+
   var renderSeq = 0;
   var firstPaint = true;
   function render(opts) {
@@ -147,7 +161,7 @@
     if (v.auth === "account" && state.session.started) { go("#/log"); return; }
     var seq = ++renderSeq;
     shell(r.name);
-    if (!opts.keep) main.innerHTML = '<div class="skel-card" role="status"><span class="sr">Loading…</span><div class="skel w60"></div><div class="skel"></div><div class="skel w40"></div></div>';
+    if (!opts.keep) main.innerHTML = LOADING;
     Promise.resolve(v.fn(r, opts)).then(function (out) {
       if (seq !== renderSeq || !out) return;
       document.title = out.title + " · PlainLab CBAM Records";
@@ -169,17 +183,18 @@
       }
     }).catch(function (e) {
       if (seq !== renderSeq || (e && e.message === "signed_out")) return;
-      main.innerHTML = '<div class="state state-error" role="alert"><h1>Something went wrong</h1><p>Your log is safe. This is a problem on our side, or your connection dropped.</p><div class="actions"><button class="btn" type="button" data-action="retry">Try again</button></div></div>';
+      main.innerHTML = '<div class="page-error"><h1 tabindex="-1">We couldn\'t load this page</h1><div class="notice notice-bad" role="alert"><p>Your log is safe. Your connection dropped, or PlainLab had a problem on its side. Try again in a moment.</p></div><div class="actions"><button class="btn" type="button" data-action="retry">Try again</button></div></div>';
+      if (!firstPaint) main.querySelector("h1").focus();
     });
   }
   function shell(name) {
     var signedIn = !!state.session, started = signedIn && state.session.started;
     who.hidden = !signedIn;
     nav.hidden = !started;
-    document.body.classList.toggle("has-nav", started);
+    document.getElementById("nav-account").hidden = !started;
     document.getElementById("who-email").textContent = signedIn ? state.session.email : "";
     var section = name === "add" || name === "edit" ? "log" : name;
-    Array.prototype.forEach.call(nav.querySelectorAll("a"), function (a) {
+    Array.prototype.forEach.call(document.querySelectorAll("a[data-nav]"), function (a) {
       if (a.getAttribute("data-nav") === section) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
   }
@@ -191,12 +206,13 @@
   // ---------- start (first visit with a PlainLab account) ----------
   function viewStart(r, o) {
     var errors = o.errors || {};
-    var html = '<div class="auth-wrap">' + flashHtml() + "<h1>Start CBAM Records</h1>" +
-      '<p class="muted">Keep your CBAM import log, a monthly check and a saved record of each check in one place. Every feature is free for 45 days. Then £19 a month to keep adding; your log and saved checks stay readable and exportable either way.</p>' +
+    var html = '<div class="single">' + flashHtml() + "<h1>Start CBAM Records</h1>" +
+      '<p class="lede">Keep your CBAM import log, a monthly check and a saved record of each check in one place.</p>' +
+      "<p>Every feature is free for 45 days. Then £19 a month to keep adding; your log and saved checks stay readable and exportable either way.</p>" +
       errSummary(errors, { terms: "terms" }, o.message) +
-      '<form class="panel" id="start-form" novalidate>' +
-      '<div class="field"><div class="choice choice-plain"><input type="checkbox" id="terms" name="terms" required' + ariaFor(errors, "terms") + '><label for="terms">I agree to the <a href="#/terms">terms</a> and <a href="#/privacy">privacy notice</a></label></div>' + fieldErr(errors, "terms") + "</div>" +
-      '<button class="btn btn-full" type="submit">Start CBAM Records</button>' +
+      '<form id="start-form" novalidate>' +
+      '<div class="field"><div class="check"><input type="checkbox" id="terms" name="terms" required' + ariaFor(errors, "terms") + '><label for="terms">I agree to the <a href="#/terms">terms</a> and <a href="#/privacy">privacy notice</a></label></div>' + fieldErr(errors, "terms") + "</div>" +
+      '<button class="btn btn-block" type="submit">Start CBAM Records</button>' +
       '<p class="small actions">Free for the first 45 days.</p>' +
       "</form></div>";
     return { title: "Start CBAM Records", html: html };
@@ -212,20 +228,30 @@
         return;
       }
       busy(form, false);
-      render({ errors: d.errors || {}, message: d.errors ? null : d.message || "Something went wrong. Try again." });
+      render({ errors: d.errors || {}, message: d.errors ? null : d.message || "We couldn't start CBAM Records. Nothing was saved. Try again." });
     }).catch(function (e) { if (e && e.message === "signed_out") return; busy(form, false); render({ message: OFFLINE }); });
   }
 
   // ---------- plan note and paywall ----------
+  /** The one quiet line under the page title: the free days left, or read and export only after them. */
   function planNoteHtml(billing) {
     if (!billing || !billing.note) return "";
-    return '<div class="notice notice-info" id="plan-note">' + ICONS.info + "<div><p>" + esc(billing.note) + ' <a href="#/account">See the plan</a></p></div></div>';
+    var e = billing.entitlement || {}, last = fmtDate(addDays(e.trial_ends_on, -1));
+    var text = !last ? esc(billing.note)
+      : e.phase === "trial" ? "Free trial, <strong>" + plural(e.trial_days_left, "day") + " left</strong>. Every feature until the end of " + esc(last) + "."
+      : "<strong>Read and export only.</strong> Your 45 free days ended on " + esc(last) + ". Your log and saved checks stay readable and exportable.";
+    return '<p class="strip trial" id="plan-note"><span>' + text + '</span><a href="#/account">See the plan</a></p>';
+  }
+  /** "£19/month" as "£19" with a smaller "/month". */
+  function priceHtml(price) {
+    var m = /^([^/]+)(\/.+)$/.exec(price || "");
+    return m ? esc(m[1]) + '<span class="per">' + esc(m[2]) + "</span>" : esc(price);
   }
   function plansHtml(b) {
     var plans = (b && b.plans) || [], any = plans.some(function (p) { return p.available; });
     return '<ul class="plans">' + plans.map(function (p) {
-      return '<li class="plan"><h3>' + esc(p.name) + '</h3><p class="price">' + esc(p.price) + '</p><p class="small">Change the log, record new checks and get the reminder on the 1st of each month.</p>' +
-        '<button type="button" class="btn" data-action="checkout" data-plan="' + esc(p.id) + '"' + (p.available ? "" : ' disabled aria-describedby="plans-off"') + ">Choose" + '<span class="sr"> ' + esc(p.name) + " (" + esc(p.price) + ")</span></button></li>";
+      return '<li><div class="plan-text"><h3>' + esc(p.name) + '</h3><p class="small">Change the log, record new checks and get the reminder on the 1st of each month.</p></div><p class="plan-price">' + priceHtml(p.price) + "</p>" +
+        '<button type="button" class="btn" data-action="checkout" data-plan="' + esc(p.id) + '"' + (p.available ? "" : ' disabled aria-describedby="plans-off"') + ">Choose" + '<span class="sr-only"> ' + esc(p.name) + " (" + esc(p.price) + ")</span></button></li>";
     }).join("") + "</ul>" + (any ? '<p class="small">Payment is handled by Polar. You can cancel at any time from Account.</p>'
       : '<p class="small" id="plans-off">The plan isn\'t available to buy yet.</p>');
   }
@@ -238,7 +264,7 @@
   function showPaywall(data) {
     var slot = document.getElementById("pay-slot");
     if (!slot) { state.flash = { text: data.message, bad: true }; go("#/account"); return; }
-    slot.innerHTML = '<section class="panel paywall" aria-labelledby="pw-h"><h2 id="pw-h" tabindex="-1">Choose the plan to keep going</h2><p>' + esc(data.message) + "</p>" +
+    slot.innerHTML = '<section class="notice paywall" aria-labelledby="pw-h"><h2 id="pw-h" tabindex="-1">Choose the plan to keep going</h2><p>' + esc(data.message) + "</p>" +
       '<div class="plan-msg"></div>' + plansHtml(data.billing) + "</section>";
     var h = document.getElementById("pw-h"); h.focus(); h.scrollIntoView({ block: "start" });
   }
@@ -257,41 +283,53 @@
   }
 
   // ---------- the import log ----------
+  /** The check's state as a mark plus words. */
+  function checkBadge(r) {
+    var c = r.check;
+    if (c.reached) return '<span class="badge badge-bad">Threshold reached</span>';
+    if (r.first) return '<span class="badge badge-bad">Reached on ' + esc(fmtDate(r.first.reachedOn)) + "</span>";
+    if (c.totalPence >= THRESHOLD_PENCE * CLOSE_SHARE) return '<span class="badge badge-warn">Close to threshold</span>';
+    return '<span class="badge badge-ok badge-done">Below threshold</span>';
+  }
+  /** The key figure first: the rolling 12-month total against £50,000, then the check's result and "Record this check". */
   function resultHtml(d) {
-    var r = d.result, rows = d.rows;
-    var body;
-    if (!rows.length) {
-      body = "<p>Your log is empty. Upload the CSV you downloaded from the calculator, or add your imports one by one.</p>";
-    } else if (r.beforeStart || !r.check) {
-      body = "<p class=\"sentence\">Based on what you entered, there's no monthly check yet: the first one is on 1 January 2027.</p>" +
-        "<p>Your log has " + plural(r.rowCount, "import") + ", " + plural(r.countingCount, "of which counts", "of which count") + " toward the threshold.</p>";
+    var r = d.result, c = r.check;
+    var recorded = '<p class="small">' + (d.last_check ? "Last recorded " + esc(fmtTime(d.last_check.saved_at)) + " (as of " + esc(fmtDate(d.last_check.as_of)) + "). " : "") +
+      'A recorded check keeps this result and the rows behind it, with the time. It can\'t be changed. See <a href="#/checks">Saved checks</a>.</p>' +
+      '<div class="actions"><button class="btn btn-line" type="button" data-action="record">Record this check</button></div>';
+    var fig, side;
+    if (r.beforeStart || !c) {
+      fig = '<div><h2 id="res-h" tabindex="-1">First monthly check</h2><p class="key-fig key-date">1 January 2027</p>' +
+        "<p class=\"small\">HMRC's monthly checks start on 1 January 2027. Imports dated before then don't count. To see a later check, choose its date in \"Check as of\" below.</p></div>";
+      side = '<div class="key-side"><p class="key-label">Monthly check</p><p><span class="badge badge-neutral">No check yet</span></p>' +
+        "<p>Based on what you entered, there's no monthly check yet: the first one is on 1 January 2027. Your log has " + plural(r.rowCount, "import") + ", " + plural(r.countingCount, "of which counts", "of which count") + " toward the threshold.</p>" + recorded + "</div>";
     } else {
-      var c = r.check;
-      body = '<p class="small">Monthly check for ' + esc(fmtDate(c.checkDate, true)) + ", rolling 12-month total</p>" +
-        '<p class="figure">' + esc(r.labels.total) + "</p>" +
-        "<p>" + (c.reached ? "£50,000 or more." : "Below £50,000, " + esc(r.labels.shortfall) + " short.") + " From " + plural(r.countingCount, "import") + " that count, of " + plural(r.rowCount, "import") + " in your log.</p>" +
-        '<p class="sentence">' + esc(r.sentence) + "</p>";
+      var total = c.totalPence, pct = Math.floor(total * 100 / THRESHOLD_PENCE);
+      var barText = pct + "% of the " + THRESHOLD + " threshold. " + (c.reached ? (total > THRESHOLD_PENCE ? esc(money(total - THRESHOLD_PENCE)) + " over." : "") : esc(r.labels.shortfall) + " left.");
+      fig = '<div><h2 id="res-h" tabindex="-1">Rolling 12-month total</h2><p class="key-fig">' + esc(r.labels.total) + "</p>" +
+        '<progress class="key-bar' + (c.reached ? " is-over" : "") + '" max="' + THRESHOLD_PENCE / 100 + '" value="' + Math.min(total, THRESHOLD_PENCE) / 100 + '" aria-labelledby="key-bar-text"></progress>' +
+        '<p class="small" id="key-bar-text">' + barText + "</p>" +
+        '<p class="small">At the ' + esc(fmtDate(c.checkDate, true)) + " check, from " + plural(r.countingCount, "import") + " that count, of " + plural(r.rowCount, "import") + " in your log.</p></div>";
+      side = '<div class="key-side"><p class="key-label">' + (d.as_of === d.today ? "Latest monthly check" : "Monthly check on " + esc(fmtDate(c.checkDate, true))) + "</p>" +
+        "<p>" + checkBadge(r) + "</p><p>" + esc(r.sentence) + "</p>" + recorded + "</div>";
     }
-    if (r.labels && r.labels.needs_full_code) body += notice(r.labels.needs_full_code, false);
-    return '<section class="panel result' + (r.first ? " reached" : "") + '" aria-labelledby="res-h"><h2 id="res-h" tabindex="-1">Monthly check</h2>' + body +
-      '<p class="small">' + NOT_ADVICE + " The rules are the same as the " + ext(CALCULATOR, "free calculator") + "'s, which links each one to HMRC's guidance.</p>" +
-      '<form class="asof" id="asof-form" novalidate><div class="field"><label for="asof">Check as of</label><input id="asof" name="as_of" type="date" min="' + esc(state.meta ? state.meta.as_of.min : "") + '" max="' + esc(state.meta ? state.meta.as_of.max : "") + '" value="' + esc(d.as_of) + '"></div>' +
-      '<button class="btn btn-line" type="submit">Show</button>' + (d.as_of !== d.today ? '<button class="btn btn-text" type="button" data-action="today">Back to today</button>' : "") + "</form>" +
-      (rows.length ? '<div class="actions"><button class="btn" type="button" data-action="record">Record this check</button></div>' +
-        '<p class="small">' + (d.last_check ? "Last recorded " + esc(fmtTime(d.last_check.saved_at)) + " (as of " + esc(fmtDate(d.last_check.as_of)) + "). " : "") +
-        'A recorded check keeps this result and the rows behind it, with the time. It can\'t be changed. See <a href="#/checks">Saved checks</a>.</p>' : "") +
-      "</section>";
+    return '<section class="key" aria-labelledby="res-h">' + fig + side + "</section>" +
+      '<form class="asof" id="asof-form" novalidate><div class="field"><label for="asof">Check as of</label><input id="asof" name="as_of" type="date" autocomplete="off" min="' + esc(state.meta ? state.meta.as_of.min : "") + '" max="' + esc(state.meta ? state.meta.as_of.max : "") + '" value="' + esc(d.as_of) + '"></div>' +
+      '<button class="btn btn-line" type="submit">Show</button>' + (d.as_of !== d.today ? '<button class="btn btn-quiet" type="button" data-action="today">Back to today</button>' : "") + "</form>" +
+      '<p class="fine">' + NOT_ADVICE + " The rules are the same as the " + ext(CALCULATOR, "free calculator") + "'s, which links each one to HMRC's guidance.</p>" +
+      (r.labels && r.labels.needs_full_code ? notice(r.labels.needs_full_code, false) : "");
   }
   function rowsTable(rows) {
-    return '<div class="table-wrap" tabindex="0" role="region" aria-label="Import log (scrolls sideways)"><table class="data"><caption>' + plural(rows.length, "import") + ' in your log</caption><thead><tr><th scope="col">Tax-point date</th><th scope="col">Commodity code</th><th scope="col">Description</th><th scope="col">Origin</th><th scope="col" class="num">Value</th><th scope="col">Counts?</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>' +
+    return '<div class="scroll" tabindex="0" role="region" aria-label="Import log (scrolls sideways)"><table class="log"><caption>' + plural(rows.length, "import") + ' in your log</caption><thead><tr><th scope="col">Date</th><th scope="col">Goods</th><th scope="col">Origin</th><th scope="col" class="num">Value</th><th scope="col">Threshold</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>' +
       rows.map(function (x) {
         var why = x.reasons.map(function (re) { return esc(re.text); }).join("; ");
         var confirming = state.confirm === "row-" + x.id;
-        return "<tr><td>" + esc(fmtDate(x.date)) + "</td><td>" + esc(x.code) + "</td><td>" + esc(x.desc) + (x.notes ? '<p class="why">' + esc(x.notes) + "</p>" : "") + "</td><td>" + esc(x.country || x.origin) + '</td><td class="num">' + esc(x.value_label) + "</td><td>" +
-          (x.counts ? '<span class="yes">Yes</span>' : '<span class="no">No</span><p class="why">' + why + "</p>") + "</td><td>" +
+        var which = '<span class="sr-only"> the ' + esc(fmtDate(x.date)) + " import</span>";
+        return '<tr><td class="nowrap">' + esc(fmtDate(x.date)) + "</td><td>" + (x.desc ? esc(x.desc) : '<span class="muted">No description</span>') + '<span class="cell-sub">Code ' + esc(x.code) + "</span>" + (x.notes ? '<span class="cell-sub">' + esc(x.notes) + "</span>" : "") + "</td><td>" + esc(x.country || x.origin) + '</td><td class="num">' + esc(x.value_label) + "</td><td>" +
+          (x.counts ? '<span class="badge badge-ok badge-done">Counts</span>' : '<span class="badge badge-neutral">Doesn\'t count</span><span class="cell-sub">' + why + "</span>") + '</td><td class="tools">' +
           (confirming
-            ? '<div class="row-tools"><button type="button" class="btn btn-danger" data-action="dodelrow" data-id="' + x.id + '" id="del-' + x.id + '">Delete<span class="sr"> the ' + esc(fmtDate(x.date)) + " import</span></button><button type=\"button\" class=\"btn btn-text\" data-action=\"cancel\" data-focus-after=\"ask-" + x.id + '">Cancel</button></div>'
-            : '<div class="row-tools"><a class="btn btn-line" href="#/edit/' + x.id + '">Edit<span class="sr"> the ' + esc(fmtDate(x.date)) + ' import</span></a><button type="button" class="btn btn-text" data-action="askdelrow" data-id="' + x.id + '" id="ask-' + x.id + '">Delete<span class="sr"> the ' + esc(fmtDate(x.date)) + " import</span></button></div>") +
+            ? '<div class="row-tools"><button type="button" class="btn btn-danger" data-action="dodelrow" data-id="' + x.id + '" id="del-' + x.id + '">Delete' + which + '</button><button type="button" class="btn btn-quiet" data-action="cancel" data-focus-after="ask-' + x.id + '">Cancel</button></div>'
+            : '<div class="row-tools"><a class="btn btn-quiet" href="#/edit/' + x.id + '">Edit' + which + '</a><button type="button" class="btn btn-quiet" data-action="askdelrow" data-id="' + x.id + '" id="ask-' + x.id + '">Delete' + which + "</button></div>") +
           "</td></tr>";
       }).join("") + "</tbody></table></div>";
   }
@@ -302,17 +340,18 @@
       if (d.status === 400 && state.asOf) { state.asOf = ""; state.flash = { text: d.errors && d.errors.as_of || "Enter a real date.", bad: true }; return viewLog(); }
       if (!d.ok) throw new Error("load");
       var rows = d.rows;
-      var html = flashHtml() + '<div class="page-head"><h1>Import log</h1><div class="actions actions-tight"><a class="btn" href="#/add">Add an import</a><a class="btn btn-line" href="#/import">Upload CSV</a></div></div>' +
-        planNoteHtml(d.billing) + '<div id="pay-slot"></div>' + resultHtml(d);
+      var html = flashHtml() + '<div class="page-head"><h1>Import log</h1>' + (rows.length ? '<div class="actions"><a class="btn" href="#/add">Add an import</a><a class="btn btn-line" href="#/import">Upload CSV</a></div>' : "") + "</div>" +
+        planNoteHtml(d.billing) + '<div id="pay-slot"></div>';
       if (!rows.length) {
-        html += '<section class="panel" aria-labelledby="empty-h"><h2 id="empty-h">Start your log</h2><p>In the ' + ext(CALCULATOR, "calculator") + ', use "Download CSV" to save your rows, then upload that file here. Or add imports one at a time.</p>' +
-          '<div class="actions"><a class="btn" href="#/import">Upload CSV</a><a class="btn btn-line" href="#/add">Add an import</a><button class="btn btn-text" type="button" data-action="sample">Try it with fake sample data</button></div></section>';
+        html += '<section class="empty" aria-labelledby="res-h"><h2 id="res-h" tabindex="-1">No imports yet</h2><p>In the ' + ext(CALCULATOR, "calculator") + ', use "Download CSV" to save your rows, then upload that file here. Or add your imports one at a time. Your monthly check shows here as soon as there is one.</p>' +
+          '<div class="actions"><a class="btn" href="#/import">Upload CSV</a><a class="btn btn-line" href="#/add">Add an import</a></div>' +
+          '<p class="sample-line">Want to look around first? <button class="btn btn-quiet" type="button" data-action="sample">Try it with fake sample data</button></p></section>';
       } else {
-        html += rowsTable(rows) +
-          '<div class="actions"><a class="btn btn-line" href="' + API + '/export.csv" download>Download the log (.csv)</a>' +
+        html += resultHtml(d) + rowsTable(rows) +
+          '<div class="actions actions-end"><a class="btn btn-line" href="' + API + '/export.csv" download>Download the log (.csv)</a>' +
           (state.confirm === "clear"
-            ? '<button type="button" class="btn btn-danger-solid" data-action="doclear" id="clear-yes">Yes, delete all ' + plural(rows.length, "row") + '</button><button type="button" class="btn btn-text" data-action="cancel" data-focus-after="clear-ask">Cancel</button>'
-            : '<button type="button" class="btn btn-text" data-action="askclear" id="clear-ask">Delete the whole log</button>') + "</div>" +
+            ? '<button type="button" class="btn btn-danger" data-action="doclear" id="clear-yes">Yes, delete all ' + plural(rows.length, "row") + '</button><button type="button" class="btn btn-quiet" data-action="cancel" data-focus-after="clear-ask">Cancel</button>'
+            : '<button type="button" class="btn btn-quiet" data-action="askclear" id="clear-ask">Delete the whole log</button>') + "</div>" +
           (state.confirm === "clear" ? '<p class="small">Saved checks keep their own copy of the rows, so they aren\'t changed.</p>' : "");
       }
       return { title: "Import log", html: html };
@@ -329,31 +368,31 @@
       var row = null;
       if (editing) {
         row = (res[1].rows || []).filter(function (x) { return x.id === r.id; })[0];
-        if (!row) return { title: "Not found", html: '<h1>That import isn\'t in your log</h1><p><a href="#/log">Back to the log</a></p>' };
+        if (!row) return { title: "Not found", html: '<h1>That import isn\'t in your log</h1><div class="empty"><h2>It may have been deleted</h2><p>The import you tried to edit isn\'t in your log any more. Your other imports are unchanged.</p><div class="actions"><a class="btn" href="#/log">Go to the import log</a></div></div>' };
       }
       var errors = o.errors || {};
       var v = o.vals || (row ? { date: row.date, code: row.code, desc: row.desc, value: String(row.valuePence / 100), kg: row.kg == null ? "" : String(row.kg), country: row.origin, procedure: row.procedure === "normal" ? "normal" : "special", notes: row.notes } : { procedure: "normal" });
       var proc = v.procedure === "normal" || !v.procedure ? "normal" : "special";
       var input = function (name, label, attrs, hint, opt) {
         var hid = hint ? ROW_IDS[name] + "-hint" : "";
-        return '<div class="field"><label for="' + ROW_IDS[name] + '">' + label + (opt ? ' <span class="opt">(optional)</span>' : "") + "</label>" + (hint ? '<span class="hint" id="' + hid + '">' + hint + "</span>" : "") +
-          '<input id="' + ROW_IDS[name] + '" name="' + name + '" ' + attrs + ' value="' + esc(v[name]) + '"' + ariaFor(errors, name, hid) + ">" + fieldErr(errors, name) + "</div>";
+        return '<div class="field"><label for="' + ROW_IDS[name] + '">' + label + (opt ? ' <span class="opt">(optional)</span>' : "") + "</label>" +
+          '<input id="' + ROW_IDS[name] + '" name="' + name + '" ' + attrs + ' value="' + esc(v[name]) + '"' + ariaFor(errors, name, hid) + ">" + (hint ? '<p class="hint" id="' + hid + '">' + hint + "</p>" : "") + fieldErr(errors, name) + "</div>";
       };
-      var html = '<p class="crumbs"><a href="#/log">‹ Import log</a></p><h1>' + (editing ? "Edit an import" : "Add an import") + "</h1>" + '<div id="pay-slot"></div>' +
+      var html = '<p class="crumbs"><a href="#/log">Back to the import log</a></p><div class="page-head"><h1>' + (editing ? "Edit an import" : "Add an import") + "</h1></div>" + '<div id="pay-slot"></div>' +
         errSummary(errors, ROW_IDS, o.message) +
-        '<form class="panel narrow" id="row-form" data-id="' + (editing ? r.id : "") + '" novalidate>' +
-        input("date", "Tax-point date", 'type="date"', "The tax-point date HMRC asks you to record.") +
+        '<form class="narrow-form" id="row-form" data-id="' + (editing ? r.id : "") + '" novalidate>' +
+        input("date", "Tax-point date", 'type="date" autocomplete="off"', "The tax-point date HMRC asks you to record.") +
         input("code", "Commodity code", 'type="text" inputmode="numeric" autocomplete="off" maxlength="16"', "8 to 10 digits, like 7318 15 90.") +
         input("desc", "Description", 'type="text" maxlength="200" autocomplete="off"', "", true) +
         input("value", "Value in £", 'type="text" inputmode="decimal" autocomplete="off" maxlength="20" class="short"', "The value of the goods, like 9800 or 9,800.50.") +
         input("kg", "Net weight in kg", 'type="text" inputmode="decimal" autocomplete="off" maxlength="20" class="short"', "Not needed for the total.", true) +
-        '<div class="field"><label for="f-country">Country of origin</label><select id="f-country" name="country"' + ariaFor(errors, "country") + '><option value="">Choose a country</option>' +
+        '<div class="field"><label for="f-country">Country of origin</label><select id="f-country" name="country" autocomplete="off"' + ariaFor(errors, "country") + '><option value="">Choose a country</option>' +
         meta.countries.map(function (c) { return '<option value="' + esc(c.code) + '"' + (v.country === c.code ? " selected" : "") + ">" + esc(c.name) + "</option>"; }).join("") + "</select>" + fieldErr(errors, "country") + "</div>" +
-        "<fieldset" + (errors.procedure ? ' aria-invalid="true"' : "") + ' aria-describedby="p-hint"><legend>Procedure</legend><p class="hint" id="p-hint">HMRC says goods under temporary admission or another special procedure don\'t count until they\'re released into free circulation with duty due.</p>' +
-        '<div class="choice"><input type="radio" id="p-normal" name="procedure" value="normal"' + (proc === "normal" ? " checked" : "") + '><label for="p-normal">Normal import</label></div>' +
-        '<div class="choice"><input type="radio" id="p-special" name="procedure" value="special"' + (proc === "special" ? " checked" : "") + '><label for="p-special">Temporary admission or another special procedure</label></div>' + fieldErr(errors, "procedure") + "</fieldset>" +
+        "<fieldset" + (errors.procedure ? ' aria-invalid="true"' : "") + ' aria-describedby="p-hint' + (errors.procedure ? " procedure-err" : "") + '"><legend>Procedure</legend><p class="hint" id="p-hint">HMRC says goods under temporary admission or another special procedure don\'t count until they\'re released into free circulation with duty due.</p>' +
+        '<div class="check"><input type="radio" id="p-normal" name="procedure" value="normal"' + (proc === "normal" ? " checked" : "") + '><label for="p-normal">Normal import</label></div>' +
+        '<div class="check"><input type="radio" id="p-special" name="procedure" value="special"' + (proc === "special" ? " checked" : "") + '><label for="p-special">Temporary admission or another special procedure</label></div>' + fieldErr(errors, "procedure") + "</fieldset>" +
         '<div class="field"><label for="f-notes">Notes <span class="opt">(optional)</span></label><textarea id="f-notes" name="notes" maxlength="300"' + ariaFor(errors, "notes") + ">" + esc(v.notes) + "</textarea>" + fieldErr(errors, "notes") + "</div>" +
-        '<div class="actions"><button class="btn" type="submit">' + (editing ? "Save changes" : "Add to the log") + '</button><a class="btn btn-text" href="#/log">Cancel</a></div></form>';
+        '<div class="form-actions"><button class="btn" type="submit">' + (editing ? "Save changes" : "Add to the log") + '</button><a class="btn btn-quiet" href="#/log">Cancel</a></div></form>';
       return { title: editing ? "Edit an import" : "Add an import", html: html };
     });
   }
@@ -370,7 +409,7 @@
       }
       busy(form, false);
       if (d.status === 402) { showPaywall(d); return; }
-      render({ errors: d.errors || {}, message: d.errors ? null : d.message || "Something went wrong. Try again.", vals: vals });
+      render({ errors: d.errors || {}, message: d.errors ? null : d.message || "We couldn't save the import. Your log is unchanged. Try again.", vals: vals });
     }).catch(function (e) { if (e && e.message === "signed_out") return; busy(form, false); render({ message: OFFLINE, vals: vals }); });
   }
 
@@ -379,22 +418,23 @@
     return Promise.all([loadMeta(), api("GET", "/billing")]).then(function (res) {
       var meta = res[0], b = res[1];
       var u = state.upload;
-      var html = flashHtml() + '<p class="crumbs"><a href="#/log">‹ Import log</a></p><h1>Upload a CSV</h1>' + planNoteHtml(b) + '<div id="pay-slot"></div>' +
-        (o.message ? notice(o.message, true) : "") +
-        '<section class="panel" aria-labelledby="up-h"><h2 id="up-h">Choose your file</h2>' +
+      var html = flashHtml() + '<div class="page-head"><h1>Upload a CSV</h1></div>' + planNoteHtml(b) + '<div id="pay-slot"></div>' +
+        (o.message ? '<div class="notice notice-bad" role="alert" id="up-msg"><p>' + esc(o.message) + "</p></div>" : "") +
+        '<div class="ruled"><section aria-labelledby="up-h"><h2 id="up-h">Choose your file</h2>' +
         "<p>Use the file from the " + ext(CALCULATOR, "calculator") + "'s \"Download CSV\" button, or fill in the template. Up to " + plural(meta.max_rows, "row") + " and 1 MB.</p>" +
-        '<form id="upload-form" novalidate><div class="field"><label for="csv-file">CSV file</label><input id="csv-file" name="file" type="file" accept=".csv,text/csv"></div>' +
-        '<div class="actions"><button class="btn" type="submit">Check the file</button><button class="btn btn-text" type="button" data-action="template">Download the template</button></div></form>' +
+        '<form id="upload-form" novalidate><div class="field"><label for="csv-file">CSV file</label><input id="csv-file" name="file" type="file" accept=".csv,text/csv"' + (o.message ? ' aria-invalid="true" aria-describedby="up-msg"' : "") + "></div>" +
+        '<div class="form-actions"><button class="' + (u && u.preview.ready ? "btn btn-line" : "btn") + '" type="submit">Check the file</button><button class="btn btn-quiet" type="button" data-action="template">Download the template</button></div></form>' +
         '<p class="small">Nothing changes until you choose to add the rows. Rows with problems are skipped and listed, so you can fix them in your file.</p></section>';
       if (u) {
         var p = u.preview;
-        html += '<section class="panel preview" aria-labelledby="pv-h"><h2 id="pv-h" tabindex="-1">' + esc(u.name) + "</h2>" +
+        html += '<section class="preview" aria-labelledby="pv-h"><h2 id="pv-h" tabindex="-1">' + esc(u.name) + "</h2>" +
           "<p>" + plural(p.total, "row") + " read. <strong>" + plural(p.ready, "row") + " can be added</strong>" + (p.skipped ? ", " + plural(p.skipped, "row") + " will be skipped" : "") + ".</p>" +
           (p.errors.length ? "<ul>" + p.errors.map(function (e) { return "<li>" + esc(e) + "</li>"; }).join("") + "</ul>" + (p.error_count > p.errors.length ? '<p class="small">And ' + plural(p.error_count - p.errors.length, "more problem") + ".</p>" : "") : "") +
-          (p.ready ? '<div class="actions"><button class="btn" type="button" data-action="import" data-mode="add">Add ' + plural(p.ready, "row") + " to the log</button>" +
+          (p.ready ? '<div class="form-actions"><button class="btn" type="button" data-action="import" data-mode="add">Add ' + plural(p.ready, "row") + " to the log</button>" +
             (p.current ? '<button class="btn btn-line" type="button" data-action="import" data-mode="replace">Replace the ' + plural(p.current, "row") + " in the log</button>" : "") + "</div>" : "<p>Fix the rows in your file, then choose it again.</p>") +
           "</section>";
       }
+      html += "</div>";
       return { title: "Upload a CSV", html: html };
     });
   }
@@ -427,7 +467,7 @@
       b.disabled = false; b.setAttribute("aria-busy", "false");
       if (d.status === 402) { showPaywall(d); return; }
       state.upload = null;
-      render({ message: d.message || "Something went wrong. Try again." });
+      render({ message: d.message || "We couldn't add the rows. Your log is unchanged. Choose the file and try again." });
     }).catch(function (e) { if (e && e.message === "signed_out") return; b.disabled = false; announce(OFFLINE); });
   }
   function downloadTemplate() {
@@ -441,22 +481,29 @@
   }
 
   // ---------- saved checks ----------
+  function savedBadge(c) {
+    if (!c.check_date) return '<span class="badge badge-neutral">Before checks start</span>';
+    if (c.reached) return '<span class="badge badge-bad">Threshold reached</span>';
+    if (c.total_pence >= THRESHOLD_PENCE * CLOSE_SHARE) return '<span class="badge badge-warn">Close to threshold</span>';
+    return '<span class="badge badge-ok badge-done">Below threshold</span>';
+  }
   function viewChecks() {
     return api("GET", "/checks").then(function (d) {
       if (!d.ok) throw new Error("load");
       var list = d.checks;
-      var html = flashHtml() + "<h1>Saved checks</h1>" + planNoteHtml(d.billing) +
-        '<p class="muted measure">Each check you record keeps its result and the rows it was worked out from, with the time you recorded it. Saved checks can\'t be changed or deleted. ' + NOT_ADVICE + "</p>";
+      var html = flashHtml() + '<div class="page-head"><div><h1>Saved checks</h1>' +
+        '<p class="sub">Each check you record keeps its result and the rows it was worked out from, with the time you recorded it. Saved checks can\'t be changed or deleted. ' + NOT_ADVICE + "</p></div>" +
+        (list.length ? '<div class="actions"><a class="btn btn-line" href="' + API + '/checks.csv" download>Download all saved checks (.csv)</a></div>' : "") + "</div>" + planNoteHtml(d.billing);
       if (!list.length) {
-        html += '<section class="panel"><p>No saved checks yet. In the <a href="#/log">import log</a>, choose "Record this check".</p></section>';
+        html += '<section class="empty" aria-labelledby="empty-h"><h2 id="empty-h">No saved checks yet</h2><p>In the import log, choose "Record this check". The result, the rows behind it and the time are kept here, and can be downloaded at any time.</p>' +
+          '<div class="actions"><a class="btn" href="#/log">Go to the import log</a></div></section>';
       } else {
-        html += '<div class="table-wrap" tabindex="0" role="region" aria-label="Saved checks (scrolls sideways)"><table class="data"><caption>' + plural(list.length, "saved check") + '</caption><thead><tr><th scope="col">Recorded</th><th scope="col">As of</th><th scope="col">Monthly check</th><th scope="col">Result</th><th scope="col">Imports</th><th scope="col"><span class="sr">Download</span></th></tr></thead><tbody>' +
+        html += '<div class="scroll" tabindex="0" role="region" aria-label="Saved checks (scrolls sideways)"><table><caption>' + plural(list.length, "saved check") + '</caption><thead><tr><th scope="col">Recorded</th><th scope="col">As of</th><th scope="col">Monthly check</th><th scope="col" class="num">Rolling total</th><th scope="col">Result</th><th scope="col">Imports</th><th scope="col"><span class="sr-only">Download</span></th></tr></thead><tbody>' +
           list.map(function (c) {
-            return "<tr><td>" + esc(fmtTime(c.saved_at)) + "</td><td>" + esc(fmtDate(c.as_of)) + "</td><td>" + esc(c.check_date ? fmtDate(c.check_date) : "None yet") + "</td><td>" + esc(c.words) +
-              (c.sentence ? '<p class="why">' + esc(c.sentence) + "</p>" : "") + "</td><td>" + c.counting_count + " of " + c.row_count + " count</td>" +
-              '<td><a href="' + API + "/checks/" + c.id + '/rows.csv" download>Rows (.csv)<span class="sr"> for the check recorded ' + esc(fmtTime(c.saved_at)) + "</span></a></td></tr>";
-          }).join("") + "</tbody></table></div>" +
-          '<div class="actions"><a class="btn btn-line" href="' + API + '/checks.csv" download>Download all saved checks (.csv)</a></div>';
+            return '<tr><td class="nowrap">' + esc(fmtTime(c.saved_at)) + '</td><td class="nowrap">' + esc(fmtDate(c.as_of)) + '</td><td class="nowrap">' + esc(c.check_date ? fmtDate(c.check_date) : "None yet") + '</td><td class="num">' + (c.check_date ? esc(money(c.total_pence)) : '<span class="muted">None</span>') + "</td><td>" + savedBadge(c) +
+              (c.sentence ? '<span class="cell-sub">' + esc(c.sentence) + "</span>" : "") + '</td><td class="nowrap">' + c.counting_count + " of " + c.row_count + " count</td>" +
+              '<td class="tools"><div class="row-tools"><a class="btn btn-quiet" href="' + API + "/checks/" + c.id + '/rows.csv" download>Rows (.csv)<span class="sr-only"> for the check recorded ' + esc(fmtTime(c.saved_at)) + "</span></a></div></td></tr>";
+          }).join("") + "</tbody></table></div>";
       }
       return { title: "Saved checks", html: html };
     });
@@ -477,24 +524,30 @@
       var a = res[0], b = res[1];
       if (!a.ok || !b.ok) throw new Error("load");
       if (/(^|&)checkout=done(&|$)/.test(r.query)) state.flash = { text: "Thanks. Your plan starts as soon as Polar confirms the payment, usually within a minute. Reload this page to see it." };
-      var e = b.entitlement;
+      var e = b.entitlement, p = e.plan;
+      var badge = e.phase === "paid"
+        ? (p.status === "past_due" ? '<span class="badge badge-bad">Payment needed</span>'
+          : '<span class="badge badge-ok badge-done">Paid' + (p.renews_on ? ", " + (p.cancels_at_period_end ? "ends " : "renews ") + esc(fmtDate(p.renews_on)) : "") + "</span>")
+        : e.phase === "trial" ? '<span class="badge badge-warn">Trial, ' + plural(e.trial_days_left, "day") + " left</span>"
+        : b.can_write ? '<span class="badge badge-ok badge-done">Every feature</span>'
+        : '<span class="badge badge-bad">Read and export only</span>';
       var now = e.phase === "paid"
-        ? "<p><strong>" + esc(e.plan.name) + "</strong>: every feature." + (e.plan.renews_on ? " " + (e.plan.cancels_at_period_end ? "Ends" : "Renews") + " on " + esc(fmtDate(e.plan.renews_on)) + "." : "") +
-          (e.plan.status === "past_due" ? " <strong>The last payment failed.</strong> Update your card in the billing portal." : "") + "</p>"
+        ? "<p><strong>" + esc(p.name) + "</strong>: every feature." + (p.renews_on ? " " + (p.cancels_at_period_end ? "Ends" : "Renews") + " on " + esc(fmtDate(p.renews_on)) + "." : "") +
+          (p.status === "past_due" ? " <strong>The last payment failed.</strong> Update your card in the billing portal." : "") + "</p>"
         : e.phase === "trial" ? "<p><strong>Free plan</strong>: every feature for " + plural(e.trial_days_left, "more day", "more days") + ".</p>"
         : b.can_write ? "<p><strong>Plan</strong>: every feature.</p>"
         : "<p><strong>Read and export only.</strong></p>";
-      var html = flashHtml() + "<h1>Account</h1>" +
-        '<section class="panel narrow" aria-labelledby="plan-h" id="plan"><h2 id="plan-h">Plan</h2><div id="plan-body">' + now +
+      var html = flashHtml() + '<div class="page-head"><h1>Account</h1></div><div class="ruled">' +
+        '<section aria-labelledby="plan-h" id="plan"><h2 id="plan-h">Plan</h2><div id="plan-body"><div class="plan-now">' + badge + now + "</div>" +
         (b.note ? '<p class="small">' + esc(b.note) + "</p>" : "") +
         (b.portal ? '<div class="actions"><button type="button" class="btn btn-line" data-action="portal">Manage plan, card and invoices</button></div>' : "") +
         '<div class="plan-msg"></div>' + (e.phase === "paid" ? "" : "<h3>The plan</h3>" + plansHtml(b)) + "</div></section>" +
-        '<section class="panel narrow" aria-labelledby="rem-h"><h2 id="rem-h">Monthly reminder</h2>' +
-        '<div class="choice choice-plain"><input type="checkbox" id="reminders" data-action="reminders"' + (a.reminders ? " checked" : "") + ' aria-describedby="rem-hint"><label for="reminders">Email me on the 1st of each month</label></div>' +
+        '<section aria-labelledby="rem-h"><h2 id="rem-h">Monthly reminder</h2>' +
+        '<div class="check"><input type="checkbox" id="reminders" data-action="reminders"' + (a.reminders ? " checked" : "") + ' aria-describedby="rem-hint"><label for="reminders">Email me on the 1st of each month</label></div>' +
         '<p class="hint" id="rem-hint">One email on the 1st of each month to ' + esc(a.user.email) + ", with that month's check worked out from your log." + (b.can_write ? "" : " After the free days it needs the plan.") + "</p></section>" +
-        '<section class="panel narrow" aria-labelledby="acct-h"><h2 id="acct-h">Signing in</h2><p>You sign in with your PlainLab account (' + esc(a.user.email) + ").</p>" +
-        '<div class="actions"><button type="button" class="btn btn-line" data-action="signout">Sign out</button> <button type="button" class="btn btn-line" data-action="signout-all">Sign out on every device</button></div><div class="signout-msg"></div></section>' +
-        '<p class="small"><a href="#/terms">Terms</a> · <a href="#/privacy">Privacy notice</a> · To close your account, email <a href="mailto:' + CONTACT + '">' + CONTACT + "</a>.</p>";
+        '<section aria-labelledby="acct-h"><h2 id="acct-h">Signing in</h2><p>You sign in with your PlainLab account (' + esc(a.user.email) + ").</p>" +
+        '<div class="actions"><button type="button" class="btn btn-line" data-action="signout">Sign out</button><button type="button" class="btn btn-line" data-action="signout-all">Sign out on every device</button></div><div class="signout-msg"></div></section>' +
+        '<section aria-labelledby="close-h"><h2 id="close-h">Your data</h2><p>Read the <a href="#/terms">terms</a> and the <a href="#/privacy">privacy notice</a>. To close your account and delete everything, including saved checks, email <a href="mailto:' + CONTACT + '">' + CONTACT + "</a>.</p></section></div>";
       return { title: "Account", html: html };
     });
   }
@@ -502,10 +555,10 @@
   // ---------- unsubscribe (link in reminder emails) ----------
   function viewUnsubscribe(r) {
     var t = /^[0-9a-f]{32}$/.test(r.token) ? r.token : "";
-    if (!t) return { title: "Unsubscribe", html: '<div class="auth-wrap"><h1>This unsubscribe link isn\'t complete</h1><p>Copy the whole link from the email, or sign in and turn the reminder off in Account.</p></div>' };
+    if (!t) return { title: "Unsubscribe", html: '<div class="single"><h1>This unsubscribe link isn\'t complete</h1><div class="notice notice-warn"><p>Part of the link is missing, so the reminder is still on. Copy the whole link from the email, or turn the reminder off in Account.</p></div><div class="actions"><a class="btn" href="#/account">Go to Account</a></div></div>' };
     return api("POST", "/unsubscribe?t=" + t, {}).then(function (d) {
       if (!d.ok) throw new Error("load");
-      return { title: "Monthly reminder is off", html: '<div class="auth-wrap"><h1>The monthly reminder is off</h1><p>We won\'t email you on the 1st of the month. You can turn it back on from Account.</p><p><a href="#/account">Go to Account</a></p></div>' };
+      return { title: "Monthly reminder is off", html: '<div class="single"><h1>The monthly reminder is off</h1><p>We won\'t email you on the 1st of the month. You can turn it back on from Account.</p><div class="actions"><a class="btn btn-line" href="#/account">Go to Account</a></div></div>' };
     });
   }
 
@@ -513,9 +566,9 @@
   // PUBLISHED is set by scripts/build.mjs when the app is built.
   var PUBLISHED = "{{PUBLISHED}}";
   function legalPage(title, body) {
-    var back = state.session && state.session.started ? '<a href="#/log">‹ Import log</a>' : state.session ? '<a href="#/start">‹ Start CBAM Records</a>' : '<a href="/?next=%2Fcbam%2F">‹ Sign in</a>';
-    return { title: title, html: '<p class="crumbs">' + back + "</p><h1>" + title + '</h1><p class="muted">PlainLab CBAM Records. Published ' + esc(PUBLISHED) + ".</p>" +
-      '<section class="panel measure doc">' + body + '<h2>Questions</h2><p>Email <a href="mailto:' + CONTACT + '">' + CONTACT + "</a>.</p></section>" };
+    var back = state.session && state.session.started ? '<a href="#/log">Back to the import log</a>' : state.session ? '<a href="#/start">Back to Start CBAM Records</a>' : '<a href="/?next=%2Fcbam%2F">Sign in to CBAM Records</a>';
+    return { title: title, html: '<p class="crumbs">' + back + '</p><div class="page-head"><div><h1>' + title + '</h1><p class="sub">PlainLab CBAM Records. Published ' + esc(PUBLISHED) + ".</p></div></div>" +
+      '<div class="doc">' + body + '<h2>Questions</h2><p>Email <a href="mailto:' + CONTACT + '">' + CONTACT + "</a>.</p></div>" };
   }
   function viewTerms() {
     return legalPage("Terms",
@@ -659,7 +712,7 @@
   // Only a 200 (signed in or not) or a 401 (signed out) is an answer. Anything else must not look like
   // "signed out", or a signed-in user would think their account is gone.
   function unreachable(retry) {
-    main.innerHTML = '<div class="state state-error" role="alert"><h1>We couldn\'t reach PlainLab</h1><p>Your log is safe. Check your connection, then try again.</p><div class="actions"><button class="btn" type="button" data-action="recheck">Try again</button></div></div>';
+    main.innerHTML = '<div class="page-error"><h1>We couldn\'t reach PlainLab</h1><div class="notice notice-bad" role="alert"><p>Your log is safe. Check your connection, then try again.</p></div><div class="actions"><button class="btn" type="button" data-action="recheck">Try again</button></div></div>';
     var h1 = main.querySelector("h1");
     h1.setAttribute("tabindex", "-1");
     if (retry) h1.focus();

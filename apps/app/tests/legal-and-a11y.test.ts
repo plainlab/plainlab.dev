@@ -42,8 +42,8 @@ describe("RRA terms have data processing terms (L4)", () => {
 describe("CBAM tables that scroll sideways are labelled, focusable regions (I5)", () => {
   it("the import log and saved checks, like the RRA import template table", () => {
     const js = read("cbam/app.js");
-    expect(js).toContain('<div class="table-wrap" tabindex="0" role="region" aria-label="Import log (scrolls sideways)">');
-    expect(js).toContain('<div class="table-wrap" tabindex="0" role="region" aria-label="Saved checks (scrolls sideways)">');
-    expect(js).not.toMatch(/<div class="table-wrap">/);
+    expect(js).toContain('<div class="scroll" tabindex="0" role="region" aria-label="Import log (scrolls sideways)">');
+    expect(js).toContain('<div class="scroll" tabindex="0" role="region" aria-label="Saved checks (scrolls sideways)">');
+    expect(js).not.toMatch(/<div class="scroll">/);
   });
 });
