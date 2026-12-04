@@ -178,3 +178,10 @@ body.view-print .print-summary { display: block; max-width: 820px; margin: 0 aut
 .warn a { color: var(--tag-ink); }
 .reason.warn-line { color: var(--tag-ink); }
 body.view-print .top, body.view-print .foot, body.view-print .crumbs { display: none; }
+/* Let the long "Counting imports…" heading wrap so the Result column fits without scrolling */
+.monthly thead th.num { white-space: normal; min-width: 7rem; }
+@media (max-width: 519px) {
+  .monthly th, .monthly td { padding-left: 8px; padding-right: 8px; }
+  .monthly th[scope="row"], .monthly .pill { white-space: normal; }
+  .monthly thead th.num { min-width: 0; }
+}
