@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { handleApi, type Env } from "../src/rra/api";
-import { EMAIL_FAILURE_LIMIT, SESSION_TTL_MS } from "../src/rra/auth";
+import { EMAIL_FAILURE_LIMIT, IP_FAILURE_LIMIT, SESSION_TTL_MS } from "../src/rra/auth";
 import { createD1 } from "./d1-sqlite.mjs";
 
 const BASE = "https://app.plainlab.dev";
@@ -91,6 +91,35 @@ describe("accounts", () => {
     expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "a long password" } })).status).toBe(429);
     // 15 minutes later it works again.
     expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "a long password" }, now: NOW + 15 * 60_000 + 1 })).status).toBe(200);
+  });
+  it("holds the sign-in limit under a burst of concurrent requests (QA M-1)", async () => {
+    await signup();
+    const burst = await Promise.all(
+      Array.from({ length: 30 }, (_, i) => call("/signin", { body: { email: "owner@acme.co.uk", password: `wrong password ${i}` }, ip: `198.51.100.${i}` })),
+    );
+    const counts = burst.reduce<Record<number, number>>((m, r) => ({ ...m, [r.status]: (m[r.status] ?? 0) + 1 }), {});
+    expect(counts).toEqual({ 401: EMAIL_FAILURE_LIMIT, 429: 30 - EMAIL_FAILURE_LIMIT });
+    expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "a long password" } })).status).toBe(429);
+  });
+  it("holds the per-IP limit under a burst, and a success gives its slots back", async () => {
+    for (let i = 0; i < 3; i++) await signup(`u${i}@acme.co.uk`, `Agency ${i}`, `192.0.2.${i}`);
+    // Successful sign-ins don't count against the IP.
+    for (let i = 0; i < IP_FAILURE_LIMIT + 2; i++)
+      expect((await call("/signin", { body: { email: "u0@acme.co.uk", password: "a long password" }, ip: "198.51.100.200" })).status).toBe(200);
+    const burst = await Promise.all(
+      Array.from({ length: 40 }, (_, i) => call("/signin", { body: { email: `nobody${i}@acme.co.uk`, password: "wrong password" }, ip: "198.51.100.200" })),
+    );
+    expect(burst.filter((r) => r.status === 401)).toHaveLength(IP_FAILURE_LIMIT);
+    expect(burst.filter((r) => r.status === 429)).toHaveLength(40 - IP_FAILURE_LIMIT);
+    // A request blocked by the IP limit leaves no slot on the email.
+    expect((await call("/signin", { body: { email: "u1@acme.co.uk", password: "a long password" }, ip: "198.51.100.201" })).status).toBe(200);
+  });
+  it("holds the sign-up limit under a burst", async () => {
+    const burst = await Promise.all(
+      Array.from({ length: 12 }, (_, i) => call("/signup", { body: { agency_name: `A${i}`, email: `b${i}@acme.co.uk`, password: "a long password", terms: true }, ip: "192.0.2.50" })),
+    );
+    expect(burst.filter((r) => r.status === 201)).toHaveLength(5);
+    expect(burst.filter((r) => r.status === 429)).toHaveLength(7);
   });
   it("rate-limits sign-ups per IP", async () => {
     for (let i = 0; i < 5; i++) await signup(`u${i}@acme.co.uk`, `Agency ${i}`, "192.0.2.9");
@@ -285,6 +314,25 @@ describe("board, chase list, CSV", () => {
     expect(r.data.message).toBe("The file is missing these columns: landlord_email, postcode, council, let_status. Download the template to see the columns.");
     expect((await call("/import", as(a, { method: "POST", csv: "" }))).data.message).toMatch(/empty/);
   });
+  it("warns when a known landlord's phone or number differs, and keeps the saved details (QA m-3)", async () => {
+    const a = await signup();
+    await call("/landlords", as(a, { body: { name: "Sam Patel", email: "sam@x.co.uk", phone: "0121 000 0000", landlord_number: "L-1111-1111" } }));
+    const csv = [
+      "landlord_name,landlord_email,landlord_phone,landlord_number,address,postcode,council,let_status",
+      "Sam Patel,sam@x.co.uk,0121 999 9999,L-2222-2222,1 A Road,B1 1AA,Birmingham,let",
+      "Sam Patel,sam@x.co.uk,0121 999 9999,,2 A Road,B1 1AB,Birmingham,let",
+      "Jo Lee,jo@x.co.uk,020 7000 0000,L-3333-3333,3 C Road,NW1 1AA,Camden,let",
+      "Jo Lee,jo@x.co.uk,,L-4444-4444,4 C Road,NW1 1AB,Camden,let",
+      "Jo Lee,jo@x.co.uk,(020) 7000-0000,,5 C Road,NW1 1AD,Camden,let",
+    ].join("\n");
+    const r = await call("/import", as(a, { csv }));
+    expect(r.data).toMatchObject({ imported: 5, skipped: 0, matched_landlords: 1, new_landlords: 1, errors: [] });
+    expect(r.data.warnings.map((w: any) => [w.row, w.column])).toEqual([[2, "landlord_phone"], [2, "landlord_number"], [5, "landlord_number"]]);
+    expect(r.data.warnings[0].message).toBe("sam@x.co.uk already has phone 0121 000 0000 (already saved). This row's phone was not used. Edit the landlord to change it.");
+    expect(r.data.warnings[2].message).toMatch(/already has landlord number L-3333-3333 \(row 4\)/);
+    const landlords = (await call("/landlords", { cookie: a.cookie })).data.landlords;
+    expect(landlords.map((l: any) => [l.email, l.phone, l.landlord_number])).toEqual([["jo@x.co.uk", "020 7000 0000", "L-3333-3333"], ["sam@x.co.uk", "0121 000 0000", "L-1111-1111"]]);
+  });
   it("rolls back the ready rows together if the database rejects one", async () => {
     const a = await seeded();
     db.raw.prepare("CREATE TRIGGER no_z BEFORE INSERT ON properties WHEN NEW.address = 'Z' BEGIN SELECT RAISE(ABORT, 'nope'); END").all();
@@ -318,7 +366,13 @@ describe("board, chase list, CSV", () => {
     // Adding it again by hand points at the archived one.
     expect((await call("/properties", as(a, { body: { landlord_id: sam.id, address: "1 A Road", postcode: "B1 1AA", council: "Birmingham", let_status: "let" } }))).data.errors.address).toMatch(/is archived/);
     // Undo.
+    // Archived properties are read-only, and archive/restore are not repeated (QA m-2).
+    expect((await call(`/properties/${id}/status`, as(a, { body: { status: "landlord_registered" } }))).status).toBe(409);
+    const patch = await call(`/properties/${id}`, as(a, { method: "PATCH", body: { notes: "x" } }));
+    expect([patch.status, patch.data.error]).toEqual([409, "archived"]);
+    expect((await call(`/properties/${id}/archive`, as(a, { body: {} }))).data.error).toBe("already_archived");
     expect((await call(`/properties/${id}/restore`, as(a, { body: {} }))).data.property.archived_at).toBeNull();
+    expect((await call(`/properties/${id}/restore`, as(a, { body: {} }))).status).toBe(409);
     expect((await call("/board", { cookie: a.cookie })).data.rows).toHaveLength(3);
     expect((await call("/board?archived=1", { cookie: a.cookie })).data.rows).toEqual([]);
   });
@@ -345,6 +399,18 @@ describe("property extras", () => {
     expect((await call("/fee?registered_on=2026-12-14", { cookie: a.cookie })).status).toBe(400);
     expect((await call("/fee?registered_on=nope", { cookie: a.cookie })).status).toBe(400);
     expect((await call("/fee?registered_on=2026-12-15")).status).toBe(401);
+  });
+  it("keeps GOV.UK links out of addresses, landlord names and the agency name (QA m-4)", async () => {
+    const a = await signup();
+    const link = "https://www.gov.uk/service/agent-link/abc123";
+    const l = await call("/landlords", as(a, { body: { name: link, email: "sam@x.co.uk", phone: link } }));
+    expect(l.data.errors).toMatchObject({ name: expect.stringMatching(/Don't paste links/), phone: expect.any(String) });
+    const p = await call("/properties", as(a, { body: { new_landlord: { name: "Sam", email: "sam@x.co.uk" }, address: `1 A Road ${link}`, postcode: "B1 1AA", council: "Birmingham", let_status: "let" } }));
+    expect(p.data.errors.address).toMatch(/Don't paste links/);
+    expect((await call("/account", as(a, { method: "PATCH", body: { agency_name: link, chaser_email: "a@acme.co.uk" } }))).data.errors.agency_name).toMatch(/Don't paste links/);
+    expect((await call("/signup", { body: { agency_name: `Acme gov.uk/x`, email: "z@acme.co.uk", password: "a long password", terms: true } })).data.errors.agency_name).toMatch(/Don't paste links/);
+    const imp = await call("/import?dry_run=1", as(a, { csv: `landlord_name,landlord_email,address,postcode,council,let_status\n${link},sam@x.co.uk,${link},B1 1AA,Birmingham,let` }));
+    expect(imp.data.errors.map((e: any) => [e.column, e.message])).toEqual([["landlord_name", expect.stringMatching(/Don't paste links/)], ["address", expect.stringMatching(/Don't paste links/)]]);
   });
   it("keeps GOV.UK links out of notes", async () => {
     const a = await signup();

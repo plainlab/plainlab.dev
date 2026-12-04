@@ -92,6 +92,7 @@ export function validateLandlord(input: Input): Result<Landlord> {
   const name = oneLine(input.name);
   if (!name) errors.name = "Enter the landlord's name.";
   else if (name.length > 150) errors.name = "Use 150 characters or fewer.";
+  else if (GOVUK_LINK_RE.test(name)) errors.name = MSG.govukLink;
   const email = str(input.email).toLowerCase();
   if (!email) errors.email = "Enter the landlord's email address.";
   else if (email.length > 254 || !EMAIL_RE.test(email)) errors.email = MSG.email;
@@ -163,6 +164,7 @@ export function validateProperty(input: Input, today: ISODate): Result<Property>
   const address = oneLine(input.address);
   if (!address) errors.address = "Enter the property address.";
   else if (address.length > 300) errors.address = "Use 300 characters or fewer.";
+  else if (GOVUK_LINK_RE.test(address)) errors.address = MSG.govukLink;
   const postcode = normalisePostcode(input.postcode);
   if (!str(input.postcode)) errors.postcode = "Enter the postcode.";
   else if (!postcode) errors.postcode = MSG.postcode;

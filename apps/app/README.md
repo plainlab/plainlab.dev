@@ -54,14 +54,16 @@ All bodies are JSON (`application/json`), except CSV import (`text/csv`). Errors
 | `GET /board?region=&status=&due30=1&overdue28=1&sort=&dir=&as_of=` | The board rows with computed dates, the fee estimate and totals. |
 | `GET /chase` | The chase list with ready-to-copy messages. |
 | `GET /export.csv` | The board as CSV (same filters as `/board`). |
-| `GET /import/template.csv`, `POST /import[?dry_run=1]` | CSV import. All-or-nothing, with row-level errors. |
+| `GET /import/template.csv`, `POST /import[?dry_run=1]` | CSV import. Good rows are saved in one batch; bad rows are skipped and listed in `errors`. `warnings` lists rows whose landlord is already known with a different phone or L-number (the known details are kept). |
+| `POST /properties/:id/archive`, `/restore` | Archive or restore. An archived property can't be edited or change status (409 `archived`); archiving twice or restoring an active one is a 409. |
 
 ### Security
 
 - Passwords: PBKDF2-SHA256 through WebCrypto with 100,000 iterations (the Workers maximum) and a 16-byte salt, compared in constant time. Unknown emails still run one PBKDF2 hash, so response times don't reveal which emails exist.
 - Session: a random 256-bit token in a `__Host-rra_sid` cookie (HttpOnly, Secure, SameSite=Lax, 14 days). The database keeps only its SHA-256.
 - CSRF: each state-changing request must come from the app's own origin, or from `ALLOWED_ORIGINS`. Signed-in requests must also send the session's token in `X-CSRF-Token`. Request bodies must be JSON or CSV, so a plain HTML form on another site can't post.
-- Rate limits: 5 failed sign-ins per email and 20 per IP in 15 minutes; 5 sign-ups per IP in 15 minutes. The database stores only hashed keys.
+- Rate limits: 5 failed sign-ins per email and 20 per IP in 15 minutes; 5 sign-ups per IP in 15 minutes. Each attempt takes its slot with one conditional INSERT before the password is checked, so concurrent bursts can't get past the limit; a successful sign-in gives its slots back. The database stores only hashed keys.
+- GOV.UK links are refused in notes, addresses, landlord names and the agency name.
 - Agency scoping: every query filters on the session's `agency_id`. Another agency's row gets a 404, the same answer as a missing row (covered by tests).
 - The app never stores GOV.UK passwords or agent links, and says so in the UI copy (`PRIVACY_NOTE`).
 
@@ -70,7 +72,7 @@ All bodies are JSON (`application/json`), except CSV import (`text/csv`). Errors
 Each rule is quoted in the code where it is implemented:
 
 - Fee (`src/rra/fee.ts`): `(fee / year_length) * (remaining_days - free_days)`, with days before 15 Nov 2027 free, rounded down. Tests reproduce GOV.UK's two worked examples: £5.34 for a registration on 15 Dec 2026 and £39.60 on 25 Jun 2027.
-- 28-day record, renewal date, windows (`src/rra/board.ts`). Open TODOs: whether the registration day counts as day 1 (the app takes due = registration date + 28 days); the renewal date for a 29 February registration; the character set inside L-/P-numbers; and the "Bournemouth" row in GOV.UK's PDF.
+- 28-day record, renewal date, windows (`src/rra/board.ts`). Open TODOs: whether the registration day counts as day 1 (the app takes due = registration date + 28 days); the renewal date for a 29 February registration; and the character set inside L-/P-numbers. Councils (`src/rra/regions.ts`): "Bournemouth, Christchurch and Poole Council", "BCP Council", "Isles of Scilly" and "Newcastle City Council" match their GOV.UK entries; "Newcastle" and "Richmond" alone stay unmatched because they could mean councils in other regions.
 
 ## Deploy (needs the owner's go; not done)
 

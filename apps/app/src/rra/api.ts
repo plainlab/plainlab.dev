@@ -4,17 +4,17 @@
 
 import { EMAIL_RE } from "../../../../server/waitlist";
 import {
-  attemptKey, attemptsSince, clearAttempts, createSession, destroySession, getSession, recordAttempt,
+  attemptKey, clearAttempts, createSession, destroySession, getSession, pruneAttempts, releaseAttempts, reserveAttempt,
   EMAIL_FAILURE_LIMIT, IP_FAILURE_LIMIT, SESSION_COOKIE, SESSION_TTL_MS, SIGNUP_LIMIT, type Session,
 } from "./auth";
 import { chaseList, computeBoard, filterBoard, firstRegistrations, isSortKey, sortBoard, totalFeePence, type BoardRow, type PropertyRow } from "./board";
 import { dummyHash, hashPassword, safeEqualString, verifyPassword } from "./crypto";
 import { addYears, isISODate, londonToday, parseUserDate, type ISODate } from "./dates";
 import { FEE_SOURCE_URL, formatPounds, proRatedFee } from "./fee";
-import { boardCsv, importTemplate, MAX_IMPORT_BYTES, parseImport, propertyKey, skippedRows } from "./importer";
+import { boardCsv, importTemplate, landlordDifferences, MAX_IMPORT_BYTES, parseImport, propertyKey, skippedRows } from "./importer";
 import { COUNCIL_SOURCE, COUNCILS, REGION_SOURCE, REGIONS } from "./regions";
 import { csvResponse, fail, HttpError, json, readCsv, readJson, sameOrigin, setCookie, UNSAFE_METHODS } from "./http";
-import { isStatus, MSG, validateLandlord, validateNote, validateProperty, validateStatusFields, type Input, type Landlord } from "./validate";
+import { GOVUK_LINK_RE, isStatus, MSG, validateLandlord, validateNote, validateProperty, validateStatusFields, type Input, type Landlord } from "./validate";
 
 export interface Env {
   RRA_DB: D1Database;
@@ -128,6 +128,7 @@ async function signup(ctx: Ctx): Promise<Response> {
   const errors: Record<string, string> = {};
   if (!agencyName) errors.agency_name = "Enter your agency name.";
   else if (agencyName.length > 150) errors.agency_name = "Use 150 characters or fewer.";
+  else if (GOVUK_LINK_RE.test(agencyName)) errors.agency_name = MSG.govukLink;
   if (!email) errors.email = "Enter an email address.";
   else if (email.length > 254 || !EMAIL_RE.test(email)) errors.email = MSG.email;
   if (password.length < 10) errors.password = "Password must be at least 10 characters.";
@@ -135,9 +136,8 @@ async function signup(ctx: Ctx): Promise<Response> {
   if (body.terms !== true) errors.terms = "Tick the box to agree to the terms and privacy notice.";
   if (Object.keys(errors).length) return invalid(errors);
 
-  const ipKey = await attemptKey("signup", ctx.ip);
-  if ((await attemptsSince(ctx.db, ipKey, ctx.now)) >= SIGNUP_LIMIT) return fail(429, "rate_limited");
-  await recordAttempt(ctx.db, [ipKey], ctx.now);
+  await pruneAttempts(ctx.db, ctx.now);
+  if ((await reserveAttempt(ctx.db, await attemptKey("signup", ctx.ip), SIGNUP_LIMIT, ctx.now)) === null) return fail(429, "rate_limited", {}, { "retry-after": "900" });
 
   if (await ctx.db.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first()) return fail(409, "email_taken", { errors: { email: TAKEN } });
   const hash = await hashPassword(password);
@@ -164,8 +164,16 @@ async function signin(ctx: Ctx): Promise<Response> {
   if (!email || !password || password.length > 256) return fail(401, "invalid_credentials");
   const emailKey = await attemptKey("email", email);
   const ipKey = await attemptKey("ip", ctx.ip);
-  if ((await attemptsSince(ctx.db, emailKey, ctx.now)) >= EMAIL_FAILURE_LIMIT || (await attemptsSince(ctx.db, ipKey, ctx.now)) >= IP_FAILURE_LIMIT)
+  // Every attempt takes a slot before the password is checked, so a burst of concurrent requests
+  // gets at most EMAIL_FAILURE_LIMIT password checks per email (and IP_FAILURE_LIMIT per IP).
+  // A failed attempt keeps its slots; a successful one gives them back.
+  await pruneAttempts(ctx.db, ctx.now);
+  const emailSlot = await reserveAttempt(ctx.db, emailKey, EMAIL_FAILURE_LIMIT, ctx.now);
+  const ipSlot = emailSlot === null ? null : await reserveAttempt(ctx.db, ipKey, IP_FAILURE_LIMIT, ctx.now);
+  if (emailSlot === null || ipSlot === null) {
+    if (emailSlot !== null) await releaseAttempts(ctx.db, [emailSlot]);
     return fail(429, "rate_limited", {}, { "retry-after": "900" });
+  }
 
   const user = await ctx.db
     .prepare("SELECT u.id, u.agency_id, u.password_hash, a.name AS agency_name, a.chaser_email FROM users u JOIN agencies a ON a.id = u.agency_id WHERE u.email = ?")
@@ -173,11 +181,9 @@ async function signin(ctx: Ctx): Promise<Response> {
     .first<{ id: number; agency_id: number; password_hash: string; agency_name: string; chaser_email: string | null }>();
   // Unknown emails still pay for one PBKDF2 run so response times don't reveal which emails exist.
   const ok = await verifyPassword(password, user?.password_hash ?? (await dummyHash()));
-  if (!user || !ok) {
-    await recordAttempt(ctx.db, [emailKey, ipKey], ctx.now);
-    return fail(401, "invalid_credentials");
-  }
+  if (!user || !ok) return fail(401, "invalid_credentials");
   await clearAttempts(ctx.db, emailKey);
+  await releaseAttempts(ctx.db, [ipSlot]);
   const { token, csrf } = await createSession(ctx.db, user.id, user.agency_id, ctx.now);
   return json(200, { ok: true, csrf, user: { email }, agency: { name: user.agency_name, chaser_email: user.chaser_email }, note: PRIVACY_NOTE }, { "set-cookie": sessionCookie(token) });
 }
@@ -192,6 +198,7 @@ async function updateAccount(ctx: Ctx, s: Session): Promise<Response> {
   const errors: Record<string, string> = {};
   if (!name) errors.agency_name = "Enter your agency name.";
   else if (name.length > 150) errors.agency_name = "Use 150 characters or fewer.";
+  else if (GOVUK_LINK_RE.test(name)) errors.agency_name = MSG.govukLink;
   if (!chaser) errors.chaser_email = "Enter an email address.";
   else if (chaser.length > 254 || !EMAIL_RE.test(chaser)) errors.chaser_email = MSG.email;
   if (Object.keys(errors).length) return invalid(errors);
@@ -321,6 +328,12 @@ async function duplicateOf(ctx: Ctx, s: Session, address: string, postcode: stri
   const key = propertyKey(address, postcode);
   return results.find((r) => r.id !== exceptId && propertyKey(r.address, r.postcode) === key) ?? null;
 }
+/** Archived properties are read-only until restored (QA 2026-12-04 m-2). */
+const ARCHIVED_MSG = "This property is archived. Restore it before changing it.";
+function assertNotArchived(p: Record<string, unknown>): void {
+  if (p.archived_at) throw new HttpError(409, "archived", { message: ARCHIVED_MSG });
+}
+
 const duplicateError = (d: { archived_at: string | null }) =>
   d.archived_at ? "A property with this address and postcode is archived. Restore it from the Archived filter on the board." : MSG.duplicate;
 
@@ -417,6 +430,7 @@ async function feeEstimate(ctx: Ctx, s: Session): Promise<Response> {
 
 async function updateProperty(ctx: Ctx, s: Session, id: number): Promise<Response> {
   const current = await findProperty(ctx, s, id);
+  assertNotArchived(current);
   const body = await readJson(ctx.request);
   const landlordId = body.landlord_id === undefined ? current.landlord_id : await checkLandlordId(ctx, s, body.landlord_id);
   const v = validateProperty({ ...current, ...body }, ctx.today);
@@ -436,12 +450,17 @@ async function updateProperty(ctx: Ctx, s: Session, id: number): Promise<Respons
   return json(200, { ok: true, property: await findProperty(ctx, s, id) });
 }
 
-/** Archive (soft delete, can be undone) or restore. Archived properties leave the board, chase list and fees. */
+/**
+ * Archive (soft delete, can be undone) or restore. Archived properties leave the board, chase list and
+ * fees. Archiving an archived property, or restoring one that isn't archived, is a 409.
+ */
 async function setArchived(ctx: Ctx, s: Session, id: number, archive: boolean): Promise<Response> {
   const current = await findProperty(ctx, s, id);
   if (archive) {
-    if (!current.archived_at) await ctx.db.prepare("UPDATE properties SET archived_at = ? WHERE id = ? AND agency_id = ?").bind(iso(ctx.now), id, s.agencyId).run();
-  } else if (current.archived_at) {
+    if (current.archived_at) return fail(409, "already_archived", { message: "This property is already archived." });
+    await ctx.db.prepare("UPDATE properties SET archived_at = ? WHERE id = ? AND agency_id = ?").bind(iso(ctx.now), id, s.agencyId).run();
+  } else {
+    if (!current.archived_at) return fail(409, "not_archived", { message: "This property is not archived." });
     const dup = await duplicateOf(ctx, s, current.address, current.postcode, id);
     if (dup) return invalid({ address: "Another property with this address and postcode is on your board, so this one can't be restored." });
     await ctx.db.prepare("UPDATE properties SET archived_at = NULL WHERE id = ? AND agency_id = ?").bind(id, s.agencyId).run();
@@ -461,6 +480,7 @@ async function deleteProperty(ctx: Ctx, s: Session, id: number): Promise<Respons
  */
 async function changeStatus(ctx: Ctx, s: Session, id: number): Promise<Response> {
   const current = await findProperty(ctx, s, id);
+  assertNotArchived(current);
   const body = await readJson(ctx.request);
   if (!isStatus(body.status)) return invalid({ status: "Pick a status." });
   const merged: Input = {
@@ -561,9 +581,9 @@ async function exportCsv(ctx: Ctx, s: Session): Promise<Response> {
 /**
  * Imports landlords and properties from CSV. Rows with problems are skipped and reported with their
  * spreadsheet row number; the other rows are imported in one batch (one D1 transaction). Every
- * imported property starts as "Not started". Landlords are matched by email (existing details are
- * kept). A row whose address and postcode is already on the board is a problem, so an import never
- * changes an existing property. `?dry_run=1` only checks.
+ * imported property starts as "Not started". Landlords are matched by email: saved details are kept,
+ * and a row with a different phone or landlord number comes back in `warnings`. A row whose address
+ * and postcode is already on the board is a problem, so an import never changes an existing property. `?dry_run=1` only checks.
  */
 async function importCsv(ctx: Ctx, s: Session): Promise<Response> {
   const text = await readCsv(ctx.request, MAX_IMPORT_BYTES);
@@ -572,15 +592,28 @@ async function importCsv(ctx: Ctx, s: Session): Promise<Response> {
   if (result.fatal) return fail(400, "invalid_file", { message: result.fatal });
   const { rows, errors, total } = result;
   const emails = [...new Set(rows.map((r) => r.landlord.email))];
-  const known = new Set<string>();
+  const known = new Map<string, Pick<Landlord, "phone" | "landlord_number">>();
   for (let i = 0; i < emails.length; i += 50) {
     const chunk = emails.slice(i, i + 50);
     const { results } = await ctx.db
-      .prepare(`SELECT email FROM landlords WHERE agency_id = ? AND email IN (${chunk.map(() => "?").join(", ")})`)
+      .prepare(`SELECT email, phone, landlord_number FROM landlords WHERE agency_id = ? AND email IN (${chunk.map(() => "?").join(", ")})`)
       .bind(s.agencyId, ...chunk)
-      .all<{ email: string }>();
-    for (const r of results) known.add(r.email);
+      .all<{ email: string; phone: string | null; landlord_number: string | null }>();
+    for (const r of results) known.set(r.email, r);
   }
+  // A saved landlord's details win over the file's (QA 2026-12-04 m-3): say so instead of ignoring them.
+  const warnings = [...result.warnings];
+  const warned = new Set<string>();
+  for (const r of rows) {
+    const saved = known.get(r.landlord.email);
+    if (!saved || warned.has(r.landlord.email)) continue;
+    const w = landlordDifferences(r.row, r.landlord, saved, "already saved");
+    if (w.length) {
+      warned.add(r.landlord.email);
+      warnings.push(...w);
+    }
+  }
+  warnings.sort((a, b) => a.row - b.row);
   const summary = {
     total,
     ready: rows.length,
@@ -588,6 +621,7 @@ async function importCsv(ctx: Ctx, s: Session): Promise<Response> {
     new_landlords: emails.filter((e) => !known.has(e)).length,
     matched_landlords: emails.filter((e) => known.has(e)).length,
     errors,
+    warnings,
   };
   if (ctx.url.searchParams.get("dry_run") === "1" || !rows.length) return json(200, { ok: true, dry_run: ctx.url.searchParams.get("dry_run") === "1", imported: 0, ...summary });
 
