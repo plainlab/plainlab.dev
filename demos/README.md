@@ -37,8 +37,9 @@ The stage binds `FAKE_GOOGLE=1`, so "Continue with Google" opens the app's local
 The app's test dates move "today" on the server. For CBAM, a saved check's time still comes from the
 server's real clock, so `cbam.demo.ts` fixes the browser clock to the test day (`page.clock.setFixedTime`)
 and rewrites `saved_at` in the API responses the page receives (`page.route`) to 4 Jan 2027, 09:42. That
-is recording-only; the app and its database are unchanged. RRA's property history still shows the real
-server date in one small line.
+is recording-only; the app and its database are unchanged. `rra-tracker.demo.ts` does the same for the
+property's status history: the browser clock is fixed to 18 Mar 2027 (1 Apr 2027 after the day-15 step),
+and `changed_at` is rewritten to that day, so no real date is on screen.
 
 ## Invented data
 

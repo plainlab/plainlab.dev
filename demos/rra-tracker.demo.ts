@@ -10,6 +10,11 @@ import { defineDemo } from "@plaintake/scenario";
  * test dates: day 1 of the trial is 18 Mar 2027, and the `day-15` step moves the app to 1 Apr 2027
  * by POSTing to the stage's `/__demo/day/15`, which restarts wrangler on the same databases.
  *
+ * Pinned clock: nothing on screen shows the real date. The browser clock is fixed to the test day
+ * (`page.clock.setFixedTime`), and the one server value that still uses the real clock, the status
+ * history's `changed_at`, is rewritten to the test day in the API responses the page receives
+ * (`page.route`, this recording only; the app and its database are not changed).
+ *
  * The opening and closing slides are static pages in demos/slides, served by the stage. Every
  * number on them is from research/wtp/rra.md, section 4, re-checked against its source on
  * 4 December 2026, and each carries its source line. A card is highlighted by changing the URL
@@ -26,6 +31,11 @@ import { defineDemo } from "@plaintake/scenario";
 
 const ASSETS = join(import.meta.dirname, "assets");
 let base = "http://localhost:8811";
+// The stage's RRA test dates (demos/stage.mjs): day 1 and day 15 of the trial.
+const DAY_1 = "2027-03-18";
+const DAY_15 = "2027-04-01";
+let today = DAY_1;
+const at = (day: string, time: string) => new Date(`${day}T${time}:00Z`);
 
 export default defineDemo({
   schema: "agent-demo.scenario/v1",
@@ -65,6 +75,14 @@ export default defineDemo({
 
   async warmup({ page, demo, baseURL }) {
     base = baseURL;
+    await page.clock.setFixedTime(at(DAY_1, "09:30"));
+    // A status change's time comes from the server's real clock; show it on the test day instead.
+    await page.route("**/rra/api/**", async (route) => {
+      const response = await route.fetch();
+      if (!(response.headers()["content-type"] ?? "").includes("application/json")) return route.fulfill({ response });
+      const body = (await response.text()).replace(/"changed_at":"\d{4}-\d\d-\d\d[^"]*"/g, `"changed_at":"${today}T09:41:00.000Z"`);
+      return route.fulfill({ response, body });
+    });
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL });
     await page.goto(`${baseURL}/__demo/slides/rra-problem.html`, { waitUntil: "load" });
     await demo.waitFor({
@@ -290,6 +308,8 @@ export default defineDemo({
       run: async () => {
         const r = await fetch(`${base}/__demo/day/15`, { method: "POST" });
         if (!r.ok) throw new Error(`could not move to day 15: ${r.status} ${await r.text()}`);
+        today = DAY_15;
+        await page.clock.setFixedTime(at(DAY_15, "09:30"));
         await page.goto(`${base}/rra/board`, { waitUntil: "load" });
         await page.locator("#plan-note").filter({ hasText: "free plan" }).waitFor();
       },
