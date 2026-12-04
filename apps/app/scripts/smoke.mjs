@@ -649,11 +649,11 @@ async function drive(cdp, tmp) {
 async function launcherAndNoindexChecks() {
   const home = await fetch(`${BASE}/`);
   const html = await home.text();
-  ok(home.status === 200 && html.includes('<h1 id="signin-h">Sign in to PlainLab</h1>'), `sign-in page at / (got ${home.status})`);
+  ok(home.status === 200 && html.includes('<h1 id="signin-h" tabindex="-1">Sign in to PlainLab</h1>'), `sign-in page at / (got ${home.status})`);
   const cards = [...html.matchAll(/<li class="app" data-app="[^"]+" data-path="([^"]+)">/g)].map((m) => m[1]);
   ok(JSON.stringify(cards) === JSON.stringify(["/rra/", "/short-lets/", "/cbam/"]), `sign-in page has a card for each app (got ${cards.join(", ")})`);
   ok(html.includes('href="https://plainlab.dev/"') && html.includes('<span class="lab">Lab</span>'), "sign-in page links back to plainlab.dev and shows the wordmark");
-  for (const [url, page] of [["/", true], ["/rra/", true], ["/short-lets/", true], ["/cbam/", true], ["/assets/launcher.css", false], ["/assets/launcher.js", false], ["/favicon.svg", false], ["/assets/fonts/outfit-latin-wght.woff2", false], ["/rra/api/meta", false], ["/short-lets/api/meta", false], ["/cbam/api/meta", false], ["/cbam/api/me", false], ["/api/me", false]]) {
+  for (const [url, page] of [["/", true], ["/rra/", true], ["/short-lets/", true], ["/cbam/", true], ["/assets/plainlab-ui.css", false], ["/assets/launcher.css", false], ["/assets/launcher.js", false], ["/assets/google-g.png", false], ["/favicon.svg", false], ["/assets/fonts/outfit-latin-wght.woff2", false], ["/rra/api/meta", false], ["/short-lets/api/meta", false], ["/cbam/api/meta", false], ["/cbam/api/me", false], ["/api/me", false]]) {
     const res = await fetch(BASE + url);
     const body = await res.text();
     ok(res.headers.get("x-robots-tag") === "noindex", `X-Robots-Tag: noindex on ${url} (${res.status}, got ${res.headers.get("x-robots-tag")})`);

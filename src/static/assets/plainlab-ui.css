@@ -81,7 +81,7 @@ a { color: var(--teal-700); text-decoration-line: underline; text-decoration-thi
 a:hover { color: var(--teal-800); text-decoration-thickness: 2px; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
 ::selection { background: var(--teal-100); }
-.skip { position: absolute; left: -9999px; top: 0; background: var(--ink); color: #fff; padding: var(--sp-2) var(--sp-4); z-index: 20; }
+.skip { position: absolute; left: -9999px; top: 0; display: inline-flex; align-items: center; min-height: var(--tap); background: var(--ink); color: #fff; padding: var(--sp-2) var(--sp-4); z-index: 20; }
 .skip:focus { left: var(--sp-2); top: var(--sp-2); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -96,7 +96,7 @@ a:hover { color: var(--teal-800); text-decoration-thickness: 2px; }
 .wordmark-lab, .wordmark .lab { color: var(--teal-600); }
 
 /* Buttons: one primary per view. No arrows in labels. */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 var(--sp-5); border: 1.5px solid var(--teal-700); border-radius: var(--r-sm); background: var(--teal-700); color: #fff; font-weight: 600; font-size: var(--fs-body); line-height: 1.2; text-decoration: none; cursor: pointer; transition: background-color 0.12s, border-color 0.12s, color 0.12s; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: var(--tap); padding: 6px var(--sp-5); border: 1.5px solid var(--teal-700); border-radius: var(--r-sm); background: var(--teal-700); color: #fff; font-weight: 600; font-size: var(--fs-body); line-height: 1.2; text-decoration: none; cursor: pointer; transition: background-color 0.12s, border-color 0.12s, color 0.12s; }
 .btn:hover { background: var(--teal-800); border-color: var(--teal-800); color: #fff; text-decoration: none; }
 .btn:active { background: var(--ink); border-color: var(--ink); }
 .btn-line { background: var(--paper); color: var(--ink); border-color: var(--line-strong); }
@@ -104,7 +104,7 @@ a:hover { color: var(--teal-800); text-decoration-thickness: 2px; }
 .btn-line:active { background: var(--sunk); }
 .btn-quiet { background: transparent; border-color: transparent; color: var(--teal-700); padding-inline: var(--sp-3); }
 .btn-quiet:hover { background: var(--teal-50); border-color: transparent; color: var(--teal-800); }
-.btn-sm { min-height: 36px; padding: 0 var(--sp-3); font-size: var(--fs-small); }
+.btn-sm { min-height: 36px; padding: 4px var(--sp-3); font-size: var(--fs-small); }
 .btn-block { width: 100%; }
 .btn[disabled], .btn[aria-disabled="true"] { opacity: 0.6; cursor: progress; }
 .btn-danger { background: var(--paper); color: var(--bad); border-color: var(--bad); }
@@ -154,7 +154,7 @@ a:hover { color: var(--teal-800); text-decoration-thickness: 2px; }
 .src { font-size: var(--fs-small); color: var(--ink-3); }
 
 /* Tables. Rows are separated by hairlines, not boxes. Group rows carry shared facts once. */
-.scroll { overflow-x: auto; margin: var(--sp-5) 0 var(--sp-2); }
+.scroll { position: relative; overflow-x: auto; margin: var(--sp-5) 0 var(--sp-2); }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 caption { text-align: left; font-weight: 600; padding: 0 0 var(--sp-3); }
 th, td { text-align: left; padding: var(--sp-3) var(--sp-4); vertical-align: top; border-top: 1px solid var(--line); }
@@ -229,6 +229,7 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border: 2px solid var(
 .app-bar-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-3); font-size: var(--fs-small); }
 .app-bar-links a { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--ink-2); }
 .app-bar-links a:hover { color: var(--teal-800); }
+.app-bar-links .btn-sm { min-height: var(--tap); }
 .app-bar-links a[aria-current="page"] { color: var(--ink); font-weight: 600; }
 .app-tabs { background: var(--paper); border-bottom: 1px solid var(--line); }
 .app-tabs ul { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--sp-1); overflow-x: auto; scrollbar-width: none; }
