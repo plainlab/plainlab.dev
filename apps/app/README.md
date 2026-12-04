@@ -178,11 +178,12 @@ Pages Functions can't run on a schedule, so `workers/reminders/` is a small Work
 
 - **RRA:** for each agency with reminders on, one digest email listing its active, let, unregistered properties whose region window closes in 30, 7 or 1 day(s).
 - **Short-lets:** for each host with reminders on, one digest listing licence expiry dates and certificate dates 90, 30 or 7 days away (see [Short-lets plans and reminders](#plans-paywall-and-reminder-emails)).
+- **CBAM Records:** on the 1st of each month only (UK date), one email per account with reminders on, during the 45 free days or with a live plan: that month's check from the log (see [CBAM Records](#cbam-records-cbam)).
 - **Idempotent:** each (property, window, stage) is claimed in `reminder_log` before sending and marked sent after; a failed send frees its claims, and stale claims are freed after an hour. Running twice in a day sends nothing new.
 - **Off switch:** every reminder has an unsubscribe link and the `List-Unsubscribe` / `List-Unsubscribe-Post` one-click headers (`/rra/unsubscribe?t=`), and Account has an on/off box.
 - **Cap:** a capped answer stops the run for the day.
 
-Each app runs on its own, so a failure in one doesn't stop the other. Owner's steps (not done): put the real `database_id`s (`RRA_DB` and `SHORTLETS_DB`) in `workers/reminders/wrangler.toml`, then `cd apps/app/workers/reminders && npx wrangler deploy` and `npx wrangler secret put RESEND_API_KEY`.
+Each app runs on its own, so a failure in one doesn't stop the other. Owner's steps (not done): put the real `database_id`s (`RRA_DB`, `SHORTLETS_DB` and `CBAM_DB`) in `workers/reminders/wrangler.toml`, then `cd apps/app/workers/reminders && npx wrangler deploy` and `npx wrangler secret put RESEND_API_KEY`.
 
 ## Environment variables
 
@@ -201,7 +202,9 @@ Set on the Pages project (and the Worker where marked). Secrets via `wrangler �
 | `POLAR_PRODUCT_RRA_150`, `POLAR_PRODUCT_RRA_600` | no | Pages | Polar product IDs for the plans. |
 | `POLAR_WEBHOOK_SECRET_SHORTLETS` | yes | Pages | Secret of the Short-lets webhook endpoint. |
 | `POLAR_PRODUCT_SL_5_MONTHLY`, `POLAR_PRODUCT_SL_5_YEARLY`, `POLAR_PRODUCT_SL_20_MONTHLY` | no | Pages, Worker | Polar product IDs for the Short-lets plans (the Worker uses them to size reminder coverage). |
-| `RRA_TEST_TODAY`, `SHORTLETS_TEST_TODAY` | no | local only | Pin "today" for smoke runs; ignored unless the host is localhost. Never set in Cloudflare. |
+| `POLAR_WEBHOOK_SECRET_CBAM` | yes | Pages | Secret of the CBAM Records webhook endpoint. |
+| `POLAR_PRODUCT_CBAM_MONTHLY` | no | Pages, Worker | Polar product ID for the CBAM Records £19/month plan. |
+| `RRA_TEST_TODAY`, `SHORTLETS_TEST_TODAY`, `CBAM_TEST_TODAY` | no | local only | Pin "today" for smoke runs; ignored unless the host is localhost. Never set in Cloudflare. |
 
 ## Rules taken from GOV.UK
 
@@ -329,3 +332,59 @@ Security matches the RRA app: PBKDF2 passwords, a hashed session token in a `__H
 2. `cd apps/app && npx wrangler d1 migrations apply shortlets_app --remote` (0001–0003).
 3. Deploy the `plainlab-app` Pages project as for RRA, with `POLAR_WEBHOOK_SECRET_SHORTLETS` and the `POLAR_PRODUCT_SL_*` variables.
 4. Put the same `database_id` in the `SHORTLETS_DB` block of `workers/reminders/wrangler.toml` and redeploy the reminder Worker.
+
+## CBAM Records (`/cbam/`)
+
+PlainLab CBAM Records is the vault behind the free [CBAM calculator](https://plainlab.dev/cbam/calculator/): a saved import log, the same UK CBAM £50,000 monthly check worked out on the server with the calculator's own modules (`src/cbam/*.js` at the repo root), a read-only record of each check, and a reminder email on the 1st of each month. It is the third app in this Pages project, with its own D1 database: `CBAM_DB` → `cbam_app` (placeholder id in `wrangler.toml` and `workers/reminders/wrangler.toml`). **Not deployed.** No Cloudflare, Polar or Resend resource exists for it.
+
+```
+functions/cbam/api/[[path]].ts   routes /cbam/api/* to src/cbam/api.ts
+src/cbam/              api, auth (shared lockout, crypto, reset), engine (rows + result via the calculator's modules), plan (45-day trial, paywall), reminders
+migrations/cbam/       0001 schema (users, sessions, rows, check_records with a no-UPDATE trigger, resets, subscriptions, reminder log)
+public/cbam/           index.html, app.css, app.js (plain JS, no build), self-hosted Outfit font
+scripts/cbam-smoke.mjs end-to-end check under wrangler pages dev
+tests/cbam-*.test.ts   API tests and server/calculator parity
+```
+
+### What it does
+
+- **Import log:** upload the calculator's "Download CSV" file or the template (preview first: rows with problems are listed and skipped; then add, or replace the log), or add, edit and delete rows one by one. Up to 2,000 rows, 1 MB per file. Fake sample data for a first look.
+- **Monthly check:** the rolling 12-month total on the latest 1st of the month, for today or any as-of date, and which rows count and why not (same rules and GOV.UK links as the calculator). Every result is worded "Based on what you entered…", and every screen and export says "General information, not tax advice." No liability or first-return dates are shown.
+- **Saved checks:** "Record this check" stores the result, the sentence and a copy of the rows with the time. A database trigger refuses any UPDATE, and there is no delete route, so the trail is read-only. Export all checks, or one check's rows, as CSV.
+- **Reminder:** on the 1st of each month (UK date), one email per account with reminders on: that month's check from the log. Sent by the daily reminder Worker, keyed `cbam:<account>:<YYYY-MM>` in `reminder_log`, so a second run sends nothing. Off switch in Account and an unsubscribe link with one-click headers in every email.
+
+### Plan and paywall
+
+- **Free for 45 days from sign-up**, every feature. The note reads "You're on the free plan: N days left. Every feature is unlocked until the end of <date>. …"
+- **From day 46 without a plan: read and export only.** The log, the monthly check and saved checks stay readable, and every CSV export and the import preview still work. Writes (add, edit, delete, upload, sample, clear, record a check) get `402 plan_required` with the plan and a checkout button, and no reminder is sent.
+- **The plan:** £19/month, Polar product from `POLAR_PRODUCT_CBAM_MONTHLY` (sandbox unless `POLAR_SERVER=production`). Webhook at `/cbam/api/billing/webhook` with `POLAR_WEBHOOK_SECRET_CBAM`; a live subscription unlocks writes and reminders, and a cancelled one locks them again at period end.
+- All checks are on the server (`requireWrite` in `src/cbam/api.ts`); the page only shows the note and the paywall.
+
+### Run, test
+
+From the repo root:
+
+```sh
+npm run app:cbam:dev       # migrates all three local D1s, serves http://localhost:8789/cbam/
+npm test                   # includes tests/cbam-*.test.ts
+npm run app:cbam:smoke     # throwaway D1 + wrangler pages dev on a free port: built page and CSP, sign up, CSV preview
+                           # and upload, vault result = calculator result, record a check, add/edit/delete a row,
+                           # CSRF and origin, then day 46: reads and exports work, a new check and other writes get 402
+                           # with the £19/month plan, then a password reset by email. Stops everything it started.
+npm run check              # runs everything, including the CBAM smoke
+```
+
+**Day 1 and after the line, by hand.** After `npm run app:cbam:dev` has migrated the local D1s once (stop it with Ctrl+C):
+
+```sh
+npm run app:build && cd apps/app && npx wrangler pages dev dist --port 8789 --binding CBAM_TEST_TODAY=2027-01-04
+```
+
+Open http://localhost:8789/cbam/#/signup, sign up, choose "Try it with fake sample data" (or upload a CSV from the calculator) and record a check: the note says 45 days left. Stop it and start it again with `CBAM_TEST_TODAY=2027-02-18` (day 46): the note says the free days ended, the log, saved checks and exports still work, and "Record this check", "Add an import" or an upload show the paywall. `CBAM_TEST_TODAY` only works on localhost and only changes "today"; saved-check times are the real clock. Chromium or Firefox; Safari drops the `__Host-cbam_sid` cookie on plain http (see the Short-lets note above). Without `RESEND_API_KEY`, reset and reminder emails are printed to the console; without Polar settings the plan shows as not available to buy yet.
+
+### Deploy (needs the owner's go; not done)
+
+1. `npx wrangler d1 create cbam_app`, then paste the id into the `CBAM_DB` block of `apps/app/wrangler.toml` **and** `workers/reminders/wrangler.toml`.
+2. `cd apps/app && npx wrangler d1 migrations apply cbam_app --remote`.
+3. In Polar (sandbox first): create a £19/month product and a webhook endpoint for `https://app.plainlab.dev/cbam/api/billing/webhook` (subscription events). Set `POLAR_PRODUCT_CBAM_MONTHLY` (Pages and Worker) and the secret `POLAR_WEBHOOK_SECRET_CBAM` (Pages).
+4. Redeploy the `plainlab-app` Pages project and the reminder Worker (`RESEND_API_KEY` is already a secret there once set).

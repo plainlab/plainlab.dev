@@ -81,6 +81,14 @@ npm run preview            # or: npm run preview -- --port 4321
 
 It prints a localhost address and this machine's network addresses (e.g. `http://192.168.x.x:4173/`). Use a network address in browsers that block `localhost`, such as a sandboxed agent browser. If a browser still shows an old copy, add `?t=1` to the address. Stylesheet and script links carry a content hash (`site.css?v=…`), so visitors get the new files after each deploy.
 
+The apps at app.plainlab.dev run on their own (stop each with Ctrl+C; details, and how to see each app on day 1 and after its free days with a pinned "today", in apps/app/README.md):
+
+```sh
+npm run app:dev            # RRA Register Tracker   http://localhost:8789/rra/
+npm run app:shortlets:dev  # Short-lets             http://localhost:8789/short-lets/
+npm run app:cbam:dev       # CBAM Records           http://localhost:8789/cbam/  ("Try it with fake sample data" on the log)
+```
+
 Sign-ups made locally are counted by:
 
 ```sh
@@ -96,7 +104,7 @@ npm run typecheck   # strict TypeScript
 npm run links       # internal links and #anchors, canonicals, sitemap = every indexable page
 npm run links -- --external   # also fetch external links
 npm run smoke       # end-to-end against `wrangler pages dev` with a throwaway database
-npm run check       # all of the above (except --external), in order
+npm run check       # all of the above (except --external), in order, then the three app smoke tests
 ```
 
 The smoke test starts its own server on a free port and stops it at the end. It checks:
@@ -210,6 +218,7 @@ Nothing below has been done. Each item needs the owner.
 7. **Retention.** Deleting sign-ups after 24 months is manual (query under Data requests); run it at launch and at least monthly after. The rate-limit codes are cleared on each form post, so with no traffic they can outlive the hour; the privacy notice says this.
 8. **Old URLs.** `/privacy.html` and `/terms.html` are redirected by `_redirects` on Cloudflare only. Check whether any app store listing links to the old privacy URL, and update it if so.
 9. **CBAM calculator.** Before `/cbam/calculator/` goes live:
-   - the "Start the vault free" button links to `https://app.plainlab.dev/cbam/`, which does not exist yet. Build that app (or change the link) before publishing;
+   - the "Start the vault free" button links to vault sign-up at `https://app.plainlab.dev/cbam/#/signup`, so CBAM Records (`apps/app`, `/cbam/`) must be deployed first (apps/app/README.md, CBAM Records → Deploy);
    - "Email me instead" posts to the separate `cbam-vault` list; export it with the query under Data requests (`project = 'cbam-vault'`);
    - ideally have a customs or tax professional read the rules list and the 12-month window, which follows HMRC's worked example.
+10. **CBAM Records vault.** Create the `cbam_app` D1 database and put its id in `apps/app/wrangler.toml` and `apps/app/workers/reminders/wrangler.toml`; in Polar (sandbox first) create the £19/month product and set `POLAR_PRODUCT_CBAM_MONTHLY`, and the webhook secret `POLAR_WEBHOOK_SECRET_CBAM`. Steps in apps/app/README.md, CBAM Records → Deploy.
