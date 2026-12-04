@@ -340,6 +340,7 @@ async function drive(cdp) {
   await waitFor(h1Is("Your properties"), "the dashboard after Start");
   ok(await evaluate(`location.hash === "#/dashboard" && document.querySelector(".flash")?.innerText.includes("Add your first property.") && !document.querySelector("#nav").hidden`), "Start Short-lets → dashboard with \"Add your first property.\" and the nav");
   ok(await evaluate(`document.activeElement === document.querySelector("#main h1")`), `route change focuses the h1 (got ${await evaluate(active)})`);
+  ok(await evaluate(`(() => { const e = document.querySelector("#main .empty"); return !!e && e.querySelector("h2")?.textContent === "Add your first property" && document.querySelectorAll('#main a.btn[href="#/add"]').length === 1 && !document.querySelector("#main .rows-dated"); })()`), "no properties: an empty state with one Add a property action");
   // Started: the old screens and #/start go to the dashboard.
   await evaluate(`location.hash = "#/signin"`);
   await waitFor(`location.hash === "#/dashboard" && ${h1Is("Your properties")}`, "the dashboard for the old #/signin");
@@ -382,6 +383,14 @@ async function drive(cdp) {
   ok(await evaluate(`location.hash === "#/dashboard" && document.querySelector("#who-email").textContent === "free@example.co.uk"`), "Google with the same email → straight to the dashboard of the started account");
   const note = await evaluate(`document.querySelector("#plan-note")?.innerText ?? ""`);
   ok(note.includes("You're on the free plan: 1 of 1 property used. Adding more needs a plan."), `day 15: dashboard shows the free-plan note (got ${note})`);
+  const dashRow = await evaluate(`JSON.stringify((() => {
+    const rows = [...document.querySelectorAll("#main ul.rows-dated > li")];
+    const li = rows[0], tile = li?.querySelector(".date-tile"), badge = li?.querySelector(".badge");
+    return { n: rows.length, hidden: tile?.getAttribute("aria-hidden"), tile: tile?.className, badge: badge?.className, words: badge?.textContent, link: li?.querySelector("a.row-link")?.getAttribute("href"), text: li?.innerText ?? "" };
+  })())`);
+  const dr = JSON.parse(dashRow);
+  const tileFits = { "date-tile is-bad": ["badge badge-bad", "Overdue"], "date-tile": ["badge badge-warn", "Due soon"], "date-tile is-ok": ["badge badge-ok badge-done", "In date"], "date-tile is-none": ["badge badge-neutral", "No date entered"] }[dr.tile];
+  ok(dr.n === 1 && dr.hidden === "true" && !!tileFits && dr.badge === tileFits[0] && dr.words === tileFits[1] && /^#\/property\/\d+$/.test(dr.link ?? "") && !dr.text.includes(" · ") && (dr.tile === "date-tile is-none" || /Due (today, )?\d{1,2} [A-Z][a-z]+ \d{4}/.test(dr.text)), `dashboard: one dated row with an aria-hidden tile, a matching badge with words and a link (got ${dashRow})`);
   await evaluate(`location.hash = "#/add"`);
   await waitFor(`!!document.querySelector("#prop-form")`, "the add form");
   await evaluate(`(() => {
@@ -420,7 +429,11 @@ try {
   const csp = page.headers.get("content-security-policy") ?? "";
   ok(csp.includes("script-src 'self'") && csp.includes("style-src 'self'") && !/unsafe-inline|https?:/.test(csp), "same-origin CSP on /short-lets/");
   ok(!/<script>|style="|<style/.test(html), "no inline script or style in the page");
-  for (const f of ["app.js", "app.css", "fonts/outfit-latin-wght.woff2"]) ok((await fetch(`${BASE}/short-lets/${f}`)).status === 200, `${f} is served`);
+  for (const f of ["/short-lets/app.js", "/short-lets/app.css", "/assets/plainlab-ui.css", "/assets/fonts/outfit-latin-wght.woff2", "/favicon.svg"]) ok((await fetch(`${BASE}${f}`)).status === 200, `${f} is served`);
+  const uiAt = html.indexOf('href="/assets/plainlab-ui.css"'), appAt = html.indexOf('href="app.css"');
+  ok(uiAt > 0 && appAt > uiAt, "the page loads the shared plainlab-ui.css before its own app.css");
+  ok(html.includes('href="/favicon.svg"') && /<link rel="preload" href="\/assets\/fonts\/outfit-latin-wght\.woff2" as="font" type="font\/woff2" crossorigin>/.test(html), "the page uses the shared favicon and preloads the shared font");
+  ok(!html.includes("/design/") && !/[\u2190\u2192]/.test(html), "the page doesn't link the design folder or use arrows");
   ok((await fetch(`${BASE}/rra/`)).status === 200, "RRA app still served alongside");
 
   const meta = await api("/meta");

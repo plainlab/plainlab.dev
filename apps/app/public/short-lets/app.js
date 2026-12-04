@@ -26,19 +26,48 @@
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many || one + "s"); }
   function announce(t) { live.textContent = ""; setTimeout(function () { live.textContent = t; }, 40); }
   function ext(url, text) {
-    return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + text + '<span class="sr"> (opens in a new tab)</span></a>';
+    return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + text + '<span class="sr-only"> (opens in a new tab)</span></a>';
   }
+  function lower(s) { s = String(s || ""); return s.charAt(0).toLowerCase() + s.slice(1); }
+  // The API joins nation and council with a dot ("Scotland · Highland Council"); screens say it as a list.
+  function whereText(s) { return String(s || "").split(" · ").join(", "); }
 
-  var ICONS = {
-    passed: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 1.5 15 14H1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 6v4M8 11.7v.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-    soon: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 4.5V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-    later: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m5 8.2 2.2 2.2L11 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    none: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2.4"/></svg>',
-    info: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 7.2v4M8 4.9v.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-    err: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 4.6v4M8 10.9v.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-    ok: '<svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m5 8.2 2.2 2.2L11 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  // ---------- page parts (plainlab-ui.css) ----------
+  // title and sub are HTML (already escaped by the caller); actions is button or link markup.
+  function pageHead(title, actions, sub) {
+    return '<div class="page-head"><div><h1>' + title + "</h1>" + (sub ? '<p class="sub">' + sub + "</p>" : "") + "</div>" +
+      (actions ? '<div class="actions">' + actions + "</div>" : "") + "</div>";
+  }
+  function crumbs(href, text) { return '<p class="crumbs"><a href="' + href + '">' + text + "</a></p>"; }
+  var LOADING = '<div class="loading" aria-busy="true"><p class="sr-only" role="status">Loading…</p><span class="skel sk-title" aria-hidden="true"></span>' +
+    '<ul class="rows-dated" aria-hidden="true"><li><span class="skel sk-tile"></span><span class="skel sk-60"></span><span class="skel sk-90"></span></li>' +
+    '<li><span class="skel sk-tile"></span><span class="skel sk-50"></span><span class="skel sk-80"></span></li>' +
+    '<li><span class="skel sk-tile"></span><span class="skel sk-60"></span><span class="skel sk-90"></span></li></ul></div>';
+
+  // ---------- dates and their state ----------
+  // The server works out each status (passed, soon, later, none). Each one shows as a date tile, whose top bar
+  // carries the state, plus a badge with words. The tile is aria-hidden: the row's text says the full date.
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var STATES = {
+    passed: { tile: " is-bad", badge: "badge-bad", words: "Overdue" },
+    soon: { tile: "", badge: "badge-warn", words: "Due soon" },
+    later: { tile: " is-ok", badge: "badge-ok badge-done", words: "In date" },
+    none: { tile: " is-none", badge: "badge-neutral", words: "No date entered" }
   };
-  function badge(st) { return '<span class="badge badge-' + esc(st.key) + '">' + (ICONS[st.key] || "") + esc(st.badge) + "</span>"; }
+  function stateOf(st) { return STATES[st && st.key] || STATES.none; }
+  function badge(st) { var s = stateOf(st); return '<span class="badge ' + s.badge + '">' + s.words + "</span>"; }
+  function tile(iso, st) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+    if (!m) return '<span class="date-tile is-none" aria-hidden="true"><b>–</b><span>No date</span></span>';
+    return '<span class="date-tile' + stateOf(st).tile + '" aria-hidden="true"><b>' + Number(m[3]) + "</b><span>" + MONTHS[Number(m[2]) - 1] + "</span></span>";
+  }
+  /** One sentence: the date in words, how far away it is, then what to do. `extra` replaces the to-do. */
+  function dueText(label, st, extra) {
+    var k = st && st.key;
+    var when = k === "soon" && st.days === 0 ? "Due today, " + label + "." : "Due " + label + ", " + lower(st && st.detail) + ".";
+    var todo = extra ? extra + "." : k === "passed" ? "Renew it, then enter the new date." : k === "soon" ? "Arrange the renewal now." : "Nothing to do yet.";
+    return esc(when) + " " + esc(todo);
+  }
 
   // ---------- API ----------
   function api(method, path, body) {
@@ -79,11 +108,11 @@
     var items = keys.map(function (k) { return '<li><a href="#' + esc(ids[k] || k) + '" data-focus="' + esc(ids[k] || k) + '">' + esc(errors[k]) + "</a></li>"; });
     if (extra) items.push("<li>" + esc(extra) + "</li>");
     if (!items.length) return "";
-    return '<div class="errsum" role="alert" tabindex="-1" id="errsum"><h2>' + (items.length === 1 ? "There is a problem" : "There are " + items.length + " problems") + "</h2><ul>" + items.join("") + "</ul></div>";
+    return '<div class="notice notice-bad errsum" role="alert" tabindex="-1" id="errsum"><h2>' + (items.length === 1 ? "There is a problem" : "There are " + items.length + " problems") + "</h2><ul>" + items.join("") + "</ul></div>";
   }
   function fieldErr(errors, name) {
     if (!errors || !errors[name]) return "";
-    return '<p class="err" id="' + esc(name) + '-err">' + ICONS.err + "<span><span class=\"sr\">Error: </span>" + esc(errors[name]) + "</span></p>";
+    return '<p class="err" id="' + esc(name) + '-err"><span><span class="sr-only">Error: </span>' + esc(errors[name]) + "</span></p>";
   }
   function ariaFor(errors, name, hintId) {
     var bad = errors && errors[name];
@@ -93,7 +122,7 @@
   function flashHtml() {
     if (!state.flash) return "";
     var f = state.flash; state.flash = null;
-    return '<div class="flash' + (f.bad ? " bad" : "") + '" role="status">' + (f.bad ? ICONS.err : ICONS.ok) + "<span>" + esc(f.text) + "</span></div>";
+    return '<div class="notice flash' + (f.bad ? " notice-bad bad" : "") + '" role="' + (f.bad ? "alert" : "status") + '"><span>' + esc(f.text) + "</span></div>";
   }
   function focusErrors() {
     var s = document.getElementById("errsum");
@@ -140,7 +169,7 @@
     }
     var seq = ++renderSeq;
     shell(r.name);
-    if (!opts.keep) main.innerHTML = '<div class="skel-card" role="status"><span class="sr">Loading…</span><div class="skel w60"></div><div class="skel"></div><div class="skel w40"></div></div>';
+    if (!opts.keep) main.innerHTML = LOADING;
     Promise.resolve(v.fn(r, opts)).then(function (out) {
       if (seq !== renderSeq || !out) return;
       document.title = out.title + " · PlainLab Short-lets";
@@ -159,17 +188,22 @@
       }
     }).catch(function (e) {
       if (seq !== renderSeq || (e && e.message === "signed_out")) return;
-      main.innerHTML = '<div class="state state-error" role="alert"><h1>Something went wrong</h1><p>Your dates are safe. This is a problem on our side, or your connection dropped.</p><div class="actions"><button class="btn" type="button" data-action="retry">Try again</button></div></div>';
+      main.innerHTML = '<div role="alert">' + pageHead("We couldn't load this screen") +
+        '<div class="notice notice-bad"><p>Your dates are safe. PlainLab didn\'t answer, or your connection dropped. Check your connection, then try again.</p></div>' +
+        '<div class="actions"><button class="btn" type="button" data-action="retry">Try again</button></div></div>';
+      var h1 = main.querySelector("h1");
+      h1.setAttribute("tabindex", "-1");
+      if (!firstPaint) h1.focus();
     });
   }
   function shell(name) {
-    var signedIn = !!(state.session && state.session.started);
+    var started = !!(state.session && state.session.started);
     who.hidden = !state.session;
-    nav.hidden = !signedIn;
-    document.body.classList.toggle("has-nav", signedIn);
+    nav.hidden = !started;
+    document.getElementById("who-account").hidden = !started;
     document.getElementById("who-email").textContent = state.session ? state.session.email : "";
     var section = name === "add" || name === "edit" || name === "property" ? "dashboard" : name;
-    Array.prototype.forEach.call(nav.querySelectorAll("a"), function (a) {
+    Array.prototype.forEach.call(document.querySelectorAll("a[data-nav]"), function (a) {
       if (a.getAttribute("data-nav") === section) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
   }
@@ -178,13 +212,12 @@
   // A signed-in PlainLab account that hasn't started Short-lets yet agrees to the terms here once.
   function viewStart(r, o) {
     var errors = o.errors || {};
-    var html = '<div class="auth-wrap">' + flashHtml() + "<h1>Start Short-lets</h1>" +
-      '<p class="muted">Keep every licence and certificate date for your holiday lets in one place.</p>' +
+    var html = '<div class="start">' + pageHead("Start Short-lets", "", "Keep every licence and certificate date for your holiday lets in one place.") + flashHtml() +
       errSummary(errors, { terms: "terms" }, o.message) +
-      '<form class="panel" id="start-form" novalidate>' +
-      '<div class="field"><div class="choice choice-plain"><input id="terms" name="terms" type="checkbox" value="1" required' + ariaFor(errors, "terms") + '>' +
+      '<form id="start-form" novalidate>' +
+      '<div class="field"><div class="check"><input id="terms" name="terms" type="checkbox" value="1" required' + ariaFor(errors, "terms") + '>' +
       '<label for="terms">I agree to the <a href="#/terms">terms</a> and <a href="#/privacy">privacy notice</a></label></div>' + fieldErr(errors, "terms") + "</div>" +
-      '<button class="btn btn-full" type="submit">Start Short-lets</button>' +
+      '<div class="actions"><button class="btn" type="submit">Start Short-lets</button></div>' +
       "</form></div>";
     return { title: "Start Short-lets", html: html };
   }
@@ -199,7 +232,7 @@
         return;
       }
       busy(form, false);
-      render({ errors: d.errors || {}, message: d.errors ? null : d.message || "Something went wrong. Try again." });
+      render({ errors: d.errors || {}, message: d.errors ? null : d.message || "We couldn't start Short-lets. Try again." });
     }).catch(function (e) {
       if (e && e.message === "signed_out") return;
       busy(form, false);
@@ -213,8 +246,8 @@
 
   // ---------- dashboard ----------
   function registerAside(reg) {
-    return '<section class="panel" aria-labelledby="reg-h"><h2 id="reg-h">England register</h2>' +
-      '<p><span class="badge badge-info">' + ICONS.info + "From GOV.UK</span></p>" +
+    return '<section class="sect" aria-labelledby="reg-h"><h2 id="reg-h">England register</h2>' +
+      '<p><span class="badge badge-info">From GOV.UK</span></p>' +
       "<p><strong>Expected to begin in March 2027.</strong></p>" +
       (reg ? '<p class="small">From ' + ext(reg.url, "GOV.UK") + ". We last checked on " + esc(reg.checked) + ".</p>" : "") +
       '<p><a href="#/register">See what has changed</a></p></section>';
@@ -223,33 +256,37 @@
     return api("GET", "/dashboard").then(function (d) {
       if (!d.ok) throw new Error("load");
       var props = d.properties;
-      var head = '<div class="page-head"><h1>Your properties</h1>' + (props.length ? '<a class="btn" href="#/add">Add a property</a>' : "") + "</div>";
+      var head = pageHead("Your properties", props.length ? '<a class="btn" href="#/add">Add a property</a>' : "");
       var body;
       if (!props.length) {
-        body = '<div class="state"><h2>Add your first property</h2><p>Tell us the property and which nation it is in. Then add the licence and certificate dates you already have, and we\'ll show you what is due next.</p><p class="muted">It takes about two minutes. You can leave any date blank and come back.</p><div class="actions"><a class="btn" href="#/add">Add a property</a></div></div>';
+        body = '<div class="empty"><h2>Add your first property</h2><p>Tell us the property and which nation it is in. Then add the licence and certificate dates you already have, and we\'ll show you what is due next.</p><p>It takes about two minutes. You can leave any date blank and come back.</p><div class="actions"><a class="btn" href="#/add">Add a property</a></div></div>';
       } else {
         var list = state.filter === "due" ? props.filter(function (p) { return p.due; }) : props;
         body = '<p class="summary">' + esc(d.summary) + "</p>" +
           '<div class="filters" role="group" aria-label="Filter properties"><button type="button" data-action="filter" data-v="all" aria-pressed="' + (state.filter === "all") + '">All (' + d.counts.total + ')</button><button type="button" data-action="filter" data-v="due" aria-pressed="' + (state.filter === "due") + '">Due in 90 days (' + d.counts.due + ")</button></div>" +
-          '<p class="small">"Due in 90 days" also includes dates that have already passed.</p>';
+          '<p class="small">"Due in 90 days" also includes overdue dates.</p>';
         body += list.length
-          ? '<ul class="plist" aria-label="Properties, soonest date first">' + list.map(propRow).join("") + "</ul>"
-          : '<div class="state"><h2>Nothing due in the next 90 days</h2><p>Every date you have entered is further away. Show all properties to see them.</p><div class="actions"><button class="btn btn-line" type="button" data-action="filter" data-v="all">Show all properties</button></div></div>';
+          ? '<ul class="rows-dated" aria-label="Properties, soonest date first">' + list.map(propRow).join("") + "</ul>"
+          : '<div class="empty"><h2>Nothing due in the next 90 days</h2><p>Every date you have entered is further away. Show all properties to see them.</p><div class="actions"><button class="btn btn-line" type="button" data-action="filter" data-v="all">Show all properties</button></div></div>';
       }
-      return { title: "Your properties", html: flashHtml() + head + planNoteHtml(d.billing) + '<div class="layout with-aside"><div>' + body + "</div><div>" + registerAside(d.register) + "</div></div>" };
+      return { title: "Your properties", html: head + planNoteHtml(d.billing) + flashHtml() + '<div class="layout with-aside"><div>' + body + "</div><div>" + registerAside(d.register) + "</div></div>" };
     });
   }
+  // One dated row per property, for its next date: the server sorts soonest first, so overdue rows lead.
   function propRow(p) {
     var n = p.next;
-    var next = n
-      ? '<span class="what">' + esc(n.what) + ": " + esc(n.date_label) + "</span>" + badge(n.status) + '<span class="days">' + esc(n.status.detail) + (n.extra ? " · " + esc(n.extra) : "") + "</span>"
-      : badge({ key: "none", badge: "No date entered" }) + '<span class="days">Add a licence or certificate date</span>';
-    return '<li class="prow"><div><h2><a href="#/property/' + p.id + '">' + esc(p.name) + '</a></h2><p class="where">' + esc(p.where) + "</p>" +
-      (p.reminders_covered === false ? '<p class="small">No reminder emails for this property on your plan. <a href="#/account">See plans</a></p>' : "") + "</div>" +
-      '<p class="next"><span class="sr">Next date: </span>' + next + "</p></li>";
+    return "<li>" + tile(n && n.date, n && n.status) +
+      '<h3><a class="row-link" href="#/property/' + p.id + '">' + (n ? esc(n.what) + ", " + esc(p.name) : esc(p.name)) + "</a></h3>" +
+      "<p>" + (n ? dueText(n.date_label, n.status, n.extra) : "No dates entered yet. Add a licence or certificate date.") + "</p>" +
+      '<p class="row-meta">' + esc(whereText(p.where)) + "</p>" +
+      badge(n ? n.status : null) +
+      (p.reminders_covered === false ? '<p class="row-meta">No reminder emails for this property on your plan. <a class="over" href="#/account">See plans</a></p>' : "") + "</li>";
   }
 
   // ---------- add / edit property ----------
+  function radio(name, id, value, label, checked, disabled) {
+    return '<div class="check"><input type="radio" id="' + id + '" name="' + name + '" value="' + esc(value) + '"' + (checked ? " checked" : "") + (disabled ? " disabled" : "") + '><label for="' + id + '">' + label + "</label></div>";
+  }
   var PROP_IDS = { name: "name", nation: "n-england", address1: "address1", town: "town", postcode: "postcode", council: "council-sc", max_guests: "max_guests", let_type: "lt-home_letting" };
   function viewPropertyForm(r, o) {
     var editing = r.name === "edit";
@@ -265,31 +302,28 @@
       var ids = Object.assign({}, PROP_IDS, { council: v.nation === "england" ? "council-en" : "council-sc" });
       var back = editing ? "#/property/" + p.id : "#/dashboard";
       var sc = v.nation === "scotland", en = v.nation === "england";
-      var html = '<p class="crumbs"><a href="' + back + '">‹ ' + (editing ? esc(p.name) : "Your properties") + "</a></p>" +
-        "<h1>" + (editing ? "Edit property" : "Add a property") + "</h1>" + (bill ? planNoteHtml(bill) : "") + '<div id="paywall-slot"></div>' + errSummary(errors, ids, o.message) +
-        '<form class="panel narrow" id="prop-form" data-id="' + (editing ? p.id : "") + '" novalidate>' +
-        '<div class="field"><label for="name">Property name</label><span class="hint" id="name-hint">A name only you need to recognise, like "Harbour Flat".</span><input id="name" name="name" type="text" autocomplete="off" maxlength="100" value="' + esc(v.name) + '"' + ariaFor(errors, "name", "name-hint") + ">" + fieldErr(errors, "name") + "</div>" +
+      var html = crumbs(back, editing ? "Back to " + esc(p.name) : "Back to your properties") +
+        pageHead(editing ? "Edit property" : "Add a property") + (bill ? planNoteHtml(bill) : "") + '<div id="paywall-slot"></div>' + errSummary(errors, ids, o.message) +
+        '<form class="form" id="prop-form" data-id="' + (editing ? p.id : "") + '" novalidate>' +
+        '<div class="field"><label for="name">Property name</label><input id="name" name="name" type="text" autocomplete="off" maxlength="100" value="' + esc(v.name) + '"' + ariaFor(errors, "name", "name-hint") + '><p class="hint" id="name-hint">A name only you need to recognise, like "Harbour Flat".</p>' + fieldErr(errors, "name") + "</div>" +
         "<fieldset" + (errors.nation ? ' aria-invalid="true" aria-describedby="nation-err"' : "") + "><legend>Which nation is it in?</legend>" +
-        '<div class="choice"><input type="radio" id="n-england" name="nation" value="england"' + (en ? " checked" : "") + '><label for="n-england">England</label></div>' +
-        '<div class="choice"><input type="radio" id="n-scotland" name="nation" value="scotland"' + (sc ? " checked" : "") + '><label for="n-scotland">Scotland</label></div>' + fieldErr(errors, "nation") + "</fieldset>" +
-        '<div class="field"><label for="address1">Address line 1</label><input id="address1" name="address1" type="text" autocomplete="off" maxlength="200" value="' + esc(v.address1) + '"' + ariaFor(errors, "address1") + ">" + fieldErr(errors, "address1") + "</div>" +
-        '<div class="row2"><div class="field"><label for="town">Town or city <span class="opt">(optional)</span></label><input id="town" name="town" type="text" autocomplete="off" maxlength="100" value="' + esc(v.town) + '"' + ariaFor(errors, "town") + ">" + fieldErr(errors, "town") + "</div>" +
-        '<div class="field"><label for="postcode">Postcode</label><input id="postcode" name="postcode" type="text" autocomplete="off" autocapitalize="characters" maxlength="10" value="' + esc(v.postcode) + '"' + ariaFor(errors, "postcode") + ">" + fieldErr(errors, "postcode") + "</div></div>" +
+        radio("nation", "n-england", "england", "England", en) + radio("nation", "n-scotland", "scotland", "Scotland", sc) + fieldErr(errors, "nation") + "</fieldset>" +
+        '<div class="field"><label for="address1">Address line 1</label><input id="address1" name="address1" type="text" autocomplete="section-property address-line1" maxlength="200" value="' + esc(v.address1) + '"' + ariaFor(errors, "address1") + ">" + fieldErr(errors, "address1") + "</div>" +
+        '<div class="row2"><div class="field"><label for="town">Town or city <span class="opt">(optional)</span></label><input id="town" name="town" type="text" autocomplete="section-property address-level2" maxlength="100" value="' + esc(v.town) + '"' + ariaFor(errors, "town") + ">" + fieldErr(errors, "town") + "</div>" +
+        '<div class="field"><label for="postcode">Postcode</label><input id="postcode" name="postcode" class="postcode" type="text" autocomplete="section-property postal-code" autocapitalize="characters" spellcheck="false" maxlength="10" value="' + esc(v.postcode) + '"' + ariaFor(errors, "postcode") + ">" + fieldErr(errors, "postcode") + "</div></div>" +
         // Scotland: council from the 32-council list
-        '<div class="field" id="council-sc-wrap"' + (sc ? "" : " hidden") + '><label for="council-sc">Council</label><span class="hint" id="council-sc-hint">The council that issues your licence.</span>' +
+        '<div class="field" id="council-sc-wrap"' + (sc ? "" : " hidden") + '><label for="council-sc">Council</label>' +
         '<select id="council-sc" name="council"' + (sc ? "" : " disabled") + ariaFor(sc ? errors : null, "council", "council-sc-hint") + '><option value="">Choose a council</option>' +
         meta.councils.map(function (c) { return "<option" + (sc && v.council === c.name ? " selected" : "") + ' value="' + esc(c.name) + '">' + esc(c.name) + "</option>"; }).join("") + "</select>" +
-        (sc ? fieldErr(errors, "council") : "") +
-        '<p class="small status-line" id="council-status" aria-live="polite">' + councilHint(meta, sc ? v.council : "") + "</p></div>" +
+        '<p class="hint" id="council-sc-hint">The council that issues your licence.</p>' + (sc ? fieldErr(errors, "council") : "") +
+        '<p class="status-line" id="council-status" aria-live="polite">' + councilHint(meta, sc ? v.council : "") + "</p></div>" +
         // England: optional free text
-        '<div class="field" id="council-en-wrap"' + (en ? "" : " hidden") + '><label for="council-en">Council <span class="opt">(optional)</span></label><span class="hint" id="council-en-hint">Type the name of your local council.</span>' +
-        '<input id="council-en" name="council" type="text" autocomplete="off" maxlength="100"' + (en ? "" : " disabled") + ' value="' + esc(en ? v.council : "") + '"' + ariaFor(en ? errors : null, "council", "council-en-hint") + ">" + (en ? fieldErr(errors, "council") : "") + "</div>" +
-        '<div class="field"><label for="max_guests">Most guests at one time</label><span class="hint" id="guests-hint">The number on your listing or licence.</span><input id="max_guests" name="max_guests" class="short" type="number" min="1" max="99" step="1" inputmode="numeric" value="' + esc(v.max_guests) + '"' + ariaFor(errors, "max_guests", "guests-hint") + ">" + fieldErr(errors, "max_guests") + "</div>" +
-        '<fieldset id="lt-set"' + (sc ? "" : " hidden") + (errors.let_type ? ' aria-invalid="true"' : "") + ' aria-describedby="lt-hint' + (errors.let_type ? " let_type-err" : "") + '"><legend>Type of short-term let</legend><span class="hint" id="lt-hint">As shown on your licence. ' + ext(LET_TYPES_GUIDE, "What do these mean? (Scottish Government)") + "</span>" +
-        Object.keys(meta.let_types).map(function (k) {
-          return '<div class="choice"><input type="radio" id="lt-' + k + '" name="let_type" value="' + k + '"' + (v.let_type === k ? " checked" : "") + (sc ? "" : " disabled") + '><label for="lt-' + k + '">' + esc(meta.let_types[k]) + "</label></div>";
-        }).join("") + fieldErr(errors, "let_type") + "</fieldset>" +
-        (editing && p.nation === "scotland" ? '<p class="small" id="move-warn" hidden>Moving this property to England removes its Scottish licence details. Certificate dates stay.</p>' : "") +
+        '<div class="field" id="council-en-wrap"' + (en ? "" : " hidden") + '><label for="council-en">Council <span class="opt">(optional)</span></label>' +
+        '<input id="council-en" name="council" type="text" autocomplete="off" maxlength="100"' + (en ? "" : " disabled") + ' value="' + esc(en ? v.council : "") + '"' + ariaFor(en ? errors : null, "council", "council-en-hint") + '><p class="hint" id="council-en-hint">Type the name of your local council.</p>' + (en ? fieldErr(errors, "council") : "") + "</div>" +
+        '<div class="field"><label for="max_guests">Most guests at one time</label><input id="max_guests" name="max_guests" class="short" type="number" min="1" max="99" step="1" inputmode="numeric" value="' + esc(v.max_guests) + '"' + ariaFor(errors, "max_guests", "guests-hint") + '><p class="hint" id="guests-hint">The number on your listing or licence.</p>' + fieldErr(errors, "max_guests") + "</div>" +
+        '<fieldset id="lt-set"' + (sc ? "" : " hidden") + (errors.let_type ? ' aria-invalid="true"' : "") + ' aria-describedby="lt-hint' + (errors.let_type ? " let_type-err" : "") + '"><legend>Type of short-term let</legend><p class="hint" id="lt-hint">As shown on your licence. ' + ext(LET_TYPES_GUIDE, "What do these mean? (Scottish Government)") + "</p>" +
+        Object.keys(meta.let_types).map(function (k) { return radio("let_type", "lt-" + k, k, esc(meta.let_types[k]), v.let_type === k, !sc); }).join("") + fieldErr(errors, "let_type") + "</fieldset>" +
+        (editing && p.nation === "scotland" ? '<p class="notice notice-warn" id="move-warn" hidden>Moving this property to England removes its Scottish licence details. Certificate dates stay.</p>' : "") +
         '<div class="actions"><button class="btn" type="submit">' + (editing ? "Save changes" : "Save property") + '</button><a class="btn btn-line" href="' + back + '">Cancel</a></div></form>';
       return { title: editing ? "Edit property" : "Add a property", html: html };
     });
@@ -299,8 +333,8 @@
     var c = meta.councils.filter(function (x) { return x.name === name; })[0];
     if (!c) return "";
     return c.verified
-      ? ICONS.later + "<span>We've checked " + esc(name) + "'s renewal rules, so we can show them to you.</span>"
-      : ICONS.info + "<span>We haven't checked " + esc(name) + "'s renewal rules yet. We'll link you to the council's own page.</span>";
+      ? '<span class="badge badge-ok badge-done">Rules checked</span><span>We\'ve checked ' + esc(name) + "'s renewal rules, so we can show them to you.</span>"
+      : '<span class="badge badge-neutral">Not checked yet</span><span>We haven\'t checked ' + esc(name) + "'s renewal rules yet. We'll link you to the council's own page.</span>";
   }
   function setNation(form, nation) {
     var sc = nation === "scotland", en = nation === "england";
@@ -349,23 +383,24 @@
 
   // ---------- property page ----------
   function notFound() {
-    return { title: "Property not found", html: '<div class="state"><h1>We couldn\'t find that property</h1><p>It may have been deleted, or the link is wrong.</p><div class="actions"><a class="btn" href="#/dashboard">Go to your properties</a></div></div>' };
+    return { title: "Property not found", html: pageHead("We couldn't find that property") + "<p>It may have been deleted, or the link is wrong.</p>" +
+      '<div class="actions"><a class="btn" href="#/dashboard">Go to your properties</a></div>' };
   }
   function viewProperty(r, o) {
     return api("GET", "/properties/" + r.id).then(function (d) {
       if (d.status === 404) return notFound();
       if (!d.ok) throw new Error("load");
       var p = d.property, sc = p.nation === "scotland";
-      var html = '<p class="crumbs"><a href="#/dashboard">‹ Your properties</a></p>' + flashHtml() +
-        '<div class="page-head"><h1>' + esc(p.name) + '</h1><a class="btn btn-line" href="#/edit/' + p.id + '">Edit details</a></div>' +
+      var html = crumbs("#/dashboard", "Back to your properties") +
+        pageHead(esc(p.name), '<a class="btn btn-line" href="#/edit/' + p.id + '">Edit details</a>') + flashHtml() +
         '<div class="layout with-aside"><div>' +
-        '<section class="panel" aria-label="Property details"><dl class="facts">' +
+        '<section class="sect" aria-labelledby="det-h"><h2 id="det-h">Details</h2><dl class="facts">' +
         "<div><dt>Address</dt><dd>" + esc([p.address1, p.town, p.postcode].filter(Boolean).join(", ")) + "</dd></div>" +
         "<div><dt>Nation</dt><dd>" + esc(p.nation_label) + "</dd></div>" +
         "<div><dt>Council</dt><dd>" + (p.council ? esc(p.council) : "Not entered") + "</dd></div>" +
         "<div><dt>Most guests</dt><dd>" + esc(p.max_guests) + "</dd></div>" +
         (sc ? "<div><dt>Type</dt><dd>" + esc(p.let_type_label || "Not entered") + "</dd></div>" : "") + "</dl></section>" +
-        (sc ? licenceSection(d, o) : '<section class="panel" aria-labelledby="lic-h"><h2 id="lic-h">Licence</h2><p>There is no licence to enter for England yet. The national register is expected to begin in March 2027.</p><p><a href="#/register">Read the England register status</a></p></section>') +
+        (sc ? licenceSection(d, o) : '<section class="sect" aria-labelledby="lic-h"><h2 id="lic-h">Licence</h2><p>There is no licence to enter for England yet. The national register is expected to begin in March 2027.</p><p><a href="#/register">Read the England register status</a></p></section>') +
         certSection(d, o) +
         "</div><div>" + (sc ? councilPanel(d) : "") + deleteSection(p) + "</div></div>";
       return { title: p.name, html: html };
@@ -376,20 +411,21 @@
     var L = d.licence, p = d.property;
     if (state.editLicence) return licenceForm(d, o);
     if (!L) {
-      return '<section class="panel" aria-labelledby="lic-h"><h2 id="lic-h">Licence</h2><p>No licence added yet.</p><p class="muted">Add the details exactly as printed on your licence.</p><div class="actions"><button class="btn" type="button" data-action="editlicence">Add licence details</button></div></section>';
+      return '<section class="sect" aria-labelledby="lic-h"><h2 id="lic-h">Licence</h2><div class="empty"><h3>No licence added yet</h3><p>Add the details exactly as printed on your licence.</p><div class="actions"><button class="btn" type="button" data-action="editlicence">Add licence details</button></div></div></section>';
     }
     var verified = d.council_card && d.council_card.state === "verified";
     var top = "";
     if (L.expiry_date) {
-      top = '<p class="next"><span class="big-date">Expiry date: ' + esc(L.expiry_label) + "</span>" + badge(L.expiry_status) + '<span class="days">' + esc(L.expiry_status.detail) + "</span></p>" +
-        '<p class="small">This is the expiry date you typed in. We don\'t work it out.' + (verified ? " See what " + esc(p.council) + " says about renewing." : "") + "</p>";
+      var renewal = L.status === "renewal" && L.submitted_label ? "Renewal submitted " + L.submitted_label : "";
+      top = '<ul class="rows-dated"><li>' + tile(L.expiry_date, L.expiry_status) + "<h3>Licence expiry date</h3><p>" + dueText(L.expiry_label, L.expiry_status, renewal) + "</p>" + badge(L.expiry_status) +
+        '<p class="row-meta">This is the expiry date you typed in. We don\'t work it out.' + (verified ? " See what " + esc(p.council) + " says about renewing." : "") + "</p></li></ul>";
     }
-    return '<section class="panel" aria-labelledby="lic-h"><h2 id="lic-h">Licence</h2>' + top +
+    return '<section class="sect" aria-labelledby="lic-h"><h2 id="lic-h">Licence</h2>' + top +
       '<dl class="facts">' +
       "<div><dt>Licence number</dt><dd>" + (L.licence_number ? esc(L.licence_number) : "Not entered") + "</dd></div>" +
       "<div><dt>Status</dt><dd>" + esc(L.status_label) + (L.status === "renewal" && L.submitted_label ? " on " + esc(L.submitted_label) : "") + "</dd></div>" +
       "<div><dt>Issue date</dt><dd>" + (L.issue_label ? esc(L.issue_label) : "Not entered") + "</dd></div>" +
-      "<div><dt>Expiry date</dt><dd>" + (L.expiry_label ? esc(L.expiry_label) : L.status === "exemption" ? "Not needed for an exemption" : "Not entered") + "</dd></div></dl>" +
+      (L.expiry_label ? "" : "<div><dt>Expiry date</dt><dd>" + (L.status === "exemption" ? "Not needed for an exemption" : "Not entered") + "</dd></div>") + "</dl>" +
       '<div class="actions"><button class="btn btn-line" type="button" data-action="editlicence">Edit licence details</button><button class="btn btn-quiet" type="button" data-action="removelicence">Remove licence details</button></div></section>';
   }
   var LIC_IDS = { status: "s-licensed", licence_number: "licence_number", issue_date: "issue_date", expiry_date: "expiry_date", renewal_submitted_on: "renewal_submitted_on" };
@@ -398,15 +434,15 @@
     var errors = o.licErrors || {};
     var s = L.status || "licensed", ex = s === "exemption";
     var statuses = (state.meta && state.meta.licence_statuses) || { licensed: "Licensed", renewal: "Renewal submitted", temporary: "Temporary licence", exemption: "Exemption" };
-    return '<section class="panel" aria-labelledby="lic-h"><h2 id="lic-h">' + (d.licence ? "Edit licence details" : "Add licence details") + "</h2>" + errSummary(errors, LIC_IDS) +
-      '<form id="lic-form" data-id="' + d.property.id + '" novalidate>' +
-      "<fieldset" + (errors.status ? ' aria-invalid="true"' : "") + "><legend>Licence status</legend>" + Object.keys(statuses).map(function (k) {
-        return '<div class="choice"><input type="radio" id="s-' + k + '" name="status" value="' + k + '"' + (s === k ? " checked" : "") + '><label for="s-' + k + '">' + esc(statuses[k]) + "</label></div>";
+    return '<section class="sect" aria-labelledby="lic-h"><h2 id="lic-h">' + (d.licence ? "Edit licence details" : "Add licence details") + "</h2>" + errSummary(errors, LIC_IDS) +
+      '<form class="form" id="lic-form" data-id="' + d.property.id + '" novalidate>' +
+      "<fieldset" + (errors.status ? ' aria-invalid="true" aria-describedby="status-err"' : "") + "><legend>Licence status</legend>" + Object.keys(statuses).map(function (k) {
+        return radio("status", "s-" + k, k, esc(statuses[k]), s === k);
       }).join("") + fieldErr(errors, "status") + "</fieldset>" +
-      '<div class="field" id="f-number"' + (ex ? " hidden" : "") + '><label for="licence_number">Licence number</label><span class="hint" id="number-hint">Copy it exactly as printed on your licence.</span><input id="licence_number" name="licence_number" type="text" autocomplete="off" maxlength="60" value="' + esc(L.licence_number) + '"' + ariaFor(errors, "licence_number", "number-hint") + ">" + fieldErr(errors, "licence_number") + "</div>" +
+      '<div class="field" id="f-number"' + (ex ? " hidden" : "") + '><label for="licence_number">Licence number</label><input id="licence_number" name="licence_number" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="60" value="' + esc(L.licence_number) + '"' + ariaFor(errors, "licence_number", "number-hint") + '><p class="hint" id="number-hint">Copy it exactly as printed on your licence.</p>' + fieldErr(errors, "licence_number") + "</div>" +
       '<div class="field" id="f-submitted"' + (s === "renewal" ? "" : " hidden") + '><label for="renewal_submitted_on">Date you submitted the renewal</label><input id="renewal_submitted_on" name="renewal_submitted_on" type="date" value="' + esc(L.renewal_submitted_on) + '"' + ariaFor(errors, "renewal_submitted_on") + ">" + fieldErr(errors, "renewal_submitted_on") + "</div>" +
       '<div class="field"><label for="issue_date">Issue date <span class="opt">(optional)</span></label><input id="issue_date" name="issue_date" type="date" value="' + esc(L.issue_date) + '"' + ariaFor(errors, "issue_date") + ">" + fieldErr(errors, "issue_date") + "</div>" +
-      '<div class="field" id="f-expiry"' + (ex ? " hidden" : "") + '><label for="expiry_date">Expiry date</label><span class="hint" id="expiry-hint">Type the date printed on your licence. PlainLab never works it out for you.</span><input id="expiry_date" name="expiry_date" type="date" value="' + esc(L.expiry_date) + '"' + ariaFor(errors, "expiry_date", "expiry-hint") + ">" + fieldErr(errors, "expiry_date") + "</div>" +
+      '<div class="field" id="f-expiry"' + (ex ? " hidden" : "") + '><label for="expiry_date">Expiry date</label><input id="expiry_date" name="expiry_date" type="date" value="' + esc(L.expiry_date) + '"' + ariaFor(errors, "expiry_date", "expiry-hint") + '><p class="hint" id="expiry-hint">Type the date printed on your licence. PlainLab never works it out for you.</p>' + fieldErr(errors, "expiry_date") + "</div>" +
       '<div class="actions"><button class="btn" type="submit">Save licence</button><button class="btn btn-line" type="button" data-action="cancellicence">Cancel</button></div></form></section>';
   }
   function setLicenceStatus(s) {
@@ -429,13 +465,13 @@
   function councilPanel(d) {
     var c = d.council_card, p = d.property;
     if (!c || c.state === "none") {
-      return '<section class="panel" aria-labelledby="cr-h"><h2 id="cr-h">Council renewal rules</h2><p>Choose your council to see its renewal rules. <a href="#/edit/' + p.id + '">Edit property</a></p></section>';
+      return '<section class="sect" aria-labelledby="cr-h"><h2 id="cr-h">Council renewal rules</h2><p>Choose your council to see its renewal rules. <a href="#/edit/' + p.id + '">Edit property</a></p></section>';
     }
     if (c.state === "check") {
-      return '<section class="panel" aria-labelledby="cr-h" data-council-state="check"><h2 id="cr-h">' + esc(c.heading) + "</h2>" +
-        '<p><span class="badge badge-none">' + ICONS.none + esc(c.badge) + "</span></p>" +
+      return '<section class="sect" aria-labelledby="cr-h" data-council-state="check"><h2 id="cr-h">' + esc(c.heading) + "</h2>" +
+        '<p><span class="badge badge-neutral">' + esc(c.badge) + "</span></p>" +
         "<p>We haven't checked " + esc(c.council) + "'s renewal rules yet, so we don't show them. For how long a licence lasts, how to renew and what it costs, go to the council's own page.</p>" +
-        '<div class="actions"><a class="btn" href="' + esc(c.licensing_url) + '" target="_blank" rel="noopener noreferrer">Open ' + esc(c.council) + '\'s licensing page<span class="sr"> (opens in a new tab)</span></a></div>' +
+        '<div class="actions"><a class="btn btn-line" href="' + esc(c.licensing_url) + '" target="_blank" rel="noopener noreferrer">Open ' + esc(c.council) + '\'s licensing page<span class="sr-only"> (opens in a new tab)</span></a></div>' +
         '<p class="src">We only show renewal rules we have read on a council\'s own website. The expiry date on this page is the one you typed in.</p></section>';
     }
     var quoteHtml = function (q) {
@@ -445,41 +481,45 @@
     var listed = c.submit_before ? c.quotes.filter(function (q) { return q.text !== c.submit_before.text; }) : c.quotes;
     var first = listed.slice(0, 3), rest = listed.slice(3);
     var sb = c.submit_before
-      ? '<div class="submit-before"><p><strong>Submit before your expiry date.</strong> ' + esc(c.council) + "'s own page says:</p>" + quoteHtml(c.submit_before) + "</div>"
+      ? '<div class="notice notice-warn submit-before"><p><strong>Submit before your expiry date.</strong> ' + esc(c.council) + "'s own page says:</p>" + quoteHtml(c.submit_before) + "</div>"
       : "";
-    return '<section class="panel" aria-labelledby="cr-h" data-council-state="verified"><h2 id="cr-h">' + esc(c.heading) + "</h2>" +
-      '<p><span class="badge badge-later">' + ICONS.later + esc(c.badge) + "</span></p>" + sb +
+    return '<section class="sect" aria-labelledby="cr-h" data-council-state="verified"><h2 id="cr-h">' + esc(c.heading) + "</h2>" +
+      '<p><span class="badge badge-ok badge-done">' + esc(c.badge) + "</span></p>" + sb +
       "<h3>What the council says</h3><p class=\"small\">Word for word from the council's own pages. Open the source to read the full page.</p>" +
       first.map(quoteHtml).join("") +
       (rest.length ? '<details class="more-quotes"><summary>Show all ' + listed.length + " quotes</summary>" + rest.map(quoteHtml).join("") + "</details>" : "") +
-      '<div class="actions">' + (c.renewal_url ? '<a class="btn" href="' + esc(c.renewal_url) + '" target="_blank" rel="noopener noreferrer">Go to ' + esc(c.council) + '\'s renewal form<span class="sr"> (opens in a new tab)</span></a>' : "") +
-      '<a class="btn btn-line" href="' + esc(c.licensing_url) + '" target="_blank" rel="noopener noreferrer">Council licensing page<span class="sr"> (opens in a new tab)</span></a></div>' +
+      '<div class="actions">' + (c.renewal_url ? '<a class="btn btn-line" href="' + esc(c.renewal_url) + '" target="_blank" rel="noopener noreferrer">Go to ' + esc(c.council) + '\'s renewal form<span class="sr-only"> (opens in a new tab)</span></a>' : "") +
+      '<a class="btn btn-quiet" href="' + esc(c.licensing_url) + '" target="_blank" rel="noopener noreferrer">Council licensing page<span class="sr-only"> (opens in a new tab)</span></a></div>' +
       '<p class="src">' + esc(c.page_dates) + " We read these pages on " + esc(c.checked) + ".</p>" +
       '<p class="src">Councils can change their rules. Check the council\'s page before you apply.</p></section>';
   }
 
+  // Certificates with a date come first, soonest (so overdue) at the top; ones with no date keep the server's order.
+  function byDate(a, b) {
+    if (a.date && b.date) return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+    return a.date ? -1 : b.date ? 1 : 0;
+  }
   function certSection(d, o) {
-    return '<section class="panel" aria-labelledby="cert-h"><h2 id="cert-h">Certificates and insurance</h2><p class="muted">Add the expiry or next-due date shown on each certificate or policy. For how often you need each one, read the official guidance. We don\'t store the documents.</p><ul class="certs">' +
-      d.certificates.map(function (c) { return certItem(d.property, c, o); }).join("") + "</ul></section>";
+    return '<section class="sect" aria-labelledby="cert-h"><h2 id="cert-h">Certificates and insurance</h2><p class="muted">Add the expiry or next-due date shown on each certificate or policy. For how often you need each one, read the official guidance. We don\'t store the documents.</p><ul class="rows-dated certs" aria-label="Certificates and insurance, soonest date first">' +
+      d.certificates.slice().sort(byDate).map(function (c) { return certItem(d.property, c, o); }).join("") + "</ul></section>";
   }
   function certItem(p, c, o) {
     var editing = state.editCert === c.kind;
     var errors = (editing && o.certErrors) || {};
     var vals = (editing && o.certVals) || { date: c.date || "", note: c.note || "" };
-    var line = c.date
-      ? '<p class="line"><span><strong>Expiry date:</strong> ' + esc(c.date_label) + "</span>" + badge(c.status) + '<span class="days">' + esc(c.status.detail) + "</span></p>" + (c.note ? '<p class="small">Note: ' + esc(c.note) + "</p>" : "")
-      : '<p class="line">' + badge(c.status) + "</p>";
-    var tools = '<div class="tools"><button class="btn-text" type="button" data-action="editcert" data-k="' + c.kind + '" id="ec-' + c.kind + '" aria-label="' + (c.date ? "Edit date for " : "Add date for ") + esc(c.label) + '">' + (c.date ? "Edit date" : "Add date") + "</button>" +
-      (c.guidance ? '<span class="guide">' + ext(c.guidance.url, "Official guidance: " + esc(c.guidance.text)) + "</span>" : "") + "</div>";
+    var text = c.date ? dueText(c.date_label, c.status, "") : "Add the date shown on the certificate or policy.";
+    var tools = '<div class="row-tools"><button class="btn btn-quiet" type="button" data-action="editcert" data-k="' + c.kind + '" id="ec-' + c.kind + '" aria-label="' + (c.date ? "Edit date for " : "Add date for ") + esc(c.label) + '">' + (c.date ? "Edit date" : "Add date") + "</button>" +
+      (c.guidance ? ext(c.guidance.url, "Official guidance: " + esc(c.guidance.text)) : "") + "</div>";
     var ids = { date: "cd-" + c.kind, note: "cn-" + c.kind };
     var form = editing
       ? '<form data-cert="' + c.kind + '" data-id="' + p.id + '" novalidate>' + errSummary(errors, ids) +
         '<div class="field"><label for="cd-' + c.kind + '">Expiry or next-due date</label><input id="cd-' + c.kind + '" name="date" type="date" value="' + esc(vals.date) + '"' + ariaFor(errors, "date") + ">" + fieldErr(errors, "date") + "</div>" +
-        '<div class="field"><label for="cn-' + c.kind + '">Note <span class="opt">(optional, up to 140 characters)</span></label><input id="cn-' + c.kind + '" name="note" type="text" maxlength="140" value="' + esc(vals.note) + '"' + ariaFor(errors, "note") + ">" + fieldErr(errors, "note") + "</div>" +
-        '<div class="actions actions-tight"><button class="btn" type="submit">Save</button><button class="btn btn-line" type="button" data-action="cancelcert">Cancel</button>' +
+        '<div class="field"><label for="cn-' + c.kind + '">Note <span class="opt">(optional, up to 140 characters)</span></label><input id="cn-' + c.kind + '" name="note" type="text" autocomplete="off" maxlength="140" value="' + esc(vals.note) + '"' + ariaFor(errors, "note") + ">" + fieldErr(errors, "note") + "</div>" +
+        '<div class="actions"><button class="btn" type="submit">Save</button><button class="btn btn-line" type="button" data-action="cancelcert">Cancel</button>' +
         (c.date ? '<button class="btn btn-danger" type="button" data-action="removecert" data-k="' + c.kind + '" data-id="' + p.id + '">Remove date</button>' : "") + "</div></form>"
       : "";
-    return '<li class="cert"><h3 id="ch-' + c.kind + '">' + esc(c.label) + "</h3>" + line + (editing ? "" : tools) + form + "</li>";
+    return "<li>" + tile(c.date, c.status) + '<h3 id="ch-' + c.kind + '">' + esc(c.label) + "</h3><p>" + text + "</p>" + badge(c.status) +
+      (c.date && c.note ? '<p class="row-meta">Note: ' + esc(c.note) + "</p>" : "") + (editing ? form : tools) + "</li>";
   }
   function submitCert(form) {
     var kind = form.getAttribute("data-cert"), id = form.getAttribute("data-id");
@@ -494,12 +534,12 @@
 
   function deleteSection(p) {
     if (!state.confirmDelete) {
-      return '<section class="panel" aria-labelledby="del-h"><h2 id="del-h">Delete this property</h2><p class="small">Removes the property, its licence details and its certificate dates.</p>' +
-        '<div class="actions actions-tight"><button class="btn btn-danger" type="button" data-action="askdelete">Delete property</button></div></section>';
+      return '<section class="sect" aria-labelledby="del-h"><h2 id="del-h">Delete this property</h2><p class="small">Removes the property, its licence details and its certificate dates.</p>' +
+        '<div class="actions"><button class="btn btn-danger" type="button" data-action="askdelete">Delete property</button></div></section>';
     }
-    return '<section class="panel danger-zone" aria-labelledby="del-h" role="alertdialog" aria-describedby="del-d"><h2 id="del-h" tabindex="-1">Delete ' + esc(p.name) + "?</h2>" +
-      '<p id="del-d">This deletes ' + esc(p.name) + ", its licence details and all its certificate dates. You can't undo this. Export your dates first if you want a copy.</p>" +
-      '<div class="actions actions-tight"><button class="btn btn-danger-solid" type="button" data-action="dodelete" data-id="' + p.id + '">Yes, delete ' + esc(p.name) + '</button><button class="btn btn-line" type="button" data-action="canceldelete">Cancel</button></div></section>';
+    return '<section class="sect" aria-labelledby="del-h" role="alertdialog" aria-describedby="del-d"><h2 id="del-h" tabindex="-1">Delete ' + esc(p.name) + "?</h2>" +
+      '<div class="notice notice-bad"><p id="del-d">This deletes ' + esc(p.name) + ", its licence details and all its certificate dates. You can't undo this. Export your dates first if you want a copy.</p></div>" +
+      '<div class="actions"><button class="btn btn-danger" type="button" data-action="dodelete" data-id="' + p.id + '">Yes, delete ' + esc(p.name) + '</button><button class="btn btn-line" type="button" data-action="canceldelete">Cancel</button></div></section>';
   }
 
   // ---------- England register ----------
@@ -507,22 +547,21 @@
     return api("GET", "/register").then(function (d) {
       if (!d.ok) throw new Error("load");
       var u = d.updates[0];
-      var html = flashHtml() + "<h1>England short-term let register</h1>" +
-        '<p class="muted measure">England is introducing a national register for short-term lets. Here is what GOV.UK has said so far, with the date we noted each change.</p>' +
+      var html = pageHead("England short-term let register", "", "England is introducing a national register for short-term lets. Here is what GOV.UK has said so far, with the date we noted each change.") + flashHtml() +
         '<div class="layout with-aside"><div>' +
-        '<section class="panel" aria-labelledby="st-h"><h2 id="st-h">Where it stands</h2><p><span class="badge badge-info">' + ICONS.info + "From GOV.UK</span></p>" +
-        '<p class="lead"><strong>Expected to begin in March 2027.</strong></p>' +
+        '<section class="sect" aria-labelledby="st-h"><h2 id="st-h">Where it stands</h2><p><span class="badge badge-info">From GOV.UK</span></p>' +
+        "<p><strong>Expected to begin in March 2027.</strong></p>" +
         "<p>The GOV.UK guidance page doesn't publish the cost, who must register or what you will need to provide. When it does, it will appear in the list below.</p>" +
         (u ? '<p class="small">We don\'t check whether a property needs to register. Read ' + ext(u.url, "GOV.UK's guidance") + " for that.</p>" : "") + "</section>" +
-        '<section aria-labelledby="log-h"><h2 id="log-h">What has changed</h2><ol class="log">' +
+        '<section class="sect" aria-labelledby="log-h"><h2 id="log-h">What has changed</h2><ol class="log">' +
         d.updates.map(function (x) {
           return '<li><time datetime="' + esc(x.noted_on) + '">' + esc(x.noted_label) + "</time><p>" + esc(x.said) + '</p><blockquote class="quote"><p>“' + esc(x.quote) + '”</p><footer>' +
             ext(x.url, "GOV.UK: " + esc(x.page_title)) + (x.page_updated_label ? ", page last updated " + esc(x.page_updated_label) : "") + ". We checked on " + esc(x.checked_label) + ".</footer></blockquote></li>";
         }).join("") + "</ol>" +
         (d.updates.length === 1 ? '<p class="small">This is the first entry. Later changes will be added above it, newest first.</p>' : "") + "</section></div><div>" +
-        '<section class="panel" aria-labelledby="alert-h"><h2 id="alert-h">Tell me when it changes</h2>' +
-        '<div class="choice choice-plain"><input type="checkbox" id="optin" data-action="optin"' + (d.alerts ? " checked" : "") + ' aria-describedby="optin-hint"><label for="optin">Tell me when the England register changes</label></div>' +
-        '<p class="small indent" id="optin-hint">' + optinHint(d.alerts) + "</p></section></div></div>";
+        '<section class="sect" aria-labelledby="alert-h"><h2 id="alert-h">Tell me when it changes</h2>' +
+        '<div class="check"><input type="checkbox" id="optin" data-action="optin"' + (d.alerts ? " checked" : "") + ' aria-describedby="optin-hint"><label for="optin">Tell me when the England register changes</label></div>' +
+        '<p class="hint" id="optin-hint">' + optinHint(d.alerts) + "</p></section></div></div>";
       return { title: "England register", html: html };
     });
   }
@@ -542,40 +581,45 @@
           ? '<a class="btn' + cls + '" href="' + API + path + '" download="' + esc(name) + '">' + label + "</a>"
           : '<button class="btn' + cls + '" type="button" disabled>' + label + "</button>";
       };
-      var html = "<h1>Export your dates</h1>" +
-        '<p class="muted measure">Take your dates with you.' + (can ? " You have " + plural(n, "date") + " across " + plural(d.counts.total, "property", "properties") + "." : "") + "</p>" +
-        (can ? "" : '<div class="notice">' + ICONS.info + "<div><p><strong>No dates to export yet.</strong> Add a licence or certificate date to a property first.</p></div></div>") +
-        '<div class="layout"><section class="panel" aria-labelledby="ics-h"><h2 id="ics-h">Calendar file (.ics)</h2><p>One all-day event for every licence and certificate date you have entered. Open it in Apple Calendar, Google Calendar or Outlook to get reminders from your own calendar.</p>' +
+      var html = pageHead("Export your dates", "", "Take your dates with you." + (can ? " You have " + plural(n, "date") + " across " + plural(d.counts.total, "property", "properties") + "." : "")) +
+        (can ? "" : '<div class="notice"><p><strong>No dates to export yet.</strong> Add a licence or certificate date to a property first. <a href="#/dashboard">Go to your properties</a></p></div>') +
+        '<div class="narrow-col"><section class="sect" aria-labelledby="ics-h"><h2 id="ics-h">Calendar file (.ics)</h2><p>One all-day event for every licence and certificate date you have entered. Open it in Apple Calendar, Google Calendar or Outlook to get reminders from your own calendar.</p>' +
         '<p class="small">Each event has reminders 90, 30 and 7 days before, if your calendar app supports them. PlainLab can also email you at those points: see <a href="#/account">Account</a>.</p><div class="actions">' + dl("/export.ics", d.export_names.ics, "Download calendar file (.ics)", "") + "</div></section>" +
-        '<section class="panel" aria-labelledby="csv-h"><h2 id="csv-h">Spreadsheet (.csv)</h2><p>Every date with its property, nation, council, status and note. Opens in Excel, Numbers or Google Sheets.</p><div class="actions">' + dl("/export.csv", d.export_names.csv, "Download spreadsheet (.csv)", " btn-line") + "</div></section></div>";
+        '<section class="sect" aria-labelledby="csv-h"><h2 id="csv-h">Spreadsheet (.csv)</h2><p>Every date with its property, nation, council, status and note. Opens in Excel, Numbers or Google Sheets.</p><div class="actions">' + dl("/export.csv", d.export_names.csv, "Download spreadsheet (.csv)", " btn-line") + "</div></section></div>";
       return { title: "Export", html: html };
     });
   }
 
   // ---------- plans and the paywall ----------
+  // One quiet line under the page title. The trial gets a short line; the free plan keeps the server's words.
   function planNoteHtml(billing) {
     if (!billing || !billing.note) return "";
-    return '<div class="notice notice-info" id="plan-note">' + ICONS.info + "<div><p>" + esc(billing.note) + ' <a href="#/account">See plans</a></p></div></div>';
+    var e = billing.entitlement || {};
+    var text = e.phase === "trial" && typeof e.trial_days_left === "number"
+      ? "<strong>Trial, " + plural(e.trial_days_left, "day") + " left.</strong> Add as many properties as you like. After the trial, the free plan keeps " + plural(e.free_limit, "property", "properties") + "."
+      : esc(billing.note);
+    return '<p class="strip trial" id="plan-note"><span>' + text + '</span> <a href="#/account">See paid plans</a></p>';
   }
-  /** One button per plan. Plans not set up yet show as unavailable instead of failing at checkout. */
-  function plansHtml(b) {
+  /** One row per plan in a ruled list. Plans not set up yet show as unavailable instead of failing at checkout. */
+  function plansHtml(b, h) {
     var plans = (b && b.plans) || [], any = plans.some(function (p) { return p.available; });
-    return '<ul class="plans">' + plans.map(function (p) {
-      return '<li class="plan"><h3>' + esc(p.name) + '</h3><p class="price">' + esc(p.price) + '</p><p class="small">Up to ' + plural(p.limit, "property", "properties") + ", with reminder emails for each.</p>" +
-        '<button type="button" class="btn" data-action="checkout" data-plan="' + esc(p.id) + '"' + (p.available ? "" : ' disabled aria-describedby="plans-off"') + ">Choose" + '<span class="sr"> ' + esc(p.name) + " (" + esc(p.price) + ")</span></button></li>";
+    h = h || "h3";
+    return '<ul class="plan-rows">' + plans.map(function (p) {
+      return '<li class="plan-row"><' + h + ">" + esc(p.name) + "</" + h + '><p class="price">' + esc(p.price).replace(/\/([a-z]+)$/, '<span class="per">/$1</span>') + '</p><p class="small">Up to ' + plural(p.limit, "property", "properties") + ", with reminder emails for each.</p>" +
+        '<button type="button" class="btn btn-line" data-action="checkout" data-plan="' + esc(p.id) + '"' + (p.available ? "" : ' disabled aria-describedby="plans-off"') + ">Choose" + '<span class="sr-only"> ' + esc(p.name) + " (" + esc(p.price) + ")</span></button></li>";
     }).join("") + "</ul>" + (any ? '<p class="small">Payment is handled by Polar. You can change or cancel your plan at any time from Account.</p>'
       : '<p class="small" id="plans-off">Plans aren\'t available to buy yet. Everything you have added stays readable, editable and exportable.</p>');
   }
   function planMsg(root, text) {
     var box = root.querySelector(".plan-msg");
-    if (box) box.innerHTML = '<div class="notice notice-bad" role="alert">' + ICONS.err + "<div><p>" + esc(text) + "</p></div></div>";
+    if (box) box.innerHTML = '<div class="notice notice-bad" role="alert"><p>' + esc(text) + "</p></div>";
     else announce(text);
   }
   /** A 402 from the API: the plan is full. Shows the plans with checkout above the form. */
   function showPaywall(slot, data) {
     if (!slot) return;
-    slot.innerHTML = '<section class="panel paywall" aria-labelledby="pw-h"><h2 id="pw-h" tabindex="-1">Choose a plan to add more</h2><p>' + esc(data.message || "Your free plan is full.") + "</p>" +
-      '<div class="plan-msg"></div>' + plansHtml(data.billing) + "</section>";
+    slot.innerHTML = '<section class="notice paywall" aria-labelledby="pw-h"><h2 id="pw-h" tabindex="-1">Choose a plan to add more</h2><p>' + esc(data.message || "Your free plan is full.") + "</p>" +
+      '<div class="plan-msg"></div>' + plansHtml(data.billing, "h3") + "</section>";
     var h = document.getElementById("pw-h"); h.focus(); h.scrollIntoView({ block: "start" });
   }
   function startCheckout(b) {
@@ -605,18 +649,18 @@
           (e.plan.status === "past_due" ? " <strong>The last payment failed.</strong> Update your card in the billing portal." : "") + "</p>"
         : e.phase === "trial" ? "<p><strong>Free trial</strong>: every feature, with no limit, for " + plural(e.trial_days_left, "more day", "more days") + ". You have " + used + ".</p>"
         : "<p><strong>Free plan</strong>: " + plural(e.free_limit, "property", "properties") + " with reminder emails. You have " + used + ".</p>";
-      var html = flashHtml() + "<h1>Account</h1>" +
-        '<section class="panel narrow" aria-labelledby="plan-h" id="plan"><h2 id="plan-h">Plan</h2><div id="plan-body">' + now +
+      var html = pageHead("Account") + flashHtml() + '<div class="narrow-col">' +
+        '<section class="sect" aria-labelledby="plan-h" id="plan"><h2 id="plan-h">Plan</h2><div id="plan-body">' + now +
         (b.note ? '<p class="small">' + esc(b.note) + "</p>" : "") +
         (b.portal ? '<div class="actions"><button type="button" class="btn btn-line" data-action="portal">Manage plan, card and invoices</button></div>' : "") +
-        '<div class="plan-msg"></div>' + (e.phase === "paid" ? "" : '<h3>Plans</h3>' + plansHtml(b)) + "</div></section>" +
-        '<section class="panel narrow" aria-labelledby="rem-h"><h2 id="rem-h">Reminder emails</h2>' +
-        '<div class="choice choice-plain"><input type="checkbox" id="reminders" data-action="reminders"' + (a.reminders ? " checked" : "") + ' aria-describedby="rem-hint"><label for="reminders">Email me before a licence or certificate date</label></div>' +
+        '<div class="plan-msg"></div>' + (e.phase === "paid" ? "" : '<h3 class="plans-h">Plans</h3>' + plansHtml(b, "h4")) + "</div></section>" +
+        '<section class="sect" aria-labelledby="rem-h"><h2 id="rem-h">Reminder emails</h2>' +
+        '<div class="check"><input type="checkbox" id="reminders" data-action="reminders"' + (a.reminders ? " checked" : "") + ' aria-describedby="rem-hint"><label for="reminders">Email me before a licence or certificate date</label></div>' +
         '<p class="hint" id="rem-hint">At most one email a day, to ' + esc(a.user.email) + ", 90, 30 and 7 days before each licence expiry and certificate date you have entered." +
         (e.phase === "free" ? " On the free plan this covers your first property." : "") + " A licence with a renewal submitted gets no expiry reminder.</p></section>" +
-        '<section class="panel narrow" aria-labelledby="acct-h"><h2 id="acct-h">Signing in</h2><p>You sign in with your PlainLab account (' + esc(a.user.email) + ").</p>" +
+        '<section class="sect" aria-labelledby="acct-h"><h2 id="acct-h">Signing in</h2><p>You sign in with your PlainLab account (' + esc(a.user.email) + ").</p>" +
         '<div class="actions"><button type="button" class="btn btn-line" data-action="signout">Sign out</button><button type="button" class="btn btn-line" data-action="signout-all">Sign out on every device</button></div><div class="signout-msg"></div></section>' +
-        '<p class="small"><a href="#/terms">Terms</a> · <a href="#/privacy">Privacy notice</a> · To close your account, email <a href="mailto:' + CONTACT + '">' + CONTACT + "</a>.</p>";
+        '<p class="small">Read the <a href="#/terms">terms</a> and <a href="#/privacy">privacy notice</a>. To close your account, email <a href="mailto:' + CONTACT + '">' + CONTACT + "</a>.</p></div>";
       return { title: "Account", html: html };
     });
   }
@@ -624,8 +668,9 @@
   // ---------- unsubscribe (link in reminder emails) ----------
   function viewUnsubscribe(r) {
     var t = /^[0-9a-f]{32}$/.test(r.token) ? r.token : "";
-    var done = '<div class="auth-wrap"><h1>Reminder emails are off</h1><p>We won\'t email you about licence or certificate dates. You can turn reminders back on from Account.</p><p><a href="' + (state.session ? "#/account" : "/?next=" + encodeURIComponent("/short-lets/#/account")) + '">' + (state.session ? "Go to Account" : "Sign in") + "</a></p></div>";
-    if (!t) return { title: "Unsubscribe", html: '<div class="auth-wrap"><h1>This unsubscribe link isn\'t complete</h1><p>Copy the whole link from the email, or sign in and turn reminders off in Account.</p></div>' };
+    var done = '<div class="start">' + pageHead("Reminder emails are off") + "<p>We won't email you about licence or certificate dates. You can turn reminders back on from Account.</p>" +
+      '<p><a href="' + (state.session ? "#/account" : "/?next=" + encodeURIComponent("/short-lets/#/account")) + '">' + (state.session ? "Go to Account" : "Sign in") + "</a></p></div>";
+    if (!t) return { title: "Unsubscribe", html: '<div class="start">' + pageHead("This unsubscribe link isn't complete") + "<p>Copy the whole link from the email, or sign in and turn reminders off in Account.</p></div>" };
     return api("POST", "/unsubscribe?t=" + t, {}).then(function (d) {
       if (!d.ok) throw new Error("load");
       return { title: "Reminder emails are off", html: done };
@@ -636,10 +681,10 @@
   // PUBLISHED is set by scripts/build.mjs when the app is built.
   var PUBLISHED = "{{PUBLISHED}}";
   function legalPage(title, body) {
-    var back = state.session && state.session.started ? '<a href="#/dashboard">‹ Your properties</a>'
-      : state.session ? '<a href="#/start">‹ Start Short-lets</a>' : '<a href="/?next=' + encodeURIComponent("/short-lets/") + '">‹ Sign in</a>';
-    return { title: title, html: '<p class="crumbs">' + back + "</p><h1>" + title + '</h1><p class="muted">PlainLab Short-lets. Published ' + esc(PUBLISHED) + ".</p>" +
-      '<section class="panel measure doc">' + body + '<h2>Questions</h2><p>Email <a href="mailto:' + CONTACT + '">' + CONTACT + "</a>.</p></section>" };
+    var back = state.session && state.session.started ? crumbs("#/dashboard", "Back to your properties")
+      : state.session ? crumbs("#/start", "Back to Start Short-lets") : crumbs("/?next=" + encodeURIComponent("/short-lets/"), "Sign in to PlainLab");
+    return { title: title, html: back + pageHead(title, "", "PlainLab Short-lets. Published " + esc(PUBLISHED) + ".") +
+      '<div class="doc">' + body + '<h2>Questions</h2><p>Email <a href="mailto:' + CONTACT + '">' + CONTACT + "</a>.</p></div>" };
   }
   function viewTerms() {
     return legalPage("Terms",
@@ -723,7 +768,7 @@
       }).catch(function () {
         b.disabled = false;
         var m = document.querySelector(".signout-msg");
-        if (m) m.innerHTML = '<p class="err" role="alert">' + ICONS.err + "<span>We couldn't sign you out on every device. Try again.</span></p>";
+        if (m) m.innerHTML = '<div class="notice notice-bad" role="alert"><p>We couldn\'t sign you out on every device. Check your connection, then try again.</p></div>';
       });
     } else if (a === "checkout") {
       startCheckout(b);
@@ -790,7 +835,9 @@
   // Only a 200 (signed in or not) or a 401 (signed out) is an answer. Anything else, like a 500 or a network
   // failure, must not look like "signed out", or a signed-in host would think their account is gone.
   function unreachable(retry) {
-    main.innerHTML = '<div class="state state-error" role="alert"><h1>We couldn\'t reach PlainLab</h1><p>Your dates are safe. Check your connection, then try again.</p><div class="actions"><button class="btn" type="button" data-action="recheck">Try again</button></div></div>';
+    main.innerHTML = '<div role="alert">' + pageHead("We couldn't reach PlainLab") +
+      '<div class="notice notice-bad"><p>Your dates are safe. PlainLab didn\'t answer, or your connection dropped. Check your connection, then try again.</p></div>' +
+      '<div class="actions"><button class="btn" type="button" data-action="recheck">Try again</button></div></div>';
     var h1 = main.querySelector("h1");
     h1.setAttribute("tabindex", "-1");
     if (retry) h1.focus();
