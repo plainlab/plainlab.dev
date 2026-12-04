@@ -16,7 +16,7 @@
 // (both worked examples fit this). The estimate covers the registration payment only, not later
 // annual renewals.
 
-import { addYears, daysBetween, type ISODate } from "./dates";
+import { addYears, daysBetween, type ISODate } from "../shared/dates";
 
 export const FEE_SOURCE_URL = "https://www.gov.uk/guidance/register-your-rental-property-service-guidance-for-landlords";
 export const ANNUAL_FEE_PENCE = 6500;

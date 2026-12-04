@@ -2,7 +2,7 @@
 // reminders 90, 30 and 7 days before; PlainLab sends no email.
 
 import { toCsv } from "../rra/csv";
-import type { ISODate } from "../rra/dates";
+import type { ISODate } from "../shared/dates";
 import { datesFor, sortProperties, statusFor, type DatedItem, type PropertyDates } from "./status";
 
 export interface ExportProperty extends PropertyDates { nation: "england" | "scotland"; council: string | null }

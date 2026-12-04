@@ -1,15 +1,16 @@
 // Short-lets sessions. Same design as the RRA app (random 256-bit cookie token, only its SHA-256 in
-// the database, a per-session CSRF token) and the same helpers, imported from src/rra. The tables live
+// the database, a per-session CSRF token) and the same helpers, from src/rra and src/shared. The tables live
 // in the short-lets database, so accounts are separate from RRA's; there is no agency here.
 
-import { randomToken, sha256Hex } from "../rra/crypto";
-import { getCookie } from "../rra/http";
+import { randomToken, sha256Hex } from "../shared/crypto";
+import { getCookie } from "../shared/http";
 import { SESSION_TTL_MS } from "../rra/auth";
 
+export { SESSION_TTL_MS, destroySession } from "../rra/auth";
 export {
-  ATTEMPT_WINDOW_MS, EMAIL_FAILURE_LIMIT, IP_FAILURE_LIMIT, SESSION_TTL_MS, SIGNUP_LIMIT,
-  attemptKey, clearAttempts, destroySession, pruneAttempts, releaseAttempts, reserveAttempt,
-} from "../rra/auth";
+  ATTEMPT_WINDOW_MS, IP_FAILURE_LIMIT, PAIR_FAILURE_LIMIT, SIGNUP_LIMIT,
+  attemptKey, clearAttempts, openSigninGate, pruneAttempts, releaseAttempts, reserveAttempt, signinSucceeded,
+} from "../shared/lockout";
 
 export const SESSION_COOKIE = "__Host-sl_sid";
 

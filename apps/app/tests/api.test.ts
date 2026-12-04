@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { handleApi, type Env } from "../src/rra/api";
-import { EMAIL_FAILURE_LIMIT, IP_FAILURE_LIMIT, SESSION_TTL_MS } from "../src/rra/auth";
+import { handleApi, testToday, type Env } from "../src/rra/api";
+import { SESSION_TTL_MS } from "../src/rra/auth";
+import { IP_FAILURE_LIMIT, PAIR_FAILURE_LIMIT } from "../src/shared/lockout";
 import { createD1 } from "./d1-sqlite.mjs";
 
 const BASE = "https://app.plainlab.dev";
@@ -84,22 +85,34 @@ describe("accounts", () => {
     const b = await call("/signin", { body: { email: "owner@acme.co.uk", password: "not the password" } });
     expect([a.status, a.data]).toEqual([b.status, b.data]);
   });
-  it("rate-limits sign-in per email after repeated failures, even with the right password", async () => {
+  it("rate-limits sign-in per (email, address) pair, not per email alone", async () => {
     await signup();
-    for (let i = 0; i < EMAIL_FAILURE_LIMIT; i++)
-      expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "nope nope nope" }, ip: `198.51.100.${i}` })).status).toBe(401);
-    expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "a long password" } })).status).toBe(429);
-    // 15 minutes later it works again.
-    expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "a long password" }, now: NOW + 15 * 60_000 + 1 })).status).toBe(200);
+    for (let i = 0; i < PAIR_FAILURE_LIMIT; i++)
+      expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "nope nope nope" }, ip: "198.51.100.7" })).status).toBe(401);
+    // That pair is locked, even with the right password...
+    expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "a long password" }, ip: "198.51.100.7" })).status).toBe(429);
+    // ...but the owner on another network still signs in: a stranger can't lock an account by its email.
+    expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "a long password" }, ip: "203.0.113.50" })).status).toBe(200);
+    // 15 minutes later the locked pair works again.
+    expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "a long password" }, ip: "198.51.100.7", now: NOW + 15 * 60_000 + 1 })).status).toBe(200);
   });
-  it("holds the sign-in limit under a burst of concurrent requests (QA M-1)", async () => {
+  it("holds the pair limit under a burst of 30 from one address, and the owner signs in from another (QA M-1)", async () => {
     await signup();
     const burst = await Promise.all(
-      Array.from({ length: 30 }, (_, i) => call("/signin", { body: { email: "owner@acme.co.uk", password: `wrong password ${i}` }, ip: `198.51.100.${i}` })),
+      Array.from({ length: 30 }, (_, i) => call("/signin", { body: { email: "owner@acme.co.uk", password: `wrong password ${i}` }, ip: "198.51.100.9" })),
     );
     const counts = burst.reduce<Record<number, number>>((m, r) => ({ ...m, [r.status]: (m[r.status] ?? 0) + 1 }), {});
-    expect(counts).toEqual({ 401: EMAIL_FAILURE_LIMIT, 429: 30 - EMAIL_FAILURE_LIMIT });
-    expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "a long password" } })).status).toBe(429);
+    expect(counts).toEqual({ 401: 5, 429: 25 });
+    expect(PAIR_FAILURE_LIMIT).toBe(5);
+    expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "a long password" }, ip: "198.51.100.9" })).status).toBe(429);
+    expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "a long password" }, ip: "198.51.100.10" })).status).toBe(200);
+  });
+  it("a right password clears that pair's failures", async () => {
+    await signup();
+    for (let i = 0; i < PAIR_FAILURE_LIMIT - 1; i++) await call("/signin", { body: { email: "owner@acme.co.uk", password: "nope nope nope" } });
+    expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "a long password" } })).status).toBe(200);
+    for (let i = 0; i < PAIR_FAILURE_LIMIT - 1; i++)
+      expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "nope nope nope" } })).status).toBe(401);
   });
   it("holds the per-IP limit under a burst, and a success gives its slots back", async () => {
     for (let i = 0; i < 3; i++) await signup(`u${i}@acme.co.uk`, `Agency ${i}`, `192.0.2.${i}`);
@@ -111,7 +124,7 @@ describe("accounts", () => {
     );
     expect(burst.filter((r) => r.status === 401)).toHaveLength(IP_FAILURE_LIMIT);
     expect(burst.filter((r) => r.status === 429)).toHaveLength(40 - IP_FAILURE_LIMIT);
-    // A request blocked by the IP limit leaves no slot on the email.
+    // A request blocked by the IP limit leaves no slot on the pair; another address is unaffected.
     expect((await call("/signin", { body: { email: "u1@acme.co.uk", password: "a long password" }, ip: "198.51.100.201" })).status).toBe(200);
   });
   it("holds the sign-up limit under a burst", async () => {
@@ -187,6 +200,9 @@ describe("landlords and properties", () => {
     const st = (body: unknown) => call(`/properties/${id}/status`, as(a, { body }));
     expect((await st({ status: "landlord_registered" })).status).toBe(200);
     expect((await st({ status: "property_registered" })).status).toBe(400);
+    const early = await st({ status: "property_registered", registered_on: "2026-12-01" }); // QA F5 repro
+    expect(early.status).toBe(400);
+    expect(early.data.errors).toEqual({ registered_on: "GOV.UK's register opens on 15 December 2026. Check the date." });
     expect((await st({ status: "property_registered", registered_on: "2027-02-01", property_number: "p-1111-2222", note: "Paid by landlord" })).data.property).toMatchObject({
       status: "property_registered", registered_on: "2027-02-01", property_number: "P-1111-2222", notes: "Paid by landlord",
     });
@@ -441,5 +457,16 @@ describe("routing", () => {
     expect(m.data.regions).toHaveLength(9);
     expect(m.data.councils).toHaveLength(154);
     expect(m.data.note).toMatch(/never stores your GOV.UK password/);
+  });
+});
+
+describe("test clock (local smoke only)", () => {
+  it("pins today only for localhost requests with a valid date", () => {
+    const env = { RRA_TEST_TODAY: "2027-03-18" } as Env;
+    expect(testToday(env, new URL("http://localhost:8789/rra/api/board"))).toBe("2027-03-18");
+    expect(testToday(env, new URL("http://127.0.0.1:8789/rra/api/board"))).toBe("2027-03-18");
+    expect(testToday(env, new URL("https://app.plainlab.dev/rra/api/board"))).toBeNull();
+    expect(testToday({ RRA_TEST_TODAY: "18/03/2027" } as Env, new URL("http://localhost/"))).toBeNull();
+    expect(testToday({} as Env, new URL("http://localhost/"))).toBeNull();
   });
 });

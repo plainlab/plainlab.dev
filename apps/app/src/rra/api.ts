@@ -3,23 +3,51 @@
 // another agency is answered exactly like a missing row (404).
 
 import { EMAIL_RE } from "../../../../server/waitlist";
+import { createSession, destroySession, getSession, SESSION_COOKIE, SESSION_TTL_MS, type Session } from "./auth";
 import {
-  attemptKey, clearAttempts, createSession, destroySession, getSession, pruneAttempts, releaseAttempts, reserveAttempt,
-  EMAIL_FAILURE_LIMIT, IP_FAILURE_LIMIT, SESSION_COOKIE, SESSION_TTL_MS, SIGNUP_LIMIT, type Session,
-} from "./auth";
+  attemptKey, openSigninGate, pruneAttempts, reserveAttempt, signinSucceeded, RESET_EMAIL_LIMIT, RESET_EMAIL_WINDOW_MS, RESET_IP_LIMIT, SIGNUP_LIMIT,
+} from "../shared/lockout";
+import {
+  billingBody, entitlement, handleWebhook, openPortal, overLimit, planRequired, RRA_BILLING, startCheckout, subscriptions, type Entitlement,
+} from "../shared/billing";
+import { appOrigin, isLocal, pinnedToday } from "../shared/local";
+import { dailyLimit, mailerFromEnv, sendWithBudget, textToHtml, type MailEnv, type Mailer } from "../shared/mail";
+import type { PolarEnv } from "../shared/polar";
+import { consumeResetToken, createResetToken, FORGOT_MESSAGE, RESET_INVALID_MESSAGE, resetEmail, validateNewPassword } from "../shared/reset";
 import { chaseList, computeBoard, filterBoard, firstRegistrations, isSortKey, sortBoard, totalFeePence, type BoardRow, type PropertyRow } from "./board";
-import { dummyHash, hashPassword, safeEqualString, verifyPassword } from "./crypto";
-import { addYears, isISODate, londonToday, parseUserDate, type ISODate } from "./dates";
+import { dummyHash, hashPassword, randomToken, safeEqualString, sha256Hex, verifyPassword } from "../shared/crypto";
+import { addYears, isISODate, londonToday, parseUserDate, type ISODate } from "../shared/dates";
 import { FEE_SOURCE_URL, formatPounds, proRatedFee } from "./fee";
 import { boardCsv, importTemplate, landlordDifferences, MAX_IMPORT_BYTES, parseImport, propertyKey, skippedRows } from "./importer";
 import { COUNCIL_SOURCE, COUNCILS, REGION_SOURCE, REGIONS } from "./regions";
-import { csvResponse, fail, HttpError, json, readCsv, readJson, sameOrigin, setCookie, UNSAFE_METHODS } from "./http";
-import { GOVUK_LINK_RE, isStatus, MSG, validateLandlord, validateNote, validateProperty, validateStatusFields, type Input, type Landlord } from "./validate";
+import { csvResponse, fail, HttpError, json, readCsv, readJson, sameOrigin, setCookie, UNSAFE_METHODS } from "../shared/http";
+import { GOVUK_LINK_RE, isStatus, MSG, REGISTER_OPENS, validateLandlord, validateNote, validateProperty, validateStatusFields, type Input, type Landlord } from "./validate";
 
-export interface Env {
+export interface Env extends MailEnv, PolarEnv {
   RRA_DB: D1Database;
+  /** Origin used in emailed links, e.g. https://app.plainlab.dev (defaults to the request's origin). */
+  APP_URL?: string;
+  /** Secret of the Polar webhook endpoint pointing at /rra/api/billing/webhook. */
+  POLAR_WEBHOOK_SECRET_RRA?: string;
+  POLAR_PRODUCT_RRA_150?: string;
+  POLAR_PRODUCT_RRA_600?: string;
   /** Extra origins allowed to call the API (comma-separated); the request's own origin is always allowed. */
   ALLOWED_ORIGINS?: string;
+  /**
+   * Local testing only: pins "today" (YYYY-MM-DD) so the smoke test can run dates after GOV.UK's
+   * register opens. Ignored unless the request is to localhost, so it can't change a deployed app.
+   */
+  RRA_TEST_TODAY?: string;
+}
+
+/** The pinned test date, when set and the request is local; otherwise null. */
+export const testToday = (env: Env, url: URL): ISODate | null => pinnedToday(env.RRA_TEST_TODAY, url);
+
+export interface ApiOptions {
+  /** Mail sender; defaults to Resend when RESEND_API_KEY is set (tests pass a FakeMailer). */
+  mailer?: Mailer;
+  /** Runs work after the response (the Pages Function passes context.waitUntil); without it the work is awaited. */
+  waitUntil?: (p: Promise<unknown>) => void;
 }
 
 export const API_PREFIX = "/rra/api";
@@ -33,36 +61,57 @@ interface Ctx {
   today: ISODate;
   url: URL;
   ip: string;
+  mailer: Mailer;
+  defer: (p: Promise<unknown>) => Promise<void>;
 }
 
 const iso = (now: number) => new Date(now).toISOString();
 
-export async function handleApi(request: Request, env: Env, now = Date.now()): Promise<Response> {
+export async function handleApi(request: Request, env: Env, now = Date.now(), opts: ApiOptions = {}): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.startsWith(API_PREFIX) ? url.pathname.slice(API_PREFIX.length).replace(/\/+$/, "") || "/" : null;
   if (path === null) return fail(404, "not_found");
   const method = request.method.toUpperCase();
-  const ctx: Ctx = { request, env, db: env.RRA_DB, now, today: londonToday(now), url, ip: request.headers.get("cf-connecting-ip") ?? "unknown" };
+  const ctx: Ctx = {
+    request, env, db: env.RRA_DB, now, today: testToday(env, url) ?? londonToday(now), url, ip: request.headers.get("cf-connecting-ip") ?? "unknown",
+    mailer: opts.mailer ?? mailerFromEnv(env, isLocal(url)),
+    defer: async (p) => {
+      if (opts.waitUntil) opts.waitUntil(p);
+      else await p;
+    },
+  };
   try {
+    // Called by Polar and by mail clients (one-click unsubscribe), so not same-origin: the webhook
+    // checks its signature, and unsubscribe needs the account's random token and can only turn emails off.
+    if (path === "/billing/webhook") return method === "POST" ? await webhook(ctx) : notAllowed("POST");
+    if (path === "/unsubscribe") return method === "POST" ? await unsubscribe(ctx) : notAllowed("POST");
+
     if (UNSAFE_METHODS.has(method) && !sameOrigin(request, env.ALLOWED_ORIGINS)) return fail(403, "origin");
 
     // Routes that work signed out.
     if (path === "/signup") return method === "POST" ? await signup(ctx) : notAllowed("POST");
     if (path === "/signin") return method === "POST" ? await signin(ctx) : notAllowed("POST");
     if (path === "/meta") return method === "GET" ? meta() : notAllowed("GET");
+    if (path === "/password/forgot") return method === "POST" ? await forgotPassword(ctx) : notAllowed("POST");
+    if (path === "/password/reset") return method === "POST" ? await resetPassword(ctx) : notAllowed("POST");
 
     const session = await getSession(ctx.db, request, now);
     if (path === "/session") {
       if (method !== "GET") return notAllowed("GET");
       if (!session) return json(200, { ok: true, signed_in: false });
-      const chase_count = (await activeBoard(ctx, session, ctx.today)).filter((r) => r.chase.length).length;
-      return json(200, { ok: true, signed_in: true, ...sessionBody(session), chase_count });
+      const active = await activeBoard(ctx, session, ctx.today);
+      const chase_count = active.filter((r) => r.chase.length).length;
+      const plan = await plan_(ctx, session);
+      return json(200, { ok: true, signed_in: true, ...sessionBody(session), chase_count, billing: billingBody(RRA_BILLING, ctx.env, plan.entitlement, plan.used) });
     }
     if (!session) return fail(401, "signed_out");
     if (UNSAFE_METHODS.has(method) && !safeEqualString(request.headers.get("x-csrf-token") ?? "", session.csrf)) return fail(403, "csrf");
 
     if (path === "/signout") return method === "POST" ? await signout(ctx, session) : notAllowed("POST");
-    if (path === "/account") return method === "GET" ? account(session) : method === "PATCH" ? await updateAccount(ctx, session) : notAllowed("GET, PATCH");
+    if (path === "/account") return method === "GET" ? await account(ctx, session) : method === "PATCH" ? await updateAccount(ctx, session) : notAllowed("GET, PATCH");
+    if (path === "/billing") return method === "GET" ? await billing(ctx, session) : notAllowed("GET");
+    if (path === "/billing/checkout") return method === "POST" ? await checkout(ctx, session) : notAllowed("POST");
+    if (path === "/billing/portal") return method === "POST" ? await openPortal(ctx.env, ctx.db, session.agencyId, `${appOrigin(ctx.env.APP_URL, ctx.url)}/rra/account`) : notAllowed("POST");
     if (path === "/fee") return method === "GET" ? await feeEstimate(ctx, session) : notAllowed("GET");
     if (path === "/landlords") return method === "GET" ? await listLandlords(ctx, session) : method === "POST" ? await createLandlord(ctx, session) : notAllowed("GET, POST");
     let m = /^\/landlords\/(\d{1,12})$/.exec(path);
@@ -141,7 +190,10 @@ async function signup(ctx: Ctx): Promise<Response> {
 
   if (await ctx.db.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first()) return fail(409, "email_taken", { errors: { email: TAKEN } });
   const hash = await hashPassword(password);
-  const agency = await ctx.db.prepare("INSERT INTO agencies (name, created_at) VALUES (?, ?)").bind(agencyName, iso(ctx.now)).run();
+  const agency = await ctx.db
+    .prepare("INSERT INTO agencies (name, created_at, trial_started_on, unsubscribe_token) VALUES (?, ?, ?, ?)")
+    .bind(agencyName, iso(ctx.now), ctx.today, (await sha256Hex(randomToken())).slice(0, 32))
+    .run();
   const agencyId = Number(agency.meta.last_row_id);
   let userId: number;
   try {
@@ -162,18 +214,9 @@ const TAKEN = "An account with this email already exists. Sign in instead.";
 async function signin(ctx: Ctx): Promise<Response> {
   const { email, password } = credentials(await readJson(ctx.request));
   if (!email || !password || password.length > 256) return fail(401, "invalid_credentials");
-  const emailKey = await attemptKey("email", email);
-  const ipKey = await attemptKey("ip", ctx.ip);
-  // Every attempt takes a slot before the password is checked, so a burst of concurrent requests
-  // gets at most EMAIL_FAILURE_LIMIT password checks per email (and IP_FAILURE_LIMIT per IP).
-  // A failed attempt keeps its slots; a successful one gives them back.
-  await pruneAttempts(ctx.db, ctx.now);
-  const emailSlot = await reserveAttempt(ctx.db, emailKey, EMAIL_FAILURE_LIMIT, ctx.now);
-  const ipSlot = emailSlot === null ? null : await reserveAttempt(ctx.db, ipKey, IP_FAILURE_LIMIT, ctx.now);
-  if (emailSlot === null || ipSlot === null) {
-    if (emailSlot !== null) await releaseAttempts(ctx.db, [emailSlot]);
-    return fail(429, "rate_limited", {}, { "retry-after": "900" });
-  }
+  // Failures count per (email, network address) pair, with a cap per address; see shared/lockout.
+  const gate = await openSigninGate(ctx.db, email, ctx.ip, ctx.now);
+  if (!gate.ok) return fail(429, "rate_limited", {}, { "retry-after": "900" });
 
   const user = await ctx.db
     .prepare("SELECT u.id, u.agency_id, u.password_hash, a.name AS agency_name, a.chaser_email FROM users u JOIN agencies a ON a.id = u.agency_id WHERE u.email = ?")
@@ -182,17 +225,31 @@ async function signin(ctx: Ctx): Promise<Response> {
   // Unknown emails still pay for one PBKDF2 run so response times don't reveal which emails exist.
   const ok = await verifyPassword(password, user?.password_hash ?? (await dummyHash()));
   if (!user || !ok) return fail(401, "invalid_credentials");
-  await clearAttempts(ctx.db, emailKey);
-  await releaseAttempts(ctx.db, [ipSlot]);
+  await signinSucceeded(ctx.db, gate);
   const { token, csrf } = await createSession(ctx.db, user.id, user.agency_id, ctx.now);
   return json(200, { ok: true, csrf, user: { email }, agency: { name: user.agency_name, chaser_email: user.chaser_email }, note: PRIVACY_NOTE }, { "set-cookie": sessionCookie(token) });
 }
 
-const account = (s: Session) => json(200, { ok: true, user: { email: s.email }, agency: { name: s.agencyName, chaser_email: s.chaserEmail } });
+async function reminderSetting(ctx: Ctx, s: Session): Promise<boolean> {
+  const row = await ctx.db.prepare("SELECT reminders FROM agencies WHERE id = ?").bind(s.agencyId).first<{ reminders: number }>();
+  return row?.reminders === 1;
+}
 
-/** Agency name and the email quoted in chaser messages. The sign-in email is not editable here. */
+async function account(ctx: Ctx, s: Session): Promise<Response> {
+  return json(200, { ok: true, user: { email: s.email }, agency: { name: s.agencyName, chaser_email: s.chaserEmail }, reminders: await reminderSetting(ctx, s) });
+}
+
+/**
+ * Agency name and the email quoted in chaser messages, and/or `reminders` (true/false: the reminder
+ * emails' off switch). The sign-in email is not editable here.
+ */
 async function updateAccount(ctx: Ctx, s: Session): Promise<Response> {
   const body = await readJson(ctx.request);
+  if (body.reminders !== undefined) {
+    if (typeof body.reminders !== "boolean") return invalid({ reminders: "Choose on or off." });
+    await ctx.db.prepare("UPDATE agencies SET reminders = ? WHERE id = ?").bind(body.reminders ? 1 : 0, s.agencyId).run();
+    if (body.agency_name === undefined && body.chaser_email === undefined) return account(ctx, s);
+  }
   const name = typeof body.agency_name === "string" ? body.agency_name.replace(/\s+/g, " ").trim() : s.agencyName;
   const chaser = typeof body.chaser_email === "string" ? body.chaser_email.trim().toLowerCase() : s.chaserEmail ?? "";
   const errors: Record<string, string> = {};
@@ -203,12 +260,101 @@ async function updateAccount(ctx: Ctx, s: Session): Promise<Response> {
   else if (chaser.length > 254 || !EMAIL_RE.test(chaser)) errors.chaser_email = MSG.email;
   if (Object.keys(errors).length) return invalid(errors);
   await ctx.db.prepare("UPDATE agencies SET name = ?, chaser_email = ? WHERE id = ?").bind(name, chaser, s.agencyId).run();
-  return json(200, { ok: true, user: { email: s.email }, agency: { name, chaser_email: chaser } });
+  return json(200, { ok: true, user: { email: s.email }, agency: { name, chaser_email: chaser }, reminders: await reminderSetting(ctx, s) });
 }
 
 async function signout(ctx: Ctx, s: Session): Promise<Response> {
   await destroySession(ctx.db, s.tokenHash);
   return json(200, { ok: true }, { "set-cookie": setCookie(SESSION_COOKIE, "", 0) });
+}
+
+// ---------- password reset ----------
+
+/**
+ * Always the same 200 (for well-formed emails), whether or not an account uses the address; the
+ * lookup and the email happen after the response, so timing doesn't tell either.
+ */
+async function forgotPassword(ctx: Ctx): Promise<Response> {
+  const body = await readJson(ctx.request);
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  if (!email || email.length > 254 || !EMAIL_RE.test(email)) return invalid({ email: MSG.email });
+  await pruneAttempts(ctx.db, ctx.now);
+  if ((await reserveAttempt(ctx.db, await attemptKey("reset-ip", ctx.ip), RESET_IP_LIMIT, ctx.now)) === null) return fail(429, "rate_limited", {}, { "retry-after": "900" });
+  await ctx.defer(sendResetEmail(ctx, email));
+  return json(200, { ok: true, message: FORGOT_MESSAGE });
+}
+
+async function sendResetEmail(ctx: Ctx, email: string): Promise<void> {
+  try {
+    const user = await ctx.db.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: number }>();
+    if (!user) return;
+    if ((await reserveAttempt(ctx.db, await attemptKey("reset-email", email), RESET_EMAIL_LIMIT, ctx.now, RESET_EMAIL_WINDOW_MS)) === null) return;
+    const token = await createResetToken(ctx.db, user.id, ctx.now);
+    const { subject, text } = resetEmail("RRA Register Tracker", `${appOrigin(ctx.env.APP_URL, ctx.url)}/rra/reset#token=${token}`);
+    await sendWithBudget(ctx.db, ctx.mailer, { to: email, subject, text, html: textToHtml(text), kind: "password_reset" }, { now: ctx.now, limit: dailyLimit(ctx.env), priority: "reset" });
+  } catch (e) {
+    console.error("password reset email failed", String(e).slice(0, 200));
+  }
+}
+
+/** Sets a new password with a reset token, signs out every other session and signs this browser in. */
+async function resetPassword(ctx: Ctx): Promise<Response> {
+  const body = await readJson(ctx.request);
+  const problem = validateNewPassword(body.password);
+  if (problem) return invalid({ password: problem });
+  const userId = await consumeResetToken(ctx.db, typeof body.token === "string" ? body.token : "", ctx.now);
+  if (userId === null) return fail(400, "invalid_token", { message: RESET_INVALID_MESSAGE });
+  const user = await ctx.db
+    .prepare("SELECT u.id, u.agency_id, u.email, a.name AS agency_name, a.chaser_email FROM users u JOIN agencies a ON a.id = u.agency_id WHERE u.id = ?")
+    .bind(userId)
+    .first<{ id: number; agency_id: number; email: string; agency_name: string; chaser_email: string | null }>();
+  if (!user) return fail(400, "invalid_token", { message: RESET_INVALID_MESSAGE });
+  await ctx.db.batch([
+    ctx.db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(await hashPassword(body.password as string), user.id),
+    ctx.db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
+    ctx.db.prepare("DELETE FROM password_resets WHERE user_id = ?").bind(user.id),
+  ]);
+  const { token, csrf } = await createSession(ctx.db, user.id, user.agency_id, ctx.now);
+  return json(200, { ok: true, csrf, user: { email: user.email }, agency: { name: user.agency_name, chaser_email: user.chaser_email }, note: PRIVACY_NOTE }, { "set-cookie": sessionCookie(token) });
+}
+
+// ---------- plans, billing and reminder emails ----------
+
+/** Polar limits are in active properties; archived ones don't count. Limit for SQL: no limit = a huge number. */
+const sqlLimit = (e: Entitlement) => e.limit ?? 1_000_000_000;
+const ACTIVE_COUNT = "(SELECT COUNT(*) FROM properties WHERE agency_id = ? AND archived_at IS NULL)";
+
+async function plan_(ctx: Ctx, s: Session): Promise<{ entitlement: Entitlement; used: number }> {
+  const a = await ctx.db
+    .prepare(`SELECT trial_started_on, ${ACTIVE_COUNT} AS used FROM agencies WHERE id = ?`)
+    .bind(s.agencyId, s.agencyId)
+    .first<{ trial_started_on: string | null; used: number }>();
+  const started = a?.trial_started_on ?? ctx.today;
+  return { entitlement: entitlement(RRA_BILLING, ctx.env, started, ctx.today, await subscriptions(ctx.db, s.agencyId)), used: Number(a?.used ?? 0) };
+}
+
+async function billing(ctx: Ctx, s: Session): Promise<Response> {
+  const { entitlement: e, used } = await plan_(ctx, s);
+  const hasCustomer = !!(await ctx.db.prepare("SELECT 1 FROM subscriptions WHERE account_id = ? AND customer_id != '' LIMIT 1").bind(s.agencyId).first());
+  return json(200, { ok: true, ...billingBody(RRA_BILLING, ctx.env, e, used), portal: hasCustomer });
+}
+
+async function checkout(ctx: Ctx, s: Session): Promise<Response> {
+  const body = await readJson(ctx.request);
+  return startCheckout(RRA_BILLING, ctx.env, ctx.db, { id: s.agencyId, email: s.email }, body.plan, appOrigin(ctx.env.APP_URL, ctx.url));
+}
+
+async function webhook(ctx: Ctx): Promise<Response> {
+  return handleWebhook(RRA_BILLING, ctx.db, ctx.env.POLAR_WEBHOOK_SECRET_RRA, ctx.request, ctx.now, async (id) =>
+    !!(await ctx.db.prepare("SELECT 1 FROM agencies WHERE id = ?").bind(id).first()),
+  );
+}
+
+/** One-click unsubscribe (RFC 8058) from a reminder email: `?t=<token>`. Same answer for any token. */
+async function unsubscribe(ctx: Ctx): Promise<Response> {
+  const t = ctx.url.searchParams.get("t") ?? "";
+  if (/^[0-9a-f]{32}$/.test(t)) await ctx.db.prepare("UPDATE agencies SET reminders = 0 WHERE unsubscribe_token = ?").bind(t).run();
+  return json(200, { ok: true, message: "Reminder emails are off. You can turn them back on from Account." });
 }
 
 // ---------- landlords ----------
@@ -260,7 +406,7 @@ async function getLandlord(ctx: Ctx, s: Session, id: number): Promise<Response> 
   const landlord = await findLandlord(ctx, s, id);
   const board = (await fullBoard(ctx, s, ctx.today)).filter((r) => r.landlord_id === id);
   const properties = board.filter((r) => !r.archived_at).sort((a, b) => a.address.localeCompare(b.address, "en-GB"));
-  return json(200, { ok: true, landlord: { ...landlord, renewal_date: board[0]?.renewal_date ?? null }, properties, archived_count: board.length - properties.length });
+  return json(200, { ok: true, as_of: ctx.today, landlord: { ...landlord, renewal_date: board[0]?.renewal_date ?? null }, properties, archived_count: board.length - properties.length });
 }
 
 async function updateLandlord(ctx: Ctx, s: Session, id: number): Promise<Response> {
@@ -356,6 +502,8 @@ async function listProperties(ctx: Ctx, s: Session): Promise<Response> {
  */
 async function createProperty(ctx: Ctx, s: Session): Promise<Response> {
   const body = await readJson(ctx.request);
+  const { entitlement: plan, used } = await plan_(ctx, s);
+  if (overLimit(plan, used)) return planRequired(RRA_BILLING, ctx.env, plan, used);
   const errors: Record<string, string> = {};
   let landlordId: number | null = null;
   let newLandlord: Landlord | null = null;
@@ -389,11 +537,17 @@ async function createProperty(ctx: Ctx, s: Session): Promise<Response> {
       throw e;
     }
   }
+  // The limit is checked again inside the INSERT, so concurrent adds can't pass it together.
   const r = await ctx.db
     .prepare(`INSERT INTO properties (agency_id, landlord_id, address, postcode, council, region, let_status, status, registered_on,
-                record_completed_on, property_number, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(s.agencyId, landlordId, p.address, p.postcode, p.council, p.region, p.let_status, p.status, p.registered_on, p.record_completed_on, p.property_number, p.notes, iso(ctx.now), iso(ctx.now))
+                record_completed_on, property_number, notes, created_at, updated_at)
+              SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${ACTIVE_COUNT} < ?`)
+    .bind(s.agencyId, landlordId, p.address, p.postcode, p.council, p.region, p.let_status, p.status, p.registered_on, p.record_completed_on, p.property_number, p.notes, iso(ctx.now), iso(ctx.now), s.agencyId, sqlLimit(plan))
     .run();
+  if (!r.meta.changes) {
+    if (newLandlord) await ctx.db.prepare("DELETE FROM landlords WHERE id = ? AND agency_id = ?").bind(landlordId, s.agencyId).run();
+    return planRequired(RRA_BILLING, ctx.env, plan, used);
+  }
   const id = Number(r.meta.last_row_id);
   await logStatus(ctx, s, id, null, p.status);
   return json(201, { ok: true, property: await findProperty(ctx, s, id) });
@@ -415,7 +569,7 @@ async function feeEstimate(ctx: Ctx, s: Session): Promise<Response> {
   const q = ctx.url.searchParams;
   const date = parseUserDate(q.get("registered_on") ?? "");
   if (!date) return invalid({ registered_on: "Enter a real date, like 15/12/2026." });
-  if (date < "2026-12-15") return invalid({ registered_on: "Enter a date on or after 15 Dec 2026." });
+  if (date < REGISTER_OPENS) return invalid({ registered_on: "Enter a date on or after 15 Dec 2026." });
   let first: ISODate = date;
   const pid = q.get("property_id");
   if (pid && /^\d{1,12}$/.test(pid)) {
@@ -463,7 +617,14 @@ async function setArchived(ctx: Ctx, s: Session, id: number, archive: boolean): 
     if (!current.archived_at) return fail(409, "not_archived", { message: "This property is not archived." });
     const dup = await duplicateOf(ctx, s, current.address, current.postcode, id);
     if (dup) return invalid({ address: "Another property with this address and postcode is on your board, so this one can't be restored." });
-    await ctx.db.prepare("UPDATE properties SET archived_at = NULL WHERE id = ? AND agency_id = ?").bind(id, s.agencyId).run();
+    // Restoring adds an active property, so it counts against the plan.
+    const { entitlement: plan, used } = await plan_(ctx, s);
+    if (overLimit(plan, used)) return planRequired(RRA_BILLING, ctx.env, plan, used);
+    const r = await ctx.db
+      .prepare(`UPDATE properties SET archived_at = NULL WHERE id = ? AND agency_id = ? AND ${ACTIVE_COUNT} < ?`)
+      .bind(id, s.agencyId, s.agencyId, sqlLimit(plan))
+      .run();
+    if (!r.meta.changes) return planRequired(RRA_BILLING, ctx.env, plan, used);
   }
   return json(200, { ok: true, property: await findProperty(ctx, s, id) });
 }
@@ -614,6 +775,9 @@ async function importCsv(ctx: Ctx, s: Session): Promise<Response> {
     }
   }
   warnings.sort((a, b) => a.row - b.row);
+  // Past the plan's limit the whole import is refused (nothing half-imported); a dry run says so first.
+  const { entitlement: plan, used } = await plan_(ctx, s);
+  const room = plan.limit === null ? null : Math.max(0, plan.limit - used);
   const summary = {
     total,
     ready: rows.length,
@@ -622,8 +786,13 @@ async function importCsv(ctx: Ctx, s: Session): Promise<Response> {
     matched_landlords: emails.filter((e) => known.has(e)).length,
     errors,
     warnings,
+    plan_room: room,
+    needs_plan: overLimit(plan, used, rows.length),
   };
   if (ctx.url.searchParams.get("dry_run") === "1" || !rows.length) return json(200, { ok: true, dry_run: ctx.url.searchParams.get("dry_run") === "1", imported: 0, ...summary });
+  if (summary.needs_plan)
+    return planRequired(RRA_BILLING, ctx.env, plan, used,
+      `This file has ${rows.length} properties ready to import, and your ${plan.phase === "paid" ? "plan" : "free plan"} has room for ${room} more. Choose a plan to import them all. Nothing was imported.`);
 
   const db = ctx.db;
   const now = iso(ctx.now);
@@ -637,15 +806,17 @@ async function importCsv(ctx: Ctx, s: Session): Promise<Response> {
     );
   for (const { landlord, property: p } of rows) {
     stmts.push(
+      // Each insert re-checks the limit, so a concurrent add can't push an import past it.
       db.prepare(`INSERT INTO properties (agency_id, landlord_id, address, postcode, council, region, let_status, status, registered_on,
                     record_completed_on, property_number, notes, created_at, updated_at)
-                  VALUES (?, (SELECT id FROM landlords WHERE agency_id = ? AND email = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .bind(s.agencyId, s.agencyId, landlord.email, p.address, p.postcode, p.council, p.region, p.let_status, p.status, p.registered_on, p.record_completed_on, p.property_number, p.notes, now, now),
-      db.prepare("INSERT INTO status_changes (agency_id, property_id, from_status, to_status, changed_by, changed_at) VALUES (?, last_insert_rowid(), NULL, ?, ?, ?)")
+                  SELECT ?, (SELECT id FROM landlords WHERE agency_id = ? AND email = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${ACTIVE_COUNT} < ?`)
+        .bind(s.agencyId, s.agencyId, landlord.email, p.address, p.postcode, p.council, p.region, p.let_status, p.status, p.registered_on, p.record_completed_on, p.property_number, p.notes, now, now, s.agencyId, sqlLimit(plan)),
+      db.prepare("INSERT INTO status_changes (agency_id, property_id, from_status, to_status, changed_by, changed_at) SELECT ?, last_insert_rowid(), NULL, ?, ?, ? WHERE changes() > 0")
         .bind(s.agencyId, p.status, s.userId, now),
     );
   }
   // One batch = one transaction in D1: the ready rows are saved together or not at all.
-  await db.batch(stmts);
-  return json(200, { ok: true, dry_run: false, imported: rows.length, ...summary });
+  const results = await db.batch(stmts);
+  const imported = results.slice(firstRow.size).filter((_, i) => i % 2 === 0).reduce((n, r) => n + Number(r.meta?.changes ?? 0), 0);
+  return json(200, { ok: true, dry_run: false, imported, ...summary });
 }

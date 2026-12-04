@@ -2,12 +2,12 @@
 // Every query that touches host data filters on the signed-in user's id; another account's row is
 // answered exactly like a missing one (404).
 
-import { dummyHash, hashPassword, safeEqualString, verifyPassword } from "../rra/crypto";
-import { londonToday, type ISODate } from "../rra/dates";
-import { fail, HttpError, json, readJson, sameOrigin, setCookie, UNSAFE_METHODS } from "../rra/http";
+import { dummyHash, hashPassword, safeEqualString, verifyPassword } from "../shared/crypto";
+import { londonToday, type ISODate } from "../shared/dates";
+import { fail, HttpError, json, readJson, sameOrigin, setCookie, UNSAFE_METHODS } from "../shared/http";
 import {
-  attemptKey, clearAttempts, createSession, destroySession, getSession, pruneAttempts, releaseAttempts, reserveAttempt,
-  EMAIL_FAILURE_LIMIT, IP_FAILURE_LIMIT, SESSION_COOKIE, SESSION_TTL_MS, SIGNUP_LIMIT, type Session,
+  attemptKey, createSession, destroySession, getSession, openSigninGate, pruneAttempts, reserveAttempt, signinSucceeded,
+  SESSION_COOKIE, SESSION_TTL_MS, SIGNUP_LIMIT, type Session,
 } from "./auth";
 import { councilCard, type CouncilRow } from "./council";
 import { buildCsv, buildIcs, exportFilename, nationName, type ExportProperty } from "./exports";
@@ -139,25 +139,17 @@ async function signin(ctx: Ctx): Promise<Response> {
   const body = await readJson(ctx.request);
   const { email, password, errors } = validateCredentials(body, "signin");
   if (errors.email === "Enter your email address." || errors.password === "Enter your password.") return invalid(errors);
-  const emailKey = await attemptKey("email", email);
-  const ipKey = await attemptKey("ip", ctx.ip);
-  // Same order as RRA: every attempt takes an email slot, then an IP slot, before the password is
-  // checked, so concurrent requests get at most EMAIL_FAILURE_LIMIT password checks per email (and
-  // IP_FAILURE_LIMIT per IP). A failed attempt keeps its slots; a successful one gives them back.
-  await pruneAttempts(ctx.db, ctx.now);
-  const emailSlot = await reserveAttempt(ctx.db, emailKey, EMAIL_FAILURE_LIMIT, ctx.now);
-  const ipSlot = emailSlot === null ? null : await reserveAttempt(ctx.db, ipKey, IP_FAILURE_LIMIT, ctx.now);
-  if (emailSlot === null || ipSlot === null) {
-    if (emailSlot !== null) await releaseAttempts(ctx.db, [emailSlot]);
-    return fail(429, "rate_limited", { message: RATE_LIMITED }, { "retry-after": "900" });
-  }
+  // Same gate as RRA (shared/lockout): failures count per (email, network address) pair, with a cap
+  // per address, and the slots are taken before the password is checked. There is no email-only lock,
+  // so someone guessing from one address can't lock the owner out everywhere.
+  const gate = await openSigninGate(ctx.db, email, ctx.ip, ctx.now);
+  if (!gate.ok) return fail(429, "rate_limited", { message: RATE_LIMITED }, { "retry-after": "900" });
 
   const user = Object.keys(errors).length ? null : await ctx.db.prepare("SELECT id, password_hash FROM users WHERE email = ?").bind(email).first<{ id: number; password_hash: string }>();
   // Unknown emails still pay for one PBKDF2 run so response times don't reveal which emails exist.
   const ok = await verifyPassword(password, user?.password_hash ?? (await dummyHash()));
   if (!user || !ok) return fail(401, "invalid_credentials", { message: BAD_SIGNIN });
-  await clearAttempts(ctx.db, emailKey);
-  await releaseAttempts(ctx.db, [ipSlot]);
+  await signinSucceeded(ctx.db, gate);
   const { token, csrf } = await createSession(ctx.db, user.id, ctx.now);
   return json(200, { ok: true, csrf, user: { email } }, { "set-cookie": sessionCookie(token) });
 }

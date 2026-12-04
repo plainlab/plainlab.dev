@@ -78,6 +78,16 @@ describe("validateStatusFields", () => {
     expect(validateStatusFields({ status: "property_registered", registered_on: "2027-01-21" }, TODAY).ok).toBe(false);
     expect(validateStatusFields({ status: "registered" }, TODAY).ok).toBe(false);
   });
+  it("rejects a registered date before GOV.UK's register opens on 15 December 2026 (QA F5)", () => {
+    for (const d of ["01/12/2026", "2026-12-14"]) {
+      expect(validateStatusFields({ status: "property_registered", registered_on: d }, TODAY)).toEqual({
+        ok: false,
+        errors: { registered_on: "GOV.UK's register opens on 15 December 2026. Check the date." },
+      });
+    }
+    expect(validateStatusFields({ status: "property_registered", registered_on: "2026-12-15" }, TODAY).ok).toBe(true);
+    expect(validateProperty({ address: "1 A Road", postcode: "B1 1AA", council: "Birmingham", let_status: "let", status: "property_registered", registered_on: "2026-12-01" }, TODAY).ok).toBe(false);
+  });
   it("drops later-step fields when the status is an earlier step", () => {
     expect(validateStatusFields({ status: "agent_link_received", registered_on: "2027-01-10", property_number: "P-1234-5678", record_completed_on: "2027-01-12" }, TODAY)).toEqual({
       ok: true,

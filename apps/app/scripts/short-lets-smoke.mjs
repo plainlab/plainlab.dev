@@ -25,7 +25,7 @@ const port = await new Promise((res) => { const s = net.createServer().listen(0,
 const BASE = `http://localhost:${port}`;
 
 for (const db of ["rra_app", "shortlets_app"]) execFileSync(wrangler, ["d1", "migrations", "apply", db, "--local", "--persist-to", state], { cwd: app, stdio: "ignore" });
-const server = spawn(wrangler, ["pages", "dev", "public", "--port", String(port), "--persist-to", state], { cwd: app, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+const server = spawn(wrangler, ["pages", "dev", "dist", "--port", String(port), "--persist-to", state], { cwd: app, detached: true, stdio: ["ignore", "pipe", "pipe"] });
 let log = "";
 server.stdout.on("data", (d) => (log += d));
 server.stderr.on("data", (d) => (log += d));

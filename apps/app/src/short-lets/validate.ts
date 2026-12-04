@@ -1,7 +1,7 @@
 // Input validation for the short-lets API. Messages are the ones in the design's flows.md.
 
 import { EMAIL_RE } from "../../../../server/waitlist";
-import { isISODate } from "../rra/dates";
+import { isISODate } from "../shared/dates";
 import type { LicenceRow } from "./status";
 
 export type Input = Record<string, unknown>;

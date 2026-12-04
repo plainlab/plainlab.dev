@@ -1,7 +1,7 @@
 // Date status for licence and certificate dates the host typed in. Nothing here works out an expiry
 // date: every date comes from the host. Words and an icon key go with every status (never colour alone).
 
-import { daysBetween, isISODate, type ISODate } from "../rra/dates";
+import { daysBetween, isISODate, type ISODate } from "../shared/dates";
 
 export const DUE_WINDOW_DAYS = 90;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

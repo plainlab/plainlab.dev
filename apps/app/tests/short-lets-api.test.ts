@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { BAD_SIGNIN, handleApi, SIGNUP_REFUSED, type Env } from "../src/short-lets/api";
-import { EMAIL_FAILURE_LIMIT, IP_FAILURE_LIMIT, SESSION_TTL_MS, SIGNUP_LIMIT } from "../src/short-lets/auth";
+import { IP_FAILURE_LIMIT, PAIR_FAILURE_LIMIT, SESSION_TTL_MS, SIGNUP_LIMIT } from "../src/short-lets/auth";
 import { createD1 } from "./d1-sqlite.mjs";
 
 const BASE = "https://app.plainlab.dev";
@@ -91,24 +91,32 @@ describe("accounts", () => {
     const b = await call("/signin", { body: { email: "host@example.com", password: "not the password" } });
     expect([a.status, a.data]).toEqual([b.status, b.data]);
   });
-  it("rate-limits sign-in per email and sign-up per IP", async () => {
+  it("rate-limits sign-in per (email, IP) pair and sign-up per IP", async () => {
     await signup();
-    for (let i = 0; i < EMAIL_FAILURE_LIMIT; i++)
-      expect((await call("/signin", { body: { email: "host@example.com", password: "nope nope" }, ip: `198.51.100.${i}` })).status).toBe(401);
-    expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" } })).status).toBe(429);
-    expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" }, now: NOW + 15 * 60_000 + 1 })).status).toBe(200);
+    for (let i = 0; i < PAIR_FAILURE_LIMIT; i++)
+      expect((await call("/signin", { body: { email: "host@example.com", password: "nope nope" }, ip: "198.51.100.7" })).status).toBe(401);
+    // That pair is locked, even with the right password...
+    expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" }, ip: "198.51.100.7" })).status).toBe(429);
+    // ...but the owner on another network still signs in: there is no email-only lock.
+    expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" }, ip: "203.0.113.50" })).status).toBe(200);
+    expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" }, ip: "198.51.100.7", now: NOW + 15 * 60_000 + 1 })).status).toBe(200);
+    // Failures spread over many addresses don't add up to a lock on the email.
+    for (let i = 0; i < 8; i++)
+      expect((await call("/signin", { body: { email: "host@example.com", password: "nope nope" }, ip: `198.51.100.${20 + i}` })).status).toBe(401);
+    expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" }, ip: "198.51.100.20" })).status).toBe(200);
     for (let i = 0; i < 5; i++) await signup(`u${i}@example.com`, "192.0.2.9");
     expect((await call("/signup", { body: { email: "u9@example.com", password: "a good password" }, ip: "192.0.2.9" })).status).toBe(429);
   });
-  it("holds the sign-in limit under a burst of 30 concurrent wrong passwords", async () => {
+  it("holds the pair limit under a burst of 30 from one address, and the owner signs in from another", async () => {
     await signup();
     const burst = await Promise.all(
-      Array.from({ length: 30 }, (_, i) => call("/signin", { body: { email: "host@example.com", password: `wrong password ${i}` }, ip: `198.51.100.${i}` })),
+      Array.from({ length: 30 }, (_, i) => call("/signin", { body: { email: "host@example.com", password: `wrong password ${i}` }, ip: "198.51.100.9" })),
     );
     const counts = burst.reduce<Record<number, number>>((m, r) => ({ ...m, [r.status]: (m[r.status] ?? 0) + 1 }), {});
-    expect(counts).toEqual({ 401: EMAIL_FAILURE_LIMIT, 429: 30 - EMAIL_FAILURE_LIMIT });
-    expect(EMAIL_FAILURE_LIMIT).toBe(5);
-    expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" } })).status).toBe(429);
+    expect(counts).toEqual({ 401: 5, 429: 25 });
+    expect(PAIR_FAILURE_LIMIT).toBe(5);
+    expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" }, ip: "198.51.100.9" })).status).toBe(429);
+    expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" }, ip: "198.51.100.10" })).status).toBe(200);
   });
   it("holds the per-IP limit under a burst, and a success gives its slots back", async () => {
     for (let i = 0; i < 3; i++) await signup(`u${i}@example.com`, `192.0.2.${i}`);

@@ -6,7 +6,7 @@
 
 import regionsFile from "../../../../src/data/rra-regions.json";
 import councilsFile from "../data/councils-to-regions.json";
-import { parseLongDate, type ISODate } from "./dates";
+import { parseLongDate, type ISODate } from "../shared/dates";
 
 export interface RegionWindow {
   region: string;
