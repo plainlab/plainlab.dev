@@ -24,6 +24,8 @@ main:focus, h1[tabindex="-1"]:focus { outline: none; }
 .sect:last-child { margin-bottom: 0; }
 .sect > h2 { font-size: var(--fs-h3); margin-bottom: var(--sp-3); }
 .sect > :last-child { margin-bottom: 0; }
+/* Long button labels (a council's name) can wrap: give the lines room inside the border */
+.app-main .btn { padding-block: var(--sp-2); }
 .sect .rows-dated, .sect .facts, .sect .plan-rows, .sect .log { border-top: 1px solid var(--line); }
 .narrow-col { max-width: 46rem; }
 .start { max-width: 34rem; }
