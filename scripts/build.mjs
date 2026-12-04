@@ -141,6 +141,7 @@ ${meta.noindex ? '<meta name="robots" content="noindex">\n' : ""}<link rel="cano
 <meta property="og:url" content="${url}">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/fonts/outfit-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css?v=${assetVersion("site.css")}">
 <script src="/assets/forms.js?v=${assetVersion("forms.js")}" defer></script>
 </head>
@@ -148,7 +149,7 @@ ${meta.noindex ? '<meta name="robots" content="noindex">\n' : ""}<link rel="cano
 <a class="skip" href="#main">Skip to main content</a>
 <header class="top">
   <div class="wrap">
-    <a class="logo" href="/"><img class="logo-mark" src="/favicon.svg" width="24" height="24" alt="">PlainLab</a>
+    <a class="logo" href="/"><img class="logo-mark" src="/favicon.svg" width="24" height="24" alt=""><span class="wordmark">Plain<span class="wordmark-lab">Lab</span></span></a>
     <nav class="nav" aria-label="Main"><ul>${nav}</ul></nav>
   </div>
 </header>
@@ -157,7 +158,7 @@ ${body.trim()}
 </main>
 <footer class="foot">
   <div class="wrap">
-    <p><strong>PlainLab</strong> is an independent studio building small, focused software tools.</p>
+    <p><span class="wordmark">Plain<span class="wordmark-lab">Lab</span></span> is an independent studio building small, focused software tools.</p>
     <ul>
       <li><a href="/">Home</a></li>
       ${productLinks(PRODUCTS).join("\n      ")}

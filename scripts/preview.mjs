@@ -9,7 +9,7 @@ import os from "node:os";
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../docs");
 const portArg = process.argv.indexOf("--port");
 const port = Number(portArg > -1 ? process.argv[portArg + 1] : process.env.PORT || 4173);
-const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".xml": "application/xml", ".txt": "text/plain", ".json": "application/json", ".ico": "image/x-icon" };
+const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".xml": "application/xml", ".txt": "text/plain", ".json": "application/json", ".ico": "image/x-icon", ".woff2": "font/woff2" };
 
 http.createServer((req, res) => {
   let rel = decodeURIComponent(new URL(req.url, "http://x").pathname);
