@@ -1,31 +1,33 @@
 import { defineDemo } from "@plaintake/scenario";
 
 /**
- * PlainLab Short-lets: a Highland host's licence and certificate dates, in about 80 seconds.
+ * PlainLab Short-lets, v2: the problem and its cost, a Highland host's licence and certificate
+ * dates end to end, the free plan and the paywall, then the price against that cost. About 85 s.
  *
- * Recorded against the local build served by `demos/stage.mjs` (http://localhost:8811), with a
- * fresh local D1 and the localhost-only test dates: day 1 of the trial is 4 Jan 2027, and the
- * `day-15` step moves the app to 18 Jan 2027 by POSTing to the stage's `/__demo/day/15`, which
- * restarts wrangler on the same database. The restart takes about a second and runs inside a
- * narrated step, so the video never sits silent and frozen.
+ * Recorded against the local build served by `demos/stage.mjs` (http://localhost:8811), with
+ * fresh local D1s, the localhost-only fake Google picker (FAKE_GOOGLE=1) and the localhost-only
+ * test dates: day 1 of the trial is 4 Jan 2027, and the `day-15` step moves the app to
+ * 18 Jan 2027 by POSTing to the stage's `/__demo/day/15`, which restarts wrangler on the same
+ * databases.
  *
- * Everything typed is invented: the host's example.com email, "Loch View Cottage" at 12 Sample
- * Street, the licence number and every date. The Highland Council card is the app's own verified
- * quote of the council's public page. Billing is not configured locally, so the paywall shows
- * "Plans aren't available to buy yet" and nothing is charged or faked.
+ * The opening and closing slides are static pages in demos/slides. Every number on them is from
+ * research/wtp/short-lets.md, section 4, re-checked against its source on 4 December 2026, with
+ * its source line under it. A card is highlighted by changing the URL hash (`:target`).
  *
- * Subtitles are written as captions; the voice reads them through `pronunciations` below. Each
- * mapping was checked against PlainTake's phonemizer (see demos/README.md). The key for the
- * calendar file is `ics`, not `.ics`: keys match on word boundaries, and a leading period is not
- * a word character.
+ * Everything typed is invented: Sam Taylor (the fake Google account), "Glen View Cottage" at
+ * 12 Sample Street, the licence number and every date. The cottage was "Loch View" in v1; the
+ * voice cannot say "loch" the Scottish way (every respelling tried came out as "lock"), so the
+ * name changed rather than mispronounce it. The Highland Council card is the app's own quote of
+ * the council's public page. Billing is not configured locally, so the paywall says plans aren't
+ * on sale and nothing is charged or faked.
  */
 
 let base = "http://localhost:8811";
 
 export default defineDemo({
   schema: "agent-demo.scenario/v1",
-  id: "short-lets",
-  title: "Short-let licence and certificate reminders",
+  id: "short-lets-v2",
+  title: "Short-lets: what a licence costs, and what the reminders cost",
   language: "en",
   viewport: { width: 1920, height: 1080, deviceScaleFactor: 1 },
   locale: "en-US",
@@ -34,20 +36,21 @@ export default defineDemo({
   reducedMotion: "reduce",
 
   pronunciations: {
-    ics: "dot I C S",
-    EPC: "E P C",
-    EICR: "E I C R",
-    "GOV.UK": "guv dot U K",
+    "app.plainlab.dev": "app dot plain lab dot dev",
+    YourCompliance: "Your Compliance",
     PlainLab: "Plain Lab",
+    EPC: "E P C",
+    "2,500": "two thousand five hundred pounds",
+    "1,053": "one thousand and fifty-three pounds",
+    "29.95": "twenty nine ninety five",
+    "5.99": "five ninety nine",
+    "653": "six hundred fifty-three pounds",
+    "9": "nine pounds",
   },
 
-  intro: {
-    lines: ["Short-let licence reminders", "For hosts in Scotland and England"],
-    narration: "Your licence and certificate dates, with a reminder before each one is due.",
-    durationMs: 2_500,
-  },
+  speech: { speed: 1.2 },
 
-  camera: { maxZoom: 1.35, minDwellMs: 900 },
+  camera: { maxZoom: 1.2, margin: 0.6, minDwellMs: 1_000 },
 
   // The paywall is a 402 from the add-property API, which Chromium logs as a failed resource.
   allowedConsoleErrors: [
@@ -56,12 +59,12 @@ export default defineDemo({
 
   async warmup({ page, demo, baseURL }) {
     base = baseURL;
-    await page.goto(`${baseURL}/short-lets/#/signup`, { waitUntil: "load" });
+    await page.goto(`${baseURL}/__demo/slides/short-lets-problem.html`, { waitUntil: "load" });
     await demo.waitFor({
-      id: "signup-ready",
-      title: "The sign-up form is up",
+      id: "slide-ready",
+      title: "The problem slide is up",
       timeoutMs: 30_000,
-      until: () => page.locator("#auth-form #email").waitFor({ state: "visible", timeout: 0 }),
+      until: () => page.locator("#n2").waitFor({ state: "visible", timeout: 0 }),
     });
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
   },
@@ -69,21 +72,77 @@ export default defineDemo({
   async run({ page, demo }) {
     const nav = (name: string) => page.locator("nav a").filter({ hasText: name }).first();
     const addButton = page.locator('#main a.btn[href="#/add"]').first();
+    // Slide steps declare no target: the camera stays on the whole 1920x1080 slide (a zoom crops
+    // the side cards), and the card being read is lit by the URL hash instead.
+    const highlight = (id: string) => page.evaluate((h) => { location.hash = h; }, id);
 
-    await demo.chapter("Sign up and add a property");
+    await demo.chapter("The problem");
 
     await demo.step({
-      id: "signup",
-      title: "Create an account",
-      subtitle: "Sign up with an email and a password. No card needed.",
-      holdMs: 800,
-      target: page.locator("#auth-form #email"),
-      action: "type",
+      id: "cost-fine",
+      title: "Up to £2,500 and a one-year ban",
+      subtitle: "In Scotland, letting without a licence risks a fine of up to £2,500, and a one-year ban.",
+      holdMs: 400,
+      run: () => highlight("n1"),
+    });
+
+    await demo.step({
+      id: "cost-fee",
+      title: "£653, or £1,053 for three years",
+      subtitle: "In Edinburgh, a licence is £653 for one year, or £1,053 for a three-year renewal.",
+      holdMs: 600,
+      run: () => highlight("n2"),
+    });
+
+    await demo.step({
+      id: "launcher",
+      title: "PlainLab sign-in",
+      subtitle: "Start at app.plainlab.dev.",
+      holdMs: 300,
       run: async () => {
-        await page.locator("#email").fill("morag@glenview.example.com");
-        await page.locator("#password").fill("demo password 2027");
-        await page.locator("#auth-form button[type=submit]").click();
-        await page.waitForFunction(() => location.hash === "#/dashboard");
+        await page.goto(`${base}/`, { waitUntil: "load" });
+        await page.locator("#google").waitFor({ state: "visible" });
+      },
+    });
+
+    await demo.step({
+      id: "google",
+      title: "Continue with Google",
+      subtitle: "Sign in once with Google, for every PlainLab tool.",
+      holdMs: 300,
+      target: page.locator("#google"),
+      action: "click",
+      run: async () => {
+        await page.locator("#google").click();
+        await page.getByRole("button", { name: /^Sam Taylor/ }).waitFor();
+      },
+    });
+
+    const sam = page.getByRole("button", { name: /^Sam Taylor/ });
+    await demo.step({
+      id: "pick-account",
+      title: "Pick the Google account",
+      subtitle: "A stand-in picker, on this test build.",
+      holdMs: 300,
+      target: sam,
+      action: "click",
+      run: async () => {
+        await sam.click();
+        await page.locator('[data-app="short-lets"] button[data-start]').waitFor({ state: "visible" });
+      },
+    });
+
+    const start = page.locator('[data-app="short-lets"] button[data-start]');
+    await demo.step({
+      id: "start",
+      title: "Start free",
+      subtitle: "Start free, with everything unlocked.",
+      holdMs: 300,
+      target: start,
+      action: "click",
+      run: async () => {
+        await start.click();
+        await page.waitForFunction(() => location.pathname.startsWith("/short-lets") && location.hash === "#/dashboard");
         await addButton.waitFor();
       },
     });
@@ -91,14 +150,14 @@ export default defineDemo({
     await demo.step({
       id: "add-property",
       title: "A cottage in the Highlands",
-      subtitle: "Add a cottage near Inverness, and choose Highland Council.",
-      holdMs: 1_000,
+      subtitle: "Add a cottage near Inverness, under Highland Council.",
+      holdMs: 500,
       target: addButton,
       action: "click",
       run: async () => {
         await addButton.click();
         await page.locator("#prop-form").waitFor();
-        await page.locator("#name").fill("Loch View Cottage");
+        await page.locator("#name").fill("Glen View Cottage");
         await page.locator("#n-scotland").check();
         await page.locator("#address1").fill("12 Sample Street");
         await page.locator("#town").fill("Inverness");
@@ -114,8 +173,8 @@ export default defineDemo({
     await demo.step({
       id: "save-property",
       title: "Save the property",
-      subtitle: "We've checked Highland Council's renewal rules, so we can show them. Save.",
-      holdMs: 800,
+      subtitle: "Save: we've checked Highland Council's renewal rules.",
+      holdMs: 300,
       target: save,
       action: "click",
       run: async () => {
@@ -124,13 +183,11 @@ export default defineDemo({
       },
     });
 
-    await demo.chapter("Licence and certificates");
-
     await demo.step({
       id: "licence",
       title: "Licence number and dates",
-      subtitle: "Type the licence number and dates exactly as printed. PlainLab never works them out.",
-      holdMs: 1_000,
+      subtitle: "Type the licence number and dates exactly as printed.",
+      holdMs: 500,
       target: page.locator("#licence_number"),
       action: "type",
       run: async () => {
@@ -148,8 +205,8 @@ export default defineDemo({
     await demo.step({
       id: "council-card",
       title: "Highland Council, in its own words",
-      subtitle: "Beside it, Highland Council's own words on renewing, quoted with the source.",
-      holdMs: 1_200,
+      subtitle: "Beside it, the council's own words on renewing, with the source.",
+      holdMs: 600,
       target: card.locator(".submit-before"),
       action: "point",
       run: () => page.waitForTimeout(150),
@@ -158,8 +215,8 @@ export default defineDemo({
     await demo.step({
       id: "certificates",
       title: "Certificate dates",
-      subtitle: "Add your certificate dates: gas safety, EICR and EPC.",
-      holdMs: 1_000,
+      subtitle: "Add gas safety, the electrical safety report, and the EPC.",
+      holdMs: 500,
       target: page.locator("#ec-gas"),
       action: "click",
       run: async () => {
@@ -173,50 +230,24 @@ export default defineDemo({
       },
     });
 
-    await demo.chapter("What's due");
-
     await demo.step({
       id: "dashboard",
       title: "Your properties",
       subtitle: "Your properties page shows the next date for each one.",
-      holdMs: 800,
+      holdMs: 500,
       target: nav("Properties"),
       action: "click",
       run: async () => {
         await nav("Properties").click();
-        await page.locator(".plist").waitFor();
+        await page.locator("ul.rows-dated").first().waitFor();
       },
-    });
-
-    const due = page.locator('[data-action="filter"][data-v="due"]');
-    await demo.step({
-      id: "due-90",
-      title: "Due in 90 days",
-      subtitle: "Due in 90 days shows what's coming up, and anything already passed.",
-      holdMs: 1_000,
-      target: due,
-      action: "click",
-      run: async () => {
-        await due.click();
-        await page.locator('[data-v="due"][aria-pressed="true"]').waitFor();
-      },
-    });
-
-    await demo.step({
-      id: "trial-note",
-      title: "Fourteen-day trial",
-      subtitle: "For the first fourteen days, every feature is unlocked.",
-      holdMs: 800,
-      target: page.locator("#plan-note"),
-      action: "point",
-      run: () => page.waitForTimeout(150),
     });
 
     await demo.step({
       id: "ics",
       title: "Calendar file (.ics)",
-      subtitle: "Export a calendar file, .ics, with reminders 90, 30 and 7 days before each date.",
-      holdMs: 1_200,
+      subtitle: "Export a calendar file, with reminders 90, 30 and 7 days before each date.",
+      holdMs: 600,
       target: nav("Export"),
       action: "click",
       run: async () => {
@@ -230,19 +261,15 @@ export default defineDemo({
       },
     });
 
-    await demo.chapter("After the trial");
-
     await demo.step({
       id: "day-15",
-      title: "Two weeks later",
-      subtitle: "Two weeks later, the trial is over. The free plan keeps one property.",
-      holdMs: 1_000,
-      target: nav("Properties"),
-      action: "click",
+      title: "After the trial: the free plan",
+      subtitle: "Two weeks on, the free plan keeps one property.",
+      holdMs: 600,
       run: async () => {
         const r = await fetch(`${base}/__demo/day/15`, { method: "POST" });
         if (!r.ok) throw new Error(`could not move to day 15: ${r.status} ${await r.text()}`);
-        await nav("Properties").click();
+        await page.goto(`${base}/short-lets/#/dashboard`, { waitUntil: "load" });
         await page.locator("#plan-note").filter({ hasText: "free plan" }).waitFor();
       },
     });
@@ -250,8 +277,8 @@ export default defineDemo({
     await demo.step({
       id: "paywall",
       title: "A second property asks for a plan",
-      subtitle: "Adding a second property asks you to choose a plan.",
-      holdMs: 800,
+      subtitle: "Adding a second asks you to choose a plan.",
+      holdMs: 300,
       target: addButton,
       action: "click",
       run: async () => {
@@ -273,29 +300,49 @@ export default defineDemo({
     await demo.step({
       id: "not-on-sale",
       title: "Plans aren't on sale yet",
-      subtitle: "Plans aren't on sale yet, so nothing is charged.",
-      holdMs: 1_000,
-      target: page.getByText("Plans aren't available to buy yet").first(),
+      subtitle: "Plans aren't on sale yet; nothing is charged.",
+      holdMs: 400,
+      target: page.locator("section.paywall"),
       action: "point",
       run: () => page.waitForTimeout(150),
     });
 
     await demo.step({
-      id: "still-usable",
-      title: "The first property stays fully usable",
-      subtitle: "Loch View Cottage stays fully usable. Add or change its dates any time.",
-      holdMs: 1_000,
-      target: nav("Properties"),
-      action: "click",
+      id: "price-ours",
+      title: "£9 a month for up to 5 properties",
+      subtitle: "Short-lets is £9 a month, for up to 5 properties.",
+      // Pointing at the whole page first zooms the camera out, so the slide is never cropped.
+      target: page.locator("body"),
+      action: "point",
+      holdMs: 400,
       run: async () => {
-        await nav("Properties").click();
-        await page.getByRole("link", { name: "Loch View Cottage" }).first().click();
-        await page.locator("#ec-fire").click();
-        await page.locator("#cd-fire").fill("2027-09-09");
-        await page.locator('form[data-cert="fire"] button[type=submit]').click();
-        await page.locator("#ec-fire").waitFor();
-        await page.locator("#ch-fire").scrollIntoViewIfNeeded();
+        await page.goto(`${base}/__demo/slides/short-lets-price.html#n1`, { waitUntil: "load" });
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
       },
+    });
+
+    await demo.step({
+      id: "price-theirs",
+      title: "YourCompliance: £29.95 a month for 5",
+      subtitle: "A broader platform, YourCompliance, is £5.99 per property per month: £29.95 for five properties.",
+      holdMs: 600,
+      run: () => highlight("n2"),
+    });
+
+    await demo.step({
+      id: "price-caveat",
+      title: "Price only, and the arithmetic is ours",
+      subtitle: "Price only: YourCompliance does much more. The arithmetic is ours.",
+      holdMs: 600,
+      run: () => highlight("none"),
+    });
+
+    await demo.step({
+      id: "price-recall",
+      title: "Against the cost of letting without a licence",
+      subtitle: "Against a fine of up to £2,500, and a one-year ban.",
+      holdMs: 800,
+      run: () => page.waitForTimeout(150),
     });
   },
 });
