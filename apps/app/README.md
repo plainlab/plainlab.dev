@@ -2,20 +2,23 @@
 
 One Cloudflare Pages project (`plainlab-app`) for PlainLab's signed-in apps. It serves `/rra/` (RRA Register Tracker) now and `/short-lets/` later. Each product has its own D1 database: `RRA_DB` → `rra_app`.
 
-**Nothing is deployed.** There is no Cloudflare project, D1 database or DNS record yet. Only `wrangler pages dev` with a local D1 is used.
+**Nothing is deployed.** There is no Cloudflare project, D1 database, Worker, DNS record, Resend domain or Polar product yet. Only `wrangler pages dev` with a local D1 is used, and tests make no network calls.
 
 ## Layout
 
 ```
 apps/app/
-  wrangler.toml              Pages config: build output public/, D1 binding RRA_DB (placeholder id)
+  wrangler.toml              Pages config: build output dist/, D1 binding RRA_DB (placeholder id)
   package.json               marks this folder as the Pages project root (scripts live in the repo root)
   public/                    static files: _headers (CSP), rra/*.html (one page per screen), rra/assets/ (app.css, core.js, pages.js, Outfit fonts)
+  dist/                      build output (git-ignored): public/ with the terms publish date stamped in
   functions/rra/api/[[path]].ts   routes /rra/api/* to src/rra/api.ts
-  src/rra/                   server code: api, auth, crypto, http, validate, regions, board, fee, csv, importer, dates
+  src/rra/                   server code: api, auth (sessions), validate, regions, board, fee, csv, importer, reminders
+  src/shared/                code both apps use: crypto, http, dates, lockout, mail (Resend), reset (tokens), polar, billing (plans, paywall, webhooks), reminders, local
+  workers/reminders/         the scheduled Worker that sends reminder emails (wrangler.toml + index.ts)
   src/data/councils-to-regions.json   GOV.UK council → region list (Vega, from GOV.UK's PDF; source block inside)
-  migrations/rra/            0001 schema, 0002 councils seed (generated from the JSON)
-  scripts/                   councils-sql.mjs (writes 0002), smoke.mjs (API + headless-Chrome checks under wrangler)
+  migrations/rra/            0001 schema, 0002 councils seed (generated from the JSON), 0003, 0004 launch (trial, reminders, resets, mail budget, subscriptions)
+  scripts/                   build.mjs (public → dist), councils-sql.mjs (writes 0002), smoke.mjs (API + headless-Chrome checks under wrangler)
   tests/                     vitest unit + API tests (API tests run on Node's built-in SQLite with the real migrations)
 ```
 
@@ -23,11 +26,13 @@ Region windows come from the repo's `src/data/rra-regions.json`, the same file t
 
 ## UI (`/rra/`)
 
-Plain HTML, CSS and JavaScript with no build step and no framework, so the strict CSP (`default-src 'self'`, no inline script or style, no CDN, self-hosted Outfit font) holds. Each page is a small HTML shell; `assets/core.js` has the shared helpers (API calls with the CSRF header, date and fee display, the page shell, form errors, CSV) and `assets/pages.js` has one controller per page, picked by `<body data-page>`.
+Plain HTML, CSS and JavaScript with no framework and no bundler (the only build step copies `public/` to `dist/` and stamps the publish date), so the strict CSP (`default-src 'self'`, no inline script or style, no CDN, self-hosted Outfit font) holds. Each page is a small HTML shell; `assets/core.js` has the shared helpers (API calls with the CSRF header, date and fee display, the page shell, form errors, CSV) and `assets/pages.js` has one controller per page, picked by `<body data-page>`.
 
 | URL | Screen |
 | --- | --- |
-| `/rra/` | Sign in (password reset: "Contact PlainLab" at hi@plainlab.dev, no email is sent) |
+| `/rra/` | Sign in, with a "Forgot your password?" link |
+| `/rra/forgot`, `/rra/reset#token=` | Ask for a reset email; choose a new password from the emailed link |
+| `/rra/unsubscribe?t=` | Turn reminder emails off (linked from every reminder) |
 | `/rra/signup` | Create the agency account |
 | `/rra/board` | All properties: filters (region, status, due in 30 days, 28-day clock overdue, archived), sort, export CSV, Undo after archive |
 | `/rra/property-new`, `/rra/property?id=` | Add a property (with an existing or new landlord); status stepper, details, key dates with GOV.UK Source links, fee estimate, history, archive/restore |
@@ -35,8 +40,8 @@ Plain HTML, CSS and JavaScript with no build step and no framework, so the stric
 | `/rra/chase` | Chase list with copyable messages (closed windows are flagged urgent) |
 | `/rra/fees` | Fee estimates per property, total and a calculator |
 | `/rra/import` | CSV import: template, check, review problems (download as CSV), import the ready rows |
-| `/rra/account` | Agency name and chaser email |
-| `/rra/terms` | Terms and privacy, marked "Draft, not yet reviewed" |
+| `/rra/account` | Agency name and chaser email; plan (trial, free or paid, checkout, billing portal); reminder emails on/off; password reset |
+| `/rra/terms` | Terms and privacy: PlainLab only, publish date set at build time, "not legal or tax advice" |
 
 Every screen has loading, empty, error and not-found states, works at 360px wide without sideways scrolling, never relies on colour alone, and shows the note that PlainLab never stores GOV.UK passwords or agent links. The app never says "compliant" or "non-compliant".
 
@@ -46,18 +51,19 @@ From the repo root:
 
 ```sh
 npm install
-npm run app:dev        # applies migrations to a local D1 in apps/app/.wrangler, serves http://localhost:8789
+npm run app:build      # public/ → dist/ with the terms publish date (PUBLISHED_ON=YYYY-MM-DD pins it)
+npm run app:dev        # builds, applies migrations to a local D1 in apps/app/.wrangler, serves http://localhost:8789
 npm test               # all unit tests (site + app)
 npm run app:smoke      # starts wrangler pages dev on a free port with a throwaway D1, runs API + browser checks, stops it
 npm run check          # everything: build, typecheck, tests, links, site smoke, app smoke
 npm run app:councils   # regenerate migrations/rra/0002_councils.sql after the councils JSON changes
 ```
 
-No secrets or `.dev.vars` are needed. Open http://localhost:8789/rra/ after `npm run app:dev`.
+No secrets or `.dev.vars` are needed. Open http://localhost:8789/rra/ after `npm run app:dev`. Without `RESEND_API_KEY`, emails (password resets) are printed to the `wrangler pages dev` console on localhost, so you can follow a reset link; without Polar settings, plans show as "not available to buy yet".
 
 ### App smoke test
 
-`apps/app/scripts/smoke.mjs` applies the migrations to a throwaway local D1, starts `wrangler pages dev`, runs the API checks, then drives headless Chrome (DevTools protocol, 360px wide) through the main flow: sign up, add a landlord, add a property, set it to "Property registered", check the chase list and the fee, import a CSV (with problem rows and the problems CSV), export a CSV, archive then Undo, archive again and restore from the Archived filter. It also opens every other page. Each page is checked for CSP violations, console errors, sideways scroll (content measured against 360px, so a mobile viewport stretching to fit can't hide it), exactly one `h1`, the logo inside a landmark, and footer, Source and chase-list links at least 24px tall. It also checks that the board's "Window closing or closed" chip shows the same properties as chase group 1. Everything it started is stopped on exit.
+`apps/app/scripts/smoke.mjs` applies the migrations to a throwaway local D1, starts `wrangler pages dev`, runs the API checks, then drives headless Chrome (DevTools protocol, 360px wide) through the main flow: sign up, add a landlord, add a property, set it to "Property registered", check the chase list and the fee, import a CSV (with problem rows and the problems CSV), export a CSV, archive then Undo, archive again and restore from the Archived filter, reset the password through the emailed link (read from the local console mailer), and the unsubscribe page. Then it restarts the server on the same local D1 with "today" 14 days later (day 15) and checks the free-plan note, a 5th property, the paywall on the 6th, and that existing properties stay editable and exportable. It also opens every other page, and checks the import table is reachable with Tab and shows a focus outline (QA N1). Each page is checked for CSP violations, console errors, sideways scroll (content measured against 360px, so a mobile viewport stretching to fit can't hide it), exactly one `h1`, the logo inside a landmark, and footer, Source and chase-list links at least 24px tall. It also checks that the board's "Window closing or closed" chip shows the same properties as chase group 1. Everything it started is stopped on exit.
 
 **Test clock.** GOV.UK's register opens on 15 December 2026, and the app refuses registered dates before that. To test registrations before then, the smoke passes `--binding RRA_TEST_TODAY=2027-03-18` to `wrangler pages dev`, which pins the app's "today" to 18 March 2027. On that date West Midlands' window has closed and East of England's is open. The API honours `RRA_TEST_TODAY` only when the request host is `localhost`, `127.0.0.1` or `[::1]`, and ignores it on any other host. Never set it in Cloudflare.
 
@@ -77,8 +83,15 @@ All bodies are JSON (`application/json`), except CSV import (`text/csv`). Errors
 | `POST /signup` `{agency_name, email, password, terms: true}` | Creates the agency and its one shared login. Signs in. |
 | `POST /signin` `{email, password}` | Signs in. Returns `csrf`. |
 | `POST /signout` | Ends the session. |
-| `GET /session` | `{signed_in, csrf, user, agency, chase_count}` |
-| `GET/PATCH /account` | Agency name and chaser email. |
+| `GET /session` | `{signed_in, csrf, user, agency, chase_count, billing}` |
+| `GET/PATCH /account` | Agency name and chaser email; `reminders` (true/false). |
+| `POST /password/forgot` `{email}` | Always the same 200 answer. If the email has an account, sends a reset link (after the response). |
+| `POST /password/reset` `{token, password}` | Sets the password, signs out every session, signs this browser in. 400 `invalid_token` if expired or used. |
+| `GET /billing` | Plan, trial and free-plan state, active properties used, plans, `portal` (true once Polar knows the customer). |
+| `POST /billing/checkout` `{plan}` | A Polar checkout URL. 503 `billing_not_configured`, 409 `already_subscribed`, 502 if Polar fails. |
+| `POST /billing/portal` | A Polar customer-portal URL. 404 `no_subscription`. |
+| `POST /billing/webhook` | Polar webhooks (signature checked; not same-origin). |
+| `POST /unsubscribe?t=` | Turns reminder emails off for the account with that token. Same answer for any token (RFC 8058 one-click). |
 | `GET /meta` | Regions, councils, source links, the "no GOV.UK passwords" note (public). |
 | `GET/POST /landlords`, `GET/PATCH/DELETE /landlords/:id` | Landlords. Delete refuses while the landlord has properties. |
 | `GET/POST /properties`, `GET/PATCH/DELETE /properties/:id` | Properties. The region is derived from the council. |
@@ -96,10 +109,96 @@ All bodies are JSON (`application/json`), except CSV import (`text/csv`). Errors
 - Passwords: PBKDF2-SHA256 through WebCrypto with 100,000 iterations (the Workers maximum) and a 16-byte salt, compared in constant time. Unknown emails still run one PBKDF2 hash, so response times don't reveal which emails exist.
 - Session: a random 256-bit token in a `__Host-rra_sid` cookie (HttpOnly, Secure, SameSite=Lax, 14 days). The database keeps only its SHA-256.
 - CSRF: each state-changing request must come from the app's own origin, or from `ALLOWED_ORIGINS`. Signed-in requests must also send the session's token in `X-CSRF-Token`. Request bodies must be JSON or CSV, so a plain HTML form on another site can't post.
-- Rate limits: 5 failed sign-ins per email and 20 per IP in 15 minutes; 5 sign-ups per IP in 15 minutes. Each attempt takes its slot with one conditional INSERT before the password is checked, so concurrent bursts can't get past the limit; a successful sign-in gives its slots back. The database stores only hashed keys.
+- Rate limits: 5 failed sign-ins per (email, IP) pair and 20 per IP in 15 minutes, with no lock on an email alone, so someone guessing from one address can't lock the real user out from another. 5 sign-ups per IP in 15 minutes; 5 reset requests per IP per 15 minutes and 3 per email per hour. Each attempt takes its slot with one conditional INSERT before the password is checked, so concurrent bursts can't get past the limit; a successful sign-in gives its slots back. The database stores only hashed keys.
 - GOV.UK links are refused in notes, addresses, landlord names and the agency name.
 - Agency scoping: every query filters on the session's `agency_id`. Another agency's row gets a 404, the same answer as a missing row (covered by tests).
 - The app never stores GOV.UK passwords or agent links, and says so in the UI copy (`PRIVACY_NOTE`).
+
+## Plans and the paywall
+
+Enforced on the server (`src/shared/billing.ts`, used by `src/rra/api.ts`); the UI only shows what the API says.
+
+- **Days 1–14 from sign-up:** every feature, no limit. A note on the board, Add property and Import says "Every feature is unlocked, with no limit, until the end of <date> (N days left). After that the free plan keeps 5 active properties…".
+- **From day 15, free plan:** up to **5 active properties** (archived ones don't count). Before the line the note reads "You're on the free plan: 3 of 5 active properties used. To go past 5, choose a plan."
+- **At or over the line:** every property stays readable, editable and exportable (board, property pages, status changes, chase list, fees, CSV export). Only **adding a property, importing, or restoring an archived property** beyond the limit gets **402 `plan_required`** with the plans, and the UI shows a "Choose a plan to add more" panel with checkout buttons. An import that would go over is refused whole ("Nothing was imported"); the check step says how many fit.
+- **Paid:** RRA 150 (£29/month, 150 active properties) or RRA 600 (£49/month, 600). Statuses `active`, `trialing` and `past_due` keep the plan's limit.
+- Limits are re-checked inside the INSERT/UPDATE, so 10 parallel adds at 0 of 5 give exactly 5 successes (tested).
+
+**See it locally.** `npm run app:smoke` shows both days. By hand: run `npm run app:build`, then `cd apps/app && npx wrangler pages dev dist --port 8789 --binding RRA_TEST_TODAY=2027-03-18` (after `npm run app:migrate:local`), sign up and add a few properties (day 1, trial note). Stop it, start it again with `RRA_TEST_TODAY=2027-04-01` (day 15): the note changes to the free plan, and adding a 6th active property shows the paywall. `RRA_TEST_TODAY` only works on localhost.
+
+## Billing (Polar, sandbox by default)
+
+`src/shared/polar.ts` and `src/shared/billing.ts`, modelled on `~/Projects/glowingfables` and `~/Projects/mergram`. Nothing about the Polar account is in the repo: the token, webhook secret and product IDs are env vars, and **no Polar account or product has been created**.
+
+- **Server:** the sandbox API (`https://sandbox-api.polar.sh`) unless `POLAR_SERVER=production`.
+- **Checkout:** `POST /v1/checkouts/` with the plan's product, the sign-in email, a success URL (`/rra/account?checkout=done`) and metadata `{ app: "rra", account_id }`. The account goes in metadata, not Polar's external customer ID, because one Polar organisation serves several PlainLab apps.
+- **Portal:** `POST /v1/customer-sessions/` with the stored customer ID gives `customer_portal_url` (change or cancel the plan, card, invoices).
+- **Webhook:** `POST /rra/api/billing/webhook`. It checks the Standard Webhooks signature (HMAC-SHA256 of `id.timestamp.body`, 5-minute tolerance) against `POLAR_WEBHOOK_SECRET_RRA` before reading anything, then handles `subscription.*` events. Duplicate deliveries are acknowledged and skipped; older events never overwrite newer ones (`modified_at`); events for another app or an unknown account are acknowledged and ignored.
+- **Access check:** `entitlement()` gives `{phase: trial | free | paid, limit, plan}` from the trial start date and stored subscriptions.
+
+Products to create in Polar (sandbox first), all recurring, in GBP:
+
+| Plan id | Name | Price | Limit | Env var for its product ID |
+| --- | --- | --- | --- | --- |
+| `rra_150` | RRA 150 | £29/month | 150 active properties | `POLAR_PRODUCT_RRA_150` |
+| `rra_600` | RRA 600 | £49/month | 600 active properties | `POLAR_PRODUCT_RRA_600` |
+
+In Polar, add a webhook endpoint at `https://app.plainlab.dev/rra/api/billing/webhook` for the `subscription.*` events and put its secret in `POLAR_WEBHOOK_SECRET_RRA`.
+
+## Email (Resend)
+
+`src/shared/mail.ts`. Sent through Resend's HTTP API with `fetch` (no SDK), from `PlainLab <no-reply@mail.plainlab.dev>`. Tests use `FakeMailer`; local dev without a key prints emails to the console on localhost only.
+
+- **The key** is the `RESEND_API_KEY` secret (`wrangler pages secret put` / `wrangler secret put`). It is never in the repo or logs.
+- **Fail-safe:** sending never throws and never blocks or changes the response. Failures are logged without the recipient or link.
+- **Cap handling:** Resend's free plan allows 100 emails a day and 3,000 a month ([pricing](https://resend.com/pricing)). Each app keeps its own daily count in D1 (`mail_daily`), `MAIL_DAILY_LIMIT` (default 50, so two apps fit in 100). Reminders stop 10 short of it, keeping room for password resets. A Resend 429 `daily_quota_exceeded` or `monthly_quota_exceeded` marks the day as capped, so no more calls are made that UTC day; `rate_limit_exceeded` is retried by the next run. Each send has an `Idempotency-Key`.
+- **Password reset:** a random 256-bit token in the link's URL fragment; D1 keeps only its SHA-256. It works once, for one hour, and a new request cancels older ones. `/password/forgot` gives the same answer whether or not the email exists, and sends after responding, so timing doesn't tell either.
+
+### DNS for `mail.plainlab.dev` (owner's step; nothing has been changed)
+
+Resend shows the exact values when the domain is added; these are the record shapes from its docs ([Cloudflare guide](https://resend.com/docs/knowledge-base/cloudflare), [domains](https://resend.com/docs/dashboard/domains/introduction), [DMARC](https://resend.com/docs/dashboard/domains/dmarc)). On Cloudflare, names are relative to `plainlab.dev`:
+
+| Type | Name | Value | Notes |
+| --- | --- | --- | --- |
+| MX | `send.mail` | `feedback-smtp.<region>.amazonses.com`, priority 10 | Bounce handling (SPF return path). `<region>` is the one chosen in Resend. |
+| TXT | `send.mail` | `v=spf1 include:amazonses.com ~all` | SPF |
+| TXT | `resend._domainkey.mail` | the DKIM public key Resend shows | DKIM. DNS only (not proxied). |
+| TXT | `_dmarc.mail` | `v=DMARC1; p=none;` | DMARC, recommended by Resend's DMARC guide; start with `p=none`. |
+
+Owner's steps:
+1. In Resend, add the domain `mail.plainlab.dev` (pick the region), and copy its records into Cloudflare DNS as above.
+2. Press Verify in Resend once the records are live.
+3. Create an API key with "Sending access" for that domain only, and save it as `RESEND_API_KEY` on the Pages project and on the reminder Worker.
+
+**When to upgrade:** when the log shows "mail skipped: daily budget used" or Resend answers `daily_quota_exceeded`, or the month nears 3,000. Resend Pro is $20/month for 50,000 emails a month ([pricing](https://resend.com/pricing)); then raise `MAIL_DAILY_LIMIT`.
+
+## Reminder emails (scheduled Worker)
+
+Pages Functions can't run on a schedule, so `workers/reminders/` is a small Worker with a Cron Trigger (`0 7 * * *`, 07:00 UTC) bound to the same D1 database. Its logic is in `src/rra/reminders.ts` and `src/shared/reminders.ts` and is unit-tested.
+
+- **RRA:** for each agency with reminders on, one digest email listing its active, let, unregistered properties whose region window closes in 30, 7 or 1 day(s).
+- **Idempotent:** each (property, window, stage) is claimed in `reminder_log` before sending and marked sent after; a failed send frees its claims, and stale claims are freed after an hour. Running twice in a day sends nothing new.
+- **Off switch:** every reminder has an unsubscribe link and the `List-Unsubscribe` / `List-Unsubscribe-Post` one-click headers (`/rra/unsubscribe?t=`), and Account has an on/off box.
+- **Cap:** a capped answer stops the run for the day.
+
+Owner's steps (not done): put the real `database_id` in `workers/reminders/wrangler.toml`, then `cd apps/app/workers/reminders && npx wrangler deploy` and `npx wrangler secret put RESEND_API_KEY`.
+
+## Environment variables
+
+Set on the Pages project (and the Worker where marked). Secrets via `wrangler … secret put`; never in `wrangler.toml` or git.
+
+| Name | Secret | Where | What |
+| --- | --- | --- | --- |
+| `APP_URL` | no | Pages, Worker | `https://app.plainlab.dev`, used in emailed links and Polar return URLs. |
+| `ALLOWED_ORIGINS` | no | Pages | Extra origins allowed to make state-changing calls. |
+| `RESEND_API_KEY` | yes | Pages, Worker | Resend sending key. Unset: no email is sent (logged). |
+| `MAIL_FROM` | no | Pages, Worker | Default `PlainLab <no-reply@mail.plainlab.dev>`. |
+| `MAIL_DAILY_LIMIT` | no | Pages, Worker | This app's sends per UTC day (default 50). |
+| `POLAR_ACCESS_TOKEN` | yes | Pages | Polar organisation access token. Unset: plans show as unavailable. |
+| `POLAR_SERVER` | no | Pages | `production` for live; anything else is the sandbox. |
+| `POLAR_WEBHOOK_SECRET_RRA` | yes | Pages | Secret of the RRA webhook endpoint. |
+| `POLAR_PRODUCT_RRA_150`, `POLAR_PRODUCT_RRA_600` | no | Pages | Polar product IDs for the plans. |
+| `RRA_TEST_TODAY` | no | local only | Pins "today" for smoke runs; ignored unless the host is localhost. Never set in Cloudflare. |
 
 ## Rules taken from GOV.UK
 
@@ -112,4 +211,5 @@ Each rule is quoted in the code where it is implemented:
 
 1. `npx wrangler d1 create rra_app`, then paste the id into `apps/app/wrangler.toml`.
 2. `cd apps/app && npx wrangler d1 migrations apply rra_app --remote`
-3. Create the Pages project `plainlab-app` and deploy `apps/app/public` with the functions. Add the DNS record for `app.plainlab.dev`.
+3. `npm run app:build`, then create the Pages project `plainlab-app` and deploy `apps/app/dist` with the functions. Add the DNS record for `app.plainlab.dev`.
+4. Set the environment variables above, the Resend DNS records, the Polar products and webhook, and deploy the reminder Worker.
