@@ -138,7 +138,8 @@ td .small { display: block; }
 .print-summary h1 { font-size: 1.6rem; }
 .print-summary h2 { font-size: 1.2rem; margin: 1.4em 0 0.4em; }
 .print-summary table { font-size: 0.85rem; }
-.print-summary th, .print-summary td { padding: 4px 6px; }
+.print-summary th, .print-summary td { padding: 4px 6px; overflow-wrap: anywhere; }
+.print-summary p, .print-summary li { overflow-wrap: anywhere; }
 .print-summary .scroll { border: 0; overflow: visible; margin: 0; }
 body.view-print .no-print { display: none; }
 body.view-print .print-summary { display: block; max-width: 820px; margin: 0 auto; padding: 24px 20px; }
