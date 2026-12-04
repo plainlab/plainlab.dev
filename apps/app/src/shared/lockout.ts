@@ -1,27 +1,25 @@
-// Rate limits for sign-in, sign-up and password-reset requests, stored in each app's D1 table
-// `auth_attempts` (key, ts). Keys are SHA-256 hashes, so the table never holds an email or IP address.
+// Rate limits for email sign-in codes, stored in the accounts database's `auth_attempts` table
+// (key, ts). Keys are SHA-256 hashes, so the table never holds an email or IP address.
 //
-// Sign-in failures are counted per (email + network address) pair, plus a cap per address. There is
-// no email-only lock: a stranger on another network can't lock an account out by guessing its email.
+// Wrong codes are counted per (email + network address) pair, plus a cap per address. There is no
+// email-only lock: a stranger on another network can't lock an account out by guessing its email.
 
 import { sha256Hex } from "./crypto";
 
 export const ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
-/** Failed sign-ins allowed per (email, IP) pair per 15 minutes. */
+/** Failed code checks allowed per (email, IP) pair per 15 minutes. */
 export const PAIR_FAILURE_LIMIT = 5;
-/** Failed sign-ins allowed per IP address per 15 minutes, across all emails. */
+/** Failed code checks allowed per IP address per 15 minutes, across all emails. */
 export const IP_FAILURE_LIMIT = 20;
-/** Account sign-ups allowed per IP address per 15 minutes. */
-export const SIGNUP_LIMIT = 5;
-/** Password-reset requests allowed per IP address per 15 minutes. */
-export const RESET_IP_LIMIT = 5;
-/** Reset emails sent per email address per hour (protects the inbox and the daily mail cap). */
-export const RESET_EMAIL_LIMIT = 3;
-export const RESET_EMAIL_WINDOW_MS = 60 * 60 * 1000;
+/** Sign-in codes requested per IP address per 15 minutes. */
+export const CODE_IP_LIMIT = 5;
+/** Sign-in codes sent per email address per hour (protects the inbox and the daily mail cap). */
+export const CODE_EMAIL_LIMIT = 3;
+export const CODE_EMAIL_WINDOW_MS = 60 * 60 * 1000;
 /** Rows older than this are pruned; it must be at least the longest window above. */
 const KEEP_MS = 2 * 60 * 60 * 1000;
 
-export type AttemptKind = "pair" | "ip" | "signup" | "reset-ip" | "reset-email";
+export type AttemptKind = "pair" | "ip" | "code-ip" | "code-email";
 
 export const attemptKey = (kind: AttemptKind, value: string) => sha256Hex(`${kind}|${value.toLowerCase()}`);
 export const pairKey = (email: string, ip: string) => attemptKey("pair", `${email}|${ip}`);
@@ -51,9 +49,9 @@ export const clearAttempts = (db: D1Database, key: string) => db.prepare("DELETE
 export type SigninGate = { ok: true; pair: string; ipSlot: number } | { ok: false };
 
 /**
- * Every sign-in takes a pair slot, then an IP slot, before the password is checked, so a burst of
- * concurrent requests gets at most PAIR_FAILURE_LIMIT password checks per (email, IP) pair and
- * IP_FAILURE_LIMIT per IP. A refused request gives back what it took. A failed password keeps both
+ * Every code check takes a pair slot, then an IP slot, before the code is compared, so a burst of
+ * concurrent requests gets at most PAIR_FAILURE_LIMIT checks per (email, IP) pair and
+ * IP_FAILURE_LIMIT per IP. A refused request gives back what it took. A wrong code keeps both
  * slots; call signinSucceeded after a right one.
  */
 export async function openSigninGate(db: D1Database, email: string, ip: string, now: number): Promise<SigninGate> {
@@ -69,7 +67,7 @@ export async function openSigninGate(db: D1Database, email: string, ip: string, 
   return { ok: true, pair, ipSlot };
 }
 
-/** A right password clears the pair's failures and gives back this attempt's IP slot. */
+/** A right code clears the pair's failures and gives back this attempt's IP slot. */
 export async function signinSucceeded(db: D1Database, gate: { pair: string; ipSlot: number }): Promise<void> {
   await clearAttempts(db, gate.pair);
   await releaseAttempts(db, [gate.ipSlot]);

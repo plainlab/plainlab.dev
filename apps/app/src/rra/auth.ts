@@ -1,15 +1,11 @@
-// Sessions, stored in D1. Sign-in rate limits live in ../shared/lockout.
-// The session cookie holds a random 256-bit token; the database keeps only its SHA-256, so a copy of
-// the database can't be used to sign in. Each session has its own CSRF token, sent back by the API
-// and required in the X-CSRF-Token header on every state-changing request.
+// Who is signed in, for the RRA app. Sign-in itself belongs to the shared PlainLab account
+// (src/accounts): this reads the account session, then the agency of the person with that account id.
+// An account that hasn't pressed "Start" for this app yet has no row here (started: false).
 
-import { randomToken, sha256Hex } from "../shared/crypto";
-import { getCookie } from "../shared/http";
-
-export const SESSION_COOKIE = "__Host-rra_sid";
-export const SESSION_TTL_MS = 14 * 24 * 3600 * 1000;
+import { readSession, type AccountSession } from "../accounts/session";
 
 export interface Session {
+  account: AccountSession;
   tokenHash: string;
   userId: number;
   agencyId: number;
@@ -19,35 +15,25 @@ export interface Session {
   chaserEmail: string | null;
 }
 
-export async function createSession(db: D1Database, userId: number, agencyId: number, now: number): Promise<{ token: string; csrf: string }> {
-  const token = randomToken();
-  const csrf = randomToken();
-  await db.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now).run();
-  await db
-    .prepare("INSERT INTO sessions (token_hash, user_id, agency_id, csrf_token, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(await sha256Hex(token), userId, agencyId, csrf, now, now + SESSION_TTL_MS)
-    .run();
-  return { token, csrf };
-}
-
-export async function getSession(db: D1Database, request: Request, now: number): Promise<Session | null> {
-  const token = getCookie(request, SESSION_COOKIE);
-  if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
-  const tokenHash = await sha256Hex(token);
+export async function getSession(accounts: D1Database, db: D1Database, request: Request, now: number): Promise<{ account: AccountSession | null; session: Session | null }> {
+  const account = await readSession(accounts, request, now);
+  if (!account) return { account: null, session: null };
   const row = await db
-    .prepare(
-      `SELECT s.user_id, s.agency_id, s.csrf_token, s.expires_at, u.email, a.name AS agency_name, a.chaser_email
-       FROM sessions s JOIN users u ON u.id = s.user_id AND u.agency_id = s.agency_id JOIN agencies a ON a.id = s.agency_id
-       WHERE s.token_hash = ?`,
-    )
-    .bind(tokenHash)
-    .first<{ user_id: number; agency_id: number; csrf_token: string; expires_at: number; email: string; agency_name: string; chaser_email: string | null }>();
-  if (!row) return null;
-  if (row.expires_at < now) {
-    await db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run();
-    return null;
-  }
-  return { tokenHash, userId: row.user_id, agencyId: row.agency_id, csrf: row.csrf_token, email: row.email, agencyName: row.agency_name, chaserEmail: row.chaser_email };
+    .prepare("SELECT u.agency_id, a.name AS agency_name, a.chaser_email FROM users u JOIN agencies a ON a.id = u.agency_id WHERE u.id = ?")
+    .bind(account.userId)
+    .first<{ agency_id: number; agency_name: string; chaser_email: string | null }>();
+  if (!row) return { account, session: null };
+  return {
+    account,
+    session: {
+      account,
+      tokenHash: account.tokenHash,
+      userId: account.userId,
+      agencyId: Number(row.agency_id),
+      csrf: account.csrf,
+      email: account.email,
+      agencyName: row.agency_name,
+      chaserEmail: row.chaser_email,
+    },
+  };
 }
-
-export const destroySession = (db: D1Database, tokenHash: string) => db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run();

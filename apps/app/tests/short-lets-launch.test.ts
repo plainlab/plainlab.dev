@@ -1,4 +1,4 @@
-// Short-lets launch features through the API: password reset by email, the 14-day trial and the
+// Short-lets launch features through the API: the 14-day trial and the
 // 1-property free plan, Polar checkout/portal/webhooks (signed fixtures, stubbed fetch), the reminder
 // off switch, and the daily licence/certificate reminder run. No network: mail goes to a FakeMailer
 // and Polar's API is stubbed.
@@ -8,6 +8,7 @@ import { handleApi, type Env } from "../src/short-lets/api";
 import { coveredIds, reminderLimit, runShortletsReminders } from "../src/short-lets/reminders";
 import { FakeMailer } from "../src/shared/mail";
 import { runAll } from "../workers/reminders/index";
+import { accountsDb, signIn } from "./accounts-helper";
 import { createD1 } from "./d1-sqlite.mjs";
 
 const BASE = "https://app.plainlab.dev";
@@ -20,12 +21,14 @@ const PRODUCTS = { POLAR_PRODUCT_SL_5_MONTHLY: "prod_5m", POLAR_PRODUCT_SL_5_YEA
 
 let env: Env;
 let db: ReturnType<typeof createD1>;
+let accounts: ReturnType<typeof createD1>;
 let mailer: FakeMailer;
 let deferred: Promise<unknown>[];
 
 beforeEach(() => {
   db = createD1("apps/app/migrations/short-lets");
-  env = { SHORTLETS_DB: db, ALLOWED_ORIGINS: "", POLAR_ACCESS_TOKEN: "polar_test_token", POLAR_WEBHOOK_SECRET_SHORTLETS: SECRET, ...PRODUCTS };
+  accounts = accountsDb();
+  env = { SHORTLETS_DB: db, ACCOUNTS_DB: accounts, ALLOWED_ORIGINS: "", POLAR_ACCESS_TOKEN: "polar_test_token", POLAR_WEBHOOK_SECRET_SHORTLETS: SECRET, ...PRODUCTS };
   mailer = new FakeMailer();
   deferred = [];
 });
@@ -50,10 +53,11 @@ async function call(path: string, o: Opts = {}) {
   try { data = JSON.parse(text); } catch {}
   return { status: res.status, data, headers: res.headers };
 }
-async function signup(email = "host@example.com", now = NOW) {
-  const r = await call("/signup", { body: { email, password: "a good password" }, now });
+async function signup(email = "host@example.com", now = NOW, base?: string) {
+  const a = await signIn(accounts, email, now);
+  const r = await call("/start", { cookie: a.cookie, csrf: a.csrf, body: { terms: true }, now, base });
   expect(r.status).toBe(201);
-  return { cookie: r.headers.get("set-cookie")!.split(";")[0], csrf: r.data.csrf as string };
+  return { cookie: a.cookie, csrf: a.csrf };
 }
 type Auth = Awaited<ReturnType<typeof signup>>;
 const as = (a: Auth, o: Opts = {}): Opts => ({ cookie: a.cookie, csrf: a.csrf, ...o });
@@ -81,58 +85,6 @@ function subscriptionEvent(type: string, o: { status?: string; product?: string;
   });
 }
 const webhook = (body: string, id = "msg_1", headers = sign(body, id)) => call("/billing/webhook", { method: "POST", raw: body, headers, origin: "https://polar.sh" });
-const tokenFrom = (text: string) => /#\/reset\/([A-Za-z0-9_-]{43})/.exec(text)![1];
-
-describe("password reset", () => {
-  it("answers the same whether or not the email has an account, and emails a link only to real accounts", async () => {
-    await signup();
-    const known = await call("/password/forgot", { body: { email: "HOST@example.com" } });
-    const unknown = await call("/password/forgot", { body: { email: "nobody@example.com" } });
-    expect([known.status, known.data]).toEqual([unknown.status, unknown.data]);
-    expect(known.data.message).toMatch(/If an account uses that email/);
-    expect(mailer.sent).toHaveLength(1);
-    expect(mailer.sent[0]).toMatchObject({ to: "host@example.com", kind: "password_reset", subject: "Reset your PlainLab Short-lets password" });
-    expect(mailer.sent[0].text).toMatch(new RegExp(`${BASE}/short-lets/#/reset/[A-Za-z0-9_-]{43}`));
-    const rows = db.raw.prepare("SELECT token_hash FROM password_resets").all() as { token_hash: string }[];
-    expect(rows).toHaveLength(1);
-    expect(rows[0].token_hash).not.toBe(tokenFrom(mailer.sent[0].text));
-    expect((await call("/password/forgot", { body: { email: "not an email" } })).status).toBe(400);
-  });
-
-  it("resets once with the token (8+ characters), signs out other sessions and signs in", async () => {
-    const old = await signup();
-    await call("/password/forgot", { body: { email: "host@example.com" } });
-    const token = tokenFrom(mailer.sent[0].text);
-    expect((await call("/password/reset", { body: { token, password: "short" } })).data.errors.password).toMatch(/8 characters/);
-    const r = await call("/password/reset", { body: { token, password: "new pass" } });
-    expect(r.status).toBe(200);
-    expect(r.headers.get("set-cookie")).toMatch(/^__Host-sl_sid=/);
-    expect((await call("/session", { cookie: old.cookie })).data.signed_in).toBe(false);
-    expect((await call("/password/reset", { body: { token, password: "another new password" } })).data.error).toBe("invalid_token");
-    expect((await call("/signin", { body: { email: "host@example.com", password: "new pass" } })).status).toBe(200);
-    expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" } })).status).toBe(401);
-  });
-
-  it("expires the link after an hour", async () => {
-    await signup();
-    await call("/password/forgot", { body: { email: "host@example.com" } });
-    const token = tokenFrom(mailer.sent[0].text);
-    expect((await call("/password/reset", { body: { token, password: "a brand new password" }, now: NOW + 3600_000 + 1 })).status).toBe(400);
-  });
-
-  it("limits requests per address and emails per account, and never fails when mail does", async () => {
-    await signup();
-    for (let i = 0; i < 4; i++) expect((await call("/password/forgot", { body: { email: "host@example.com" }, ip: `198.51.100.${i}` })).status).toBe(200);
-    expect(mailer.sent).toHaveLength(3);
-    for (let i = 0; i < 5; i++) await call("/password/forgot", { body: { email: `x${i}@example.com` }, ip: "192.0.2.77" });
-    expect((await call("/password/forgot", { body: { email: "host@example.com" }, ip: "192.0.2.77" })).status).toBe(429);
-
-    await signup("other@example.com");
-    mailer.next.push({ ok: false, reason: "capped", status: 429 });
-    expect((await call("/password/forgot", { body: { email: "other@example.com" }, ip: "192.0.2.1" })).status).toBe(200);
-    expect(mailer.sent).toHaveLength(3);
-  });
-});
 
 describe("paywall: 14 days unlimited, then 1 property free", () => {
   it("lets a new host add several on day 1, with a trial note", async () => {
@@ -202,8 +154,7 @@ describe("paywall: 14 days unlimited, then 1 property free", () => {
   it("pins today only on localhost (SHORTLETS_TEST_TODAY)", async () => {
     env.SHORTLETS_TEST_TODAY = "2027-01-18";
     const local = "http://localhost:8789";
-    const a = await call("/signup", { body: { email: "pin@example.com", password: "a good password" }, base: local });
-    const cookie = a.headers.get("set-cookie")!.split(";")[0];
+    const { cookie } = await signup("pin@example.com", NOW, local);
     expect((await call("/session", { cookie, base: local })).data.today).toBe("2027-01-18");
     expect((await call("/session", { cookie })).data.today).toBe("2027-01-04");
   });

@@ -5,18 +5,15 @@
 import {
   billingBody, entitlement, handleWebhook, openPortal, overLimit, planRequired, SHORTLETS_BILLING, startCheckout, subscriptions, type Entitlement,
 } from "../shared/billing";
-import { dummyHash, hashPassword, randomToken, safeEqualString, sha256Hex, verifyPassword } from "../shared/crypto";
+import { randomToken, safeEqualString, sha256Hex } from "../shared/crypto";
 import { londonToday, type ISODate } from "../shared/dates";
 import { appOrigin, isLocal, pinnedToday } from "../shared/local";
-import { RESET_EMAIL_LIMIT, RESET_EMAIL_WINDOW_MS, RESET_IP_LIMIT } from "../shared/lockout";
-import { dailyLimit, mailerFromEnv, sendWithBudget, textToHtml, type MailEnv, type Mailer } from "../shared/mail";
+import { mailerFromEnv, type MailEnv, type Mailer } from "../shared/mail";
 import type { PolarEnv } from "../shared/polar";
-import { consumeResetToken, createResetToken, FORGOT_MESSAGE, RESET_INVALID_MESSAGE, resetEmail, validateNewPassword } from "../shared/reset";
-import { API_HEADERS, fail, HttpError, json, readJson, sameOrigin, setCookie, UNSAFE_METHODS } from "../shared/http";
-import {
-  attemptKey, createSession, destroySession, getSession, openSigninGate, pruneAttempts, reserveAttempt, signinSucceeded,
-  SESSION_COOKIE, SESSION_TTL_MS, SIGNUP_LIMIT, type Session,
-} from "./auth";
+import { API_HEADERS, fail, HttpError, json, readJson, sameOrigin, UNSAFE_METHODS } from "../shared/http";
+import { signOut, type AccountSession } from "../accounts/session";
+import { appStatus, type AppStatus } from "../accounts/apps";
+import { getSession, type Session } from "./auth";
 import { councilCard, type CouncilRow } from "./council";
 import { buildCsv, buildIcs, exportFilename, nationName, type ExportProperty } from "./exports";
 import { guidanceFor } from "./guidance";
@@ -25,10 +22,12 @@ import {
   CERT_KINDS, certLabel, dashboardSummary, datesFor, isCertKind, isDue, nextFor, shortDate, sortProperties, statusFor,
   type CertKind, type CertRow, type LicenceRow,
 } from "./status";
-import { LET_TYPES, LICENCE_STATUSES, MIN_PASSWORD, validateCertificate, validateCredentials, validateLicence, validateProperty } from "./validate";
+import { LET_TYPES, LICENCE_STATUSES, validateCertificate, validateLicence, validateProperty } from "./validate";
 
 export interface Env extends MailEnv, PolarEnv {
   SHORTLETS_DB: D1Database;
+  /** The shared PlainLab accounts database (sign-in and sessions). */
+  ACCOUNTS_DB: D1Database;
   /** Origin used in emailed links, e.g. https://app.plainlab.dev (defaults to the request's origin). */
   APP_URL?: string;
   /** Secret of the Polar webhook endpoint pointing at /short-lets/api/billing/webhook. */
@@ -53,10 +52,9 @@ export interface ApiOptions {
 }
 
 export const API_PREFIX = "/short-lets/api";
-/** Sign-up refusal for an email that already has an account. Deliberately doesn't say so. */
-export const SIGNUP_REFUSED = "We couldn't create an account with these details. If you already have an account, sign in instead.";
-export const BAD_SIGNIN = "That email and password don't match. Check them and try again.";
-export const RATE_LIMITED = "Too many attempts. Wait 15 minutes, then try again.";
+
+/** The pinned test date, when set and the request is local; otherwise null. */
+export const testToday = (env: Env, url: URL): ISODate | null => pinnedToday(env.SHORTLETS_TEST_TODAY, url);
 
 interface Ctx {
   request: Request;
@@ -78,7 +76,7 @@ export async function handleApi(request: Request, env: Env, now = Date.now(), op
   if (path === null) return fail(404, "not_found");
   const method = request.method.toUpperCase();
   const ctx: Ctx = {
-    request, env, db: env.SHORTLETS_DB, now, today: pinnedToday(env.SHORTLETS_TEST_TODAY, url) ?? londonToday(now), url,
+    request, env, db: env.SHORTLETS_DB, now, today: testToday(env, url) ?? londonToday(now), url,
     ip: request.headers.get("cf-connecting-ip") ?? "unknown",
     mailer: opts.mailer ?? mailerFromEnv(env, isLocal(url)),
     defer: async (p) => {
@@ -95,21 +93,21 @@ export async function handleApi(request: Request, env: Env, now = Date.now(), op
     if (UNSAFE_METHODS.has(method) && !sameOrigin(request, env.ALLOWED_ORIGINS)) return fail(403, "origin");
 
     // Routes that work signed out.
-    if (path === "/signup") return method === "POST" ? await signup(ctx) : notAllowed("POST");
-    if (path === "/signin") return method === "POST" ? await signin(ctx) : notAllowed("POST");
     if (path === "/meta") return method === "GET" ? await meta(ctx) : notAllowed("GET");
-    if (path === "/password/forgot") return method === "POST" ? await forgotPassword(ctx) : notAllowed("POST");
-    if (path === "/password/reset") return method === "POST" ? await resetPassword(ctx) : notAllowed("POST");
 
-    const session = await getSession(ctx.db, request, now);
+    // Signing in happens on the PlainLab launcher (/); this app only reads the account session.
+    const { account: signedIn, session } = await getSession(env.ACCOUNTS_DB, ctx.db, request, now);
     if (path === "/session") {
       if (method !== "GET") return notAllowed("GET");
-      return json(200, session ? { ok: true, signed_in: true, csrf: session.csrf, user: { email: session.email }, today: ctx.today } : { ok: true, signed_in: false });
+      if (!signedIn) return json(200, { ok: true, signed_in: false });
+      return json(200, { ok: true, signed_in: true, started: !!session, csrf: signedIn.csrf, user: { email: signedIn.email, name: signedIn.name }, today: ctx.today });
     }
-    if (!session) return fail(401, "signed_out");
-    if (UNSAFE_METHODS.has(method) && !safeEqualString(request.headers.get("x-csrf-token") ?? "", session.csrf)) return fail(403, "csrf");
+    if (!signedIn) return fail(401, "signed_out");
+    if (UNSAFE_METHODS.has(method) && !safeEqualString(request.headers.get("x-csrf-token") ?? "", signedIn.csrf)) return fail(403, "csrf");
+    if (path === "/signout") return method === "POST" ? await signOut(env.ACCOUNTS_DB, signedIn) : notAllowed("POST");
+    if (path === "/start") return method === "POST" ? await start(ctx, signedIn, !!session) : notAllowed("POST");
+    if (!session) return fail(409, "not_started", { message: "Start Short-lets from your PlainLab account first." });
 
-    if (path === "/signout") return method === "POST" ? await signout(ctx, session) : notAllowed("POST");
     if (path === "/account") return method === "GET" ? await account(ctx, session) : method === "PATCH" ? await updateAccount(ctx, session) : notAllowed("GET, PATCH");
     if (path === "/billing") return method === "GET" ? await billing(ctx, session) : notAllowed("GET");
     if (path === "/billing/checkout") return method === "POST" ? await checkout(ctx, session) : notAllowed("POST");
@@ -144,7 +142,6 @@ export async function handleApi(request: Request, env: Env, now = Date.now(), op
 
 const notAllowed = (allow: string) => fail(405, "method_not_allowed", {}, { allow });
 const invalid = (errors: Record<string, string>) => fail(400, "invalid", { errors });
-const sessionCookie = (token: string) => setCookie(SESSION_COOKIE, token, Math.floor(SESSION_TTL_MS / 1000));
 
 // ---------- reference data ----------
 
@@ -164,62 +161,31 @@ async function meta(ctx: Ctx): Promise<Response> {
   });
 }
 
-// ---------- accounts ----------
+// ---------- starting the app ----------
 
-async function signup(ctx: Ctx): Promise<Response> {
-  const { email, password, errors } = validateCredentials(await readJson(ctx.request), "signup");
-  if (Object.keys(errors).length) return invalid(errors);
-
-  // The count and the insert are one statement (reserveAttempt), so a burst of concurrent sign-ups
-  // from one IP can't all pass the check before any of them is recorded.
-  await pruneAttempts(ctx.db, ctx.now);
-  if ((await reserveAttempt(ctx.db, await attemptKey("signup", ctx.ip), SIGNUP_LIMIT, ctx.now)) === null)
-    return fail(429, "rate_limited", { message: RATE_LIMITED }, { "retry-after": "900" });
-
-  const refused = () => fail(409, "signup_refused", { errors: { email: SIGNUP_REFUSED } });
-  if (await ctx.db.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first()) {
-    await dummyHash(); // spend the same PBKDF2 time as a real sign-up
-    return refused();
-  }
-  const hash = await hashPassword(password);
-  let userId: number;
-  try {
-    const r = await ctx.db
-      .prepare("INSERT INTO users (email, password_hash, created_at, trial_started_on, unsubscribe_token) VALUES (?, ?, ?, ?, ?)")
-      .bind(email, hash, iso(ctx.now), ctx.today, (await sha256Hex(randomToken())).slice(0, 32))
-      .run();
-    userId = Number(r.meta.last_row_id);
-  } catch (e) {
-    if (/UNIQUE/i.test(String(e))) return refused(); // lost a race with another sign-up for the same email
-    throw e;
-  }
-  const { token, csrf } = await createSession(ctx.db, userId, ctx.now);
-  return json(201, { ok: true, csrf, user: { email } }, { "set-cookie": sessionCookie(token) });
-}
-
-async function signin(ctx: Ctx): Promise<Response> {
+/** "Start" for a signed-in PlainLab account: makes this app's user row (trial from today). `terms` must be true. */
+async function start(ctx: Ctx, account: AccountSession, started: boolean): Promise<Response> {
   const body = await readJson(ctx.request);
-  const { email, password, errors } = validateCredentials(body, "signin");
-  if (errors.email === "Enter your email address." || errors.password === "Enter your password.") return invalid(errors);
-  // Same gate as RRA (shared/lockout): failures count per (email, network address) pair, with a cap
-  // per address, and the slots are taken before the password is checked. There is no email-only lock,
-  // so someone guessing from one address can't lock the owner out everywhere.
-  const gate = await openSigninGate(ctx.db, email, ctx.ip, ctx.now);
-  if (!gate.ok) return fail(429, "rate_limited", { message: RATE_LIMITED }, { "retry-after": "900" });
-
-  const user = Object.keys(errors).length ? null : await ctx.db.prepare("SELECT id, password_hash FROM users WHERE email = ?").bind(email).first<{ id: number; password_hash: string }>();
-  // Unknown emails still pay for one PBKDF2 run so response times don't reveal which emails exist.
-  const ok = await verifyPassword(password, user?.password_hash ?? (await dummyHash()));
-  if (!user || !ok) return fail(401, "invalid_credentials", { message: BAD_SIGNIN });
-  await signinSucceeded(ctx.db, gate);
-  const { token, csrf } = await createSession(ctx.db, user.id, ctx.now);
-  return json(200, { ok: true, csrf, user: { email } }, { "set-cookie": sessionCookie(token) });
+  if (!started) {
+    if (body.terms !== true) return invalid({ terms: "Tick the box to agree to the terms and privacy notice." });
+    await ctx.db
+      .prepare("INSERT OR IGNORE INTO users (id, email, created_at, trial_started_on, unsubscribe_token) VALUES (?, ?, ?, ?, ?)")
+      .bind(account.userId, account.email, iso(ctx.now), ctx.today, (await sha256Hex(randomToken())).slice(0, 32))
+      .run();
+  }
+  return json(started ? 200 : 201, { ok: true, started: true, csrf: account.csrf, user: { email: account.email, name: account.name }, today: ctx.today });
 }
 
-async function signout(ctx: Ctx, s: Session): Promise<Response> {
-  await destroySession(ctx.db, s.tokenHash);
-  return json(200, { ok: true }, { "set-cookie": setCookie(SESSION_COOKIE, "", 0) });
+/** The launcher's line for this app. */
+export async function shortLetsStatus(env: Env, userId: number, url: URL, now: number): Promise<AppStatus> {
+  const today = testToday(env, url) ?? londonToday(now);
+  const row = await env.SHORTLETS_DB.prepare("SELECT trial_started_on, created_at FROM users WHERE id = ?").bind(userId).first<{ trial_started_on: string | null; created_at: string }>();
+  if (!row) return appStatus(SHORTLETS_BILLING, "/short-lets/", null, today);
+  const e = entitlement(SHORTLETS_BILLING, env, row.trial_started_on ?? row.created_at.slice(0, 10), today, await subscriptions(env.SHORTLETS_DB, userId));
+  return appStatus(SHORTLETS_BILLING, "/short-lets/", e, today);
 }
+
+// ---------- account ----------
 
 async function account(ctx: Ctx, s: Session): Promise<Response> {
   const row = await ctx.db.prepare("SELECT reminders FROM users WHERE id = ?").bind(s.userId).first<{ reminders: number }>();
@@ -232,54 +198,6 @@ async function updateAccount(ctx: Ctx, s: Session): Promise<Response> {
   if (typeof body.reminders !== "boolean") return invalid({ reminders: "Choose on or off." });
   await ctx.db.prepare("UPDATE users SET reminders = ? WHERE id = ?").bind(body.reminders ? 1 : 0, s.userId).run();
   return account(ctx, s);
-}
-
-// ---------- password reset ----------
-
-/**
- * Always the same 200 (for well-formed emails), whether or not an account uses the address; the
- * lookup and the email happen after the response, so timing doesn't tell either.
- */
-async function forgotPassword(ctx: Ctx): Promise<Response> {
-  const body = await readJson(ctx.request);
-  const { email, errors } = validateCredentials({ email: body.email, password: "-" }, "signin");
-  if (errors.email) return invalid({ email: errors.email });
-  await pruneAttempts(ctx.db, ctx.now);
-  if ((await reserveAttempt(ctx.db, await attemptKey("reset-ip", ctx.ip), RESET_IP_LIMIT, ctx.now)) === null)
-    return fail(429, "rate_limited", { message: RATE_LIMITED }, { "retry-after": "900" });
-  await ctx.defer(sendResetEmail(ctx, email));
-  return json(200, { ok: true, message: FORGOT_MESSAGE });
-}
-
-async function sendResetEmail(ctx: Ctx, email: string): Promise<void> {
-  try {
-    const user = await ctx.db.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: number }>();
-    if (!user) return;
-    if ((await reserveAttempt(ctx.db, await attemptKey("reset-email", email), RESET_EMAIL_LIMIT, ctx.now, RESET_EMAIL_WINDOW_MS)) === null) return;
-    const token = await createResetToken(ctx.db, user.id, ctx.now);
-    const { subject, text } = resetEmail(PRODUCT, `${appOrigin(ctx.env.APP_URL, ctx.url)}/short-lets/#/reset/${token}`);
-    await sendWithBudget(ctx.db, ctx.mailer, { to: email, subject, text, html: textToHtml(text), kind: "password_reset" }, { now: ctx.now, limit: dailyLimit(ctx.env), priority: "reset" });
-  } catch (e) {
-    console.error("password reset email failed", String(e).slice(0, 200));
-  }
-}
-
-/** Sets a new password with a reset token, signs out every other session and signs this browser in. */
-async function resetPassword(ctx: Ctx): Promise<Response> {
-  const body = await readJson(ctx.request);
-  const problem = validateNewPassword(body.password, MIN_PASSWORD);
-  if (problem) return invalid({ password: problem });
-  const userId = await consumeResetToken(ctx.db, typeof body.token === "string" ? body.token : "", ctx.now);
-  if (userId === null) return fail(400, "invalid_token", { message: RESET_INVALID_MESSAGE });
-  const user = await ctx.db.prepare("SELECT id, email FROM users WHERE id = ?").bind(userId).first<{ id: number; email: string }>();
-  if (!user) return fail(400, "invalid_token", { message: RESET_INVALID_MESSAGE });
-  await ctx.db.batch([
-    ctx.db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(await hashPassword(body.password as string), user.id),
-    ctx.db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
-    ctx.db.prepare("DELETE FROM password_resets WHERE user_id = ?").bind(user.id),
-  ]);
-  const { token, csrf } = await createSession(ctx.db, user.id, ctx.now);
-  return json(200, { ok: true, csrf, user: { email: user.email } }, { "set-cookie": sessionCookie(token) });
 }
 
 // ---------- plans, billing and reminder emails ----------

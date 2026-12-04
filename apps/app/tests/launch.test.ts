@@ -1,4 +1,4 @@
-// RRA launch features through the API: password reset by email, the 14-day trial and free plan
+// RRA launch features through the API: the 14-day trial and free plan
 // paywall, Polar checkout/portal/webhooks (signed fixtures, stubbed fetch), the reminder off switch,
 // and the daily reminder run. No network: mail goes to a FakeMailer and Polar's API is stubbed.
 import { createHmac } from "node:crypto";
@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleApi, type Env } from "../src/rra/api";
 import { runRraReminders } from "../src/rra/reminders";
 import { FakeMailer } from "../src/shared/mail";
+import { accountsDb, signIn } from "./accounts-helper";
 import { createD1 } from "./d1-sqlite.mjs";
 
 const BASE = "https://app.plainlab.dev";
@@ -16,13 +17,16 @@ const SECRET = `whsec_${SECRET_BYTES.toString("base64")}`;
 
 let env: Env;
 let db: ReturnType<typeof createD1>;
+let accounts: ReturnType<typeof createD1>;
 let mailer: FakeMailer;
 let deferred: Promise<unknown>[];
 
 beforeEach(() => {
   db = createD1("apps/app/migrations/rra");
+  accounts = accountsDb();
   env = {
     RRA_DB: db,
+    ACCOUNTS_DB: accounts,
     ALLOWED_ORIGINS: "",
     POLAR_ACCESS_TOKEN: "polar_test_token",
     POLAR_WEBHOOK_SECRET_RRA: SECRET,
@@ -54,9 +58,10 @@ async function call(path: string, o: Opts = {}) {
   return { status: res.status, data, headers: res.headers };
 }
 async function signup(email = "owner@acme.co.uk", now = NOW) {
-  const r = await call("/signup", { body: { agency_name: "Acme Lettings", email, password: "a long password", terms: true }, now });
+  const a = await signIn(accounts, email, now);
+  const r = await call("/start", { cookie: a.cookie, csrf: a.csrf, body: { agency_name: "Acme Lettings", terms: true }, now });
   expect(r.status).toBe(201);
-  return { cookie: r.headers.get("set-cookie")!.split(";")[0], csrf: r.data.csrf as string };
+  return { cookie: a.cookie, csrf: a.csrf };
 }
 type Auth = Awaited<ReturnType<typeof signup>>;
 const as = (a: Auth, o: Opts = {}): Opts => ({ cookie: a.cookie, csrf: a.csrf, ...o });
@@ -90,67 +95,6 @@ function subscriptionEvent(type: string, o: { status?: string; product?: string;
   });
 }
 const webhook = (body: string, id = "msg_1", headers = sign(body, id)) => call("/billing/webhook", { method: "POST", raw: body, headers, origin: "https://polar.sh" });
-
-describe("password reset", () => {
-  it("answers the same whether or not the email has an account, and emails a link only to real accounts", async () => {
-    await signup();
-    const known = await call("/password/forgot", { body: { email: "OWNER@acme.co.uk" } });
-    const unknown = await call("/password/forgot", { body: { email: "nobody@acme.co.uk" } });
-    expect([known.status, known.data]).toEqual([unknown.status, unknown.data]);
-    expect(known.data.message).toMatch(/If an account uses that email/);
-    expect(mailer.sent).toHaveLength(1);
-    expect(mailer.sent[0]).toMatchObject({ to: "owner@acme.co.uk", kind: "password_reset", subject: "Reset your RRA Register Tracker password" });
-    expect(mailer.sent[0].text).toMatch(new RegExp(`${BASE}/rra/reset#token=[A-Za-z0-9_-]{43}`));
-    // Only a hash is stored.
-    const token = /#token=([A-Za-z0-9_-]{43})/.exec(mailer.sent[0].text)![1];
-    const rows = db.raw.prepare("SELECT token_hash FROM password_resets").all() as { token_hash: string }[];
-    expect(rows).toHaveLength(1);
-    expect(rows[0].token_hash).not.toBe(token);
-  });
-
-  it("resets once with the token, signs out other sessions and signs in", async () => {
-    const old = await signup();
-    await call("/password/forgot", { body: { email: "owner@acme.co.uk" } });
-    const token = /#token=([A-Za-z0-9_-]{43})/.exec(mailer.sent[0].text)![1];
-    expect((await call("/password/reset", { body: { token, password: "short" } })).data.errors.password).toMatch(/10 characters/);
-    const r = await call("/password/reset", { body: { token, password: "a brand new password" } });
-    expect(r.status).toBe(200);
-    expect(r.headers.get("set-cookie")).toMatch(/^__Host-rra_sid=/);
-    expect((await call("/session", { cookie: old.cookie })).data.signed_in).toBe(false);
-    const again = await call("/password/reset", { body: { token, password: "another new password" } });
-    expect([again.status, again.data.error]).toEqual([400, "invalid_token"]);
-    expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "a brand new password" } })).status).toBe(200);
-    expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "a long password" } })).status).toBe(401);
-  });
-
-  it("expires tokens after an hour, and a newer request cancels the older link", async () => {
-    await signup();
-    await call("/password/forgot", { body: { email: "owner@acme.co.uk" } });
-    await call("/password/forgot", { body: { email: "owner@acme.co.uk" } });
-    const [first, second] = mailer.sent.map((m) => /#token=([A-Za-z0-9_-]{43})/.exec(m.text)![1]);
-    expect((await call("/password/reset", { body: { token: first, password: "a brand new password" } })).status).toBe(400);
-    expect((await call("/password/reset", { body: { token: second, password: "a brand new password" }, now: NOW + 3600_000 + 1 })).status).toBe(400);
-  });
-
-  it("limits requests per address and emails per account, with the same answer", async () => {
-    await signup();
-    for (let i = 0; i < 4; i++) expect((await call("/password/forgot", { body: { email: "owner@acme.co.uk" }, ip: `198.51.100.${i}` })).status).toBe(200);
-    expect(mailer.sent).toHaveLength(3); // 3 emails per account per hour
-    for (let i = 0; i < 5; i++) await call("/password/forgot", { body: { email: `x${i}@acme.co.uk` }, ip: "192.0.2.77" });
-    expect((await call("/password/forgot", { body: { email: "owner@acme.co.uk" }, ip: "192.0.2.77" })).status).toBe(429);
-  });
-
-  it("never fails the request when mail fails or the daily cap is hit", async () => {
-    await signup();
-    mailer.next.push({ ok: false, reason: "capped", status: 429 });
-    const r = await call("/password/forgot", { body: { email: "owner@acme.co.uk" } });
-    expect(r.status).toBe(200);
-    expect(mailer.sent).toHaveLength(0);
-    expect(db.raw.prepare("SELECT sent, capped FROM mail_daily").get()).toEqual({ sent: 0, capped: 1 });
-    // Sign-in is unaffected.
-    expect((await call("/signin", { body: { email: "owner@acme.co.uk", password: "a long password" } })).status).toBe(200);
-  });
-});
 
 describe("paywall: 14 days unlimited, then 5 active properties free", () => {
   it("lets a new agency add more than 5 on day 1, with a trial note", async () => {
@@ -344,11 +288,9 @@ describe("reminder emails", () => {
     expect(await run(NOW)).toMatchObject({ sent: 1 });
   });
 
-  it("keeps sends back for password resets when the day's budget is nearly used", async () => {
+  it("stops short of the day's mail budget, keeping sends back for urgent mail", async () => {
     await setup();
     db.raw.prepare("INSERT INTO mail_daily (day, sent, capped) VALUES ('2027-02-20', 40, 0)").run();
     expect(await run(NOW)).toMatchObject({ sent: 0, capped: true });
-    await call("/password/forgot", { body: { email: "owner@acme.co.uk" } });
-    expect(mailer.sent.map((m) => m.kind)).toEqual(["password_reset"]);
   });
 });

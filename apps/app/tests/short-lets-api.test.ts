@@ -1,16 +1,19 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { BAD_SIGNIN, handleApi, SIGNUP_REFUSED, type Env } from "../src/short-lets/api";
-import { IP_FAILURE_LIMIT, PAIR_FAILURE_LIMIT, SESSION_TTL_MS, SIGNUP_LIMIT } from "../src/short-lets/auth";
+import { handleApi, type Env } from "../src/short-lets/api";
+import { SESSION_TTL_MS } from "../src/accounts/session";
+import { accountsDb, signIn } from "./accounts-helper";
 import { createD1 } from "./d1-sqlite.mjs";
 
 const BASE = "https://app.plainlab.dev";
 const NOW = Date.parse("2026-12-04T10:00:00Z");
 let env: Env;
 let db: ReturnType<typeof createD1>;
+let accounts: ReturnType<typeof createD1>;
 
 beforeEach(() => {
   db = createD1("apps/app/migrations/short-lets");
-  env = { SHORTLETS_DB: db, ALLOWED_ORIGINS: "" };
+  accounts = accountsDb();
+  env = { SHORTLETS_DB: db, ACCOUNTS_DB: accounts, ALLOWED_ORIGINS: "" };
 });
 
 interface Opts { method?: string; body?: unknown; cookie?: string; csrf?: string; origin?: string | null; ip?: string; now?: number }
@@ -28,10 +31,12 @@ async function call(path: string, o: Opts = {}) {
   return { status: res.status, data, headers: res.headers, text };
 }
 
-async function signup(email = "host@example.com", ip?: string) {
-  const r = await call("/signup", { body: { email, password: "a good password" }, ip });
+/** Signs in to the PlainLab account and presses Start for Short-lets. */
+async function signup(email = "host@example.com") {
+  const a = await signIn(accounts, email, NOW);
+  const r = await call("/start", { cookie: a.cookie, csrf: a.csrf, body: { terms: true } });
   expect(r.status).toBe(201);
-  return { cookie: r.headers.get("set-cookie")!.split(";")[0], csrf: r.data.csrf as string };
+  return { cookie: a.cookie, csrf: a.csrf };
 }
 type Auth = Awaited<ReturnType<typeof signup>>;
 const as = (a: Auth, o: Opts = {}): Opts => ({ cookie: a.cookie, csrf: a.csrf, ...o });
@@ -46,105 +51,30 @@ async function addProperty(a: Auth, body: object = HEATHER) {
   return r.data.property.id as number;
 }
 
-describe("accounts", () => {
-  it("signs up with its own host-only session cookie, separate from RRA, and stores only hashes", async () => {
-    const r = await call("/signup", { body: { email: "Host@Example.com", password: "a good password" } });
-    expect(r.status).toBe(201);
-    expect(r.headers.get("set-cookie")).toMatch(/^__Host-sl_sid=[A-Za-z0-9_-]{43}; Path=\/; Max-Age=1209600; HttpOnly; Secure; SameSite=Lax$/);
-    expect(r.data).toMatchObject({ ok: true, user: { email: "host@example.com" } });
-    const token = r.headers.get("set-cookie")!.split(";")[0].split("=")[1];
-    const s = db.raw.prepare("SELECT token_hash FROM sessions").get() as { token_hash: string };
-    expect(s.token_hash).not.toBe(token);
-    expect((db.raw.prepare("SELECT password_hash FROM users").get() as any).password_hash).toMatch(/^pbkdf2-sha256\$100000\$/);
+describe("starting the app with a PlainLab account", () => {
+  it("is signed out without the account cookie", async () => {
+    expect((await call("/session")).data).toMatchObject({ signed_in: false });
+    expect((await call("/dashboard")).status).toBe(401);
   });
-  it("validates sign-up with the design's messages", async () => {
-    const r = await call("/signup", { body: { email: "nope", password: "short" } });
-    expect(r.status).toBe(400);
-    expect(r.data.errors).toEqual({ email: "Enter an email address like name@example.com.", password: "Use at least 8 characters for your password." });
-    expect((await call("/signup", { body: {} })).data.errors).toEqual({ email: "Enter your email address.", password: "Enter your password." });
-  });
-  it("answers a duplicate email with a generic message that doesn't say the address is registered", async () => {
-    await signup();
-    const r = await call("/signup", { body: { email: "HOST@example.com", password: "another password" } });
-    expect(r.status).toBe(409);
-    expect(r.data.errors.email).toBe(SIGNUP_REFUSED);
-    expect(SIGNUP_REFUSED).not.toMatch(/already (exists|registered|in use|uses)|is registered|taken/i);
-    expect(r.headers.get("set-cookie")).toBeNull();
-    expect((db.raw.prepare("SELECT COUNT(*) AS n FROM users").get() as any).n).toBe(1);
-  });
-  it("signs in, reports the session and signs out", async () => {
-    await signup();
-    const bad = await call("/signin", { body: { email: "host@example.com", password: "wrong password" } });
-    expect([bad.status, bad.data.message]).toEqual([401, BAD_SIGNIN]);
-    const r = await call("/signin", { body: { email: "HOST@example.com", password: "a good password" } });
-    expect(r.status).toBe(200);
-    const a = { cookie: r.headers.get("set-cookie")!.split(";")[0], csrf: r.data.csrf };
-    expect((await call("/session", { cookie: a.cookie })).data).toMatchObject({ signed_in: true, csrf: a.csrf, user: { email: "host@example.com" }, today: "2026-12-04" });
-    const out = await call("/signout", as(a, { method: "POST" }));
-    expect(out.headers.get("set-cookie")).toMatch(/^__Host-sl_sid=; .*Max-Age=0/);
-    expect((await call("/session", { cookie: a.cookie })).data.signed_in).toBe(false);
-    expect((await call("/dashboard", { cookie: a.cookie })).status).toBe(401);
-  });
-  it("gives unknown emails and wrong passwords the same answer", async () => {
-    await signup();
-    const a = await call("/signin", { body: { email: "nobody@example.com", password: "a good password" } });
-    const b = await call("/signin", { body: { email: "host@example.com", password: "not the password" } });
-    expect([a.status, a.data]).toEqual([b.status, b.data]);
-  });
-  it("rate-limits sign-in per (email, IP) pair and sign-up per IP", async () => {
-    await signup();
-    for (let i = 0; i < PAIR_FAILURE_LIMIT; i++)
-      expect((await call("/signin", { body: { email: "host@example.com", password: "nope nope" }, ip: "198.51.100.7" })).status).toBe(401);
-    // That pair is locked, even with the right password...
-    expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" }, ip: "198.51.100.7" })).status).toBe(429);
-    // ...but the owner on another network still signs in: there is no email-only lock.
-    expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" }, ip: "203.0.113.50" })).status).toBe(200);
-    expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" }, ip: "198.51.100.7", now: NOW + 15 * 60_000 + 1 })).status).toBe(200);
-    // Failures spread over many addresses don't add up to a lock on the email.
-    for (let i = 0; i < 8; i++)
-      expect((await call("/signin", { body: { email: "host@example.com", password: "nope nope" }, ip: `198.51.100.${20 + i}` })).status).toBe(401);
-    expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" }, ip: "198.51.100.20" })).status).toBe(200);
-    for (let i = 0; i < 5; i++) await signup(`u${i}@example.com`, "192.0.2.9");
-    expect((await call("/signup", { body: { email: "u9@example.com", password: "a good password" }, ip: "192.0.2.9" })).status).toBe(429);
-  });
-  it("holds the pair limit under a burst of 30 from one address, and the owner signs in from another", async () => {
-    await signup();
-    const burst = await Promise.all(
-      Array.from({ length: 30 }, (_, i) => call("/signin", { body: { email: "host@example.com", password: `wrong password ${i}` }, ip: "198.51.100.9" })),
-    );
-    const counts = burst.reduce<Record<number, number>>((m, r) => ({ ...m, [r.status]: (m[r.status] ?? 0) + 1 }), {});
-    expect(counts).toEqual({ 401: 5, 429: 25 });
-    expect(PAIR_FAILURE_LIMIT).toBe(5);
-    expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" }, ip: "198.51.100.9" })).status).toBe(429);
-    expect((await call("/signin", { body: { email: "host@example.com", password: "a good password" }, ip: "198.51.100.10" })).status).toBe(200);
-  });
-  it("holds the per-IP limit under a burst, and a success gives its slots back", async () => {
-    for (let i = 0; i < 3; i++) await signup(`u${i}@example.com`, `192.0.2.${i}`);
-    for (let i = 0; i < IP_FAILURE_LIMIT + 2; i++)
-      expect((await call("/signin", { body: { email: "u0@example.com", password: "a good password" }, ip: "198.51.100.200" })).status).toBe(200);
-    const burst = await Promise.all(
-      Array.from({ length: 40 }, (_, i) => call("/signin", { body: { email: `nobody${i}@example.com`, password: "wrong password" }, ip: "198.51.100.200" })),
-    );
-    expect(burst.filter((r) => r.status === 401)).toHaveLength(IP_FAILURE_LIMIT);
-    expect(burst.filter((r) => r.status === 429)).toHaveLength(40 - IP_FAILURE_LIMIT);
-    // A request blocked by the IP limit leaves no slot on the email.
-    expect((await call("/signin", { body: { email: "u1@example.com", password: "a good password" }, ip: "198.51.100.201" })).status).toBe(200);
-  });
-  it("holds the sign-up limit under a burst", async () => {
-    const burst = await Promise.all(
-      Array.from({ length: 12 }, (_, i) => call("/signup", { body: { email: `b${i}@example.com`, password: "a good password" }, ip: "192.0.2.50" })),
-    );
-    expect(burst.filter((r) => r.status === 201)).toHaveLength(SIGNUP_LIMIT);
-    expect(burst.filter((r) => r.status === 429)).toHaveLength(12 - SIGNUP_LIMIT);
+  it("starts once, with the terms ticked and CSRF, keyed by the account id", async () => {
+    const a = await signIn(accounts, "Host@Example.com", NOW, "Sam Taylor");
+    expect((await call("/session", { cookie: a.cookie })).data).toMatchObject({ signed_in: true, started: false, csrf: a.csrf, user: { email: "host@example.com", name: "Sam Taylor" } });
+    expect((await call("/dashboard", { cookie: a.cookie })).status).toBe(409);
+    expect((await call("/start", { cookie: a.cookie, body: { terms: true } })).status).toBe(403);
+    expect((await call("/start", { cookie: a.cookie, csrf: a.csrf, body: {} })).data.errors.terms).toMatch(/Tick the box/);
+    expect((await call("/start", { cookie: a.cookie, csrf: a.csrf, body: { terms: true } })).status).toBe(201);
+    expect((await call("/start", { cookie: a.cookie, csrf: a.csrf, body: { terms: true } })).status).toBe(200);
+    expect(db.raw.prepare("SELECT id, email, trial_started_on FROM users").all()).toEqual([{ id: a.userId, email: "host@example.com", trial_started_on: "2026-12-04" }]);
+    expect((await call("/dashboard", { cookie: a.cookie })).status).toBe(200);
   });
   it("expires sessions after 14 days", async () => {
     const a = await signup();
     expect((await call("/dashboard", { cookie: a.cookie, now: NOW + SESSION_TTL_MS - 1 })).status).toBe(200);
     expect((await call("/dashboard", { cookie: a.cookie, now: NOW + SESSION_TTL_MS + 1 })).status).toBe(401);
   });
-  it("doesn't accept an RRA session cookie", async () => {
+  it("doesn't accept the old per-app cookies", async () => {
     const a = await signup();
-    expect((await call("/dashboard", { cookie: a.cookie.replace("__Host-sl_sid", "__Host-rra_sid") })).status).toBe(401);
+    expect((await call("/dashboard", { cookie: a.cookie.replace("__Host-plainlab_sid", "__Host-sl_sid") })).status).toBe(401);
   });
 });
 

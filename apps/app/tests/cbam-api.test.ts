@@ -1,4 +1,4 @@
-// CBAM Records (the vault) through its API: accounts and password reset, the import log (add, edit,
+// CBAM Records (the vault) through its API: starting with a PlainLab account, the import log (add, edit,
 // delete, CSV upload with preview), saved checks (insert only), exports, the 45-day free period and
 // the £19/month plan after it (enforced here, not just on the page), Polar checkout and webhooks
 // (signed fixtures, stubbed fetch), and the monthly reminder on the 1st. No network.
@@ -33,7 +33,7 @@ const subEvent = (o: { status?: string; app?: string; account?: string; modified
   });
 
 describe("accounts", () => {
-  it("signs up with a 45-day free plan note, refuses a duplicate, signs in and out", async () => {
+  it("starts with a 45-day free plan note, once per account, and signs out", async () => {
     const h = harness();
     const a = await h.signup();
     expect(h.db.raw.prepare("SELECT trial_started_on, reminders FROM users").get()).toEqual({ trial_started_on: "2027-01-04", reminders: 1 });
@@ -43,10 +43,8 @@ describe("accounts", () => {
     expect(b).toMatchObject({ can_write: true, entitlement: { phase: "trial", trial_days_left: 45, trial_ends_on: "2027-02-18" }, portal: false });
     expect(b.note).toMatch(/^You're on the free plan: 45 days left\. Every feature is unlocked until the end of 17 Feb 2027\./);
     expect(b.plans).toEqual([expect.objectContaining({ id: "cbam_month", price: "£19/month", available: false })]);
-    expect((await h.call("/signup", { body: { email: "IMPORTER@example.com", password: "another password" } })).status).toBe(409);
-    expect((await h.call("/signup", { body: { email: "x@example.com", password: "short" } })).status).toBe(400);
-    expect((await h.call("/signin", { body: { email: "importer@example.com", password: "wrong password" } })).status).toBe(401);
-    expect((await h.call("/signin", { body: { email: "importer@example.com", password: "a good password" } })).status).toBe(200);
+    expect((await h.call("/start", h.as(a, { body: { terms: true } }))).status).toBe(200); // starting again is harmless
+    expect(h.db.raw.prepare("SELECT COUNT(*) AS n FROM users").get()).toEqual({ n: 1 });
     expect((await h.call("/signout", h.as(a, { method: "POST" }))).status).toBe(200);
     expect((await h.call("/log", { cookie: a.cookie })).status).toBe(401);
   });
@@ -59,21 +57,15 @@ describe("accounts", () => {
     expect((await h.call("/log/rows", h.as(a, { body: ROW }))).status).toBe(201);
   });
 
-  it("emails a reset link to real accounts only and resets once", async () => {
+  it("needs a signed-in account, then Start with the terms ticked", async () => {
     const h = harness();
-    const old = await h.signup();
-    const known = await h.call("/password/forgot", { body: { email: "importer@example.com" } });
-    const unknown = await h.call("/password/forgot", { body: { email: "nobody@example.com" } });
-    expect([known.status, known.data]).toEqual([unknown.status, unknown.data]);
-    expect(h.mailer.sent).toHaveLength(1);
-    expect(h.mailer.sent[0]).toMatchObject({ to: "importer@example.com", subject: "Reset your PlainLab CBAM Records password" });
-    const token = /#\/reset\/([A-Za-z0-9_-]{43})/.exec(h.mailer.sent[0].text)![1];
-    expect(h.mailer.sent[0].text).toContain(`${BASE}/cbam/#/reset/${token}`);
-    const r = await h.call("/password/reset", { body: { token, password: "a new password" } });
-    expect(r.status).toBe(200);
-    expect(r.headers.get("set-cookie")).toMatch(/^__Host-cbam_sid=/);
-    expect((await h.call("/session", { cookie: old.cookie })).data.signed_in).toBe(false);
-    expect((await h.call("/password/reset", { body: { token, password: "another new one" } })).data.error).toBe("invalid_token");
+    expect((await h.call("/log")).status).toBe(401);
+    const a = await h.signinOn(NOW, "new@example.com");
+    expect((await h.call("/session", { cookie: a.cookie })).data).toMatchObject({ signed_in: true, started: false });
+    expect((await h.call("/log", { cookie: a.cookie })).status).toBe(409);
+    expect((await h.call("/start", h.as(a, { body: {} }))).data.errors.terms).toMatch(/Tick the box/);
+    expect((await h.call("/start", h.as(a, { body: { terms: true } }))).status).toBe(201);
+    expect((await h.call("/log", { cookie: a.cookie })).status).toBe(200);
   });
 });
 
@@ -180,11 +172,7 @@ describe("paywall: 45 days free, then £19/month to change anything", () => {
     return a;
   }
   /** Sessions last 14 days, so sign in again on the later day. */
-  async function signinOn(h: ReturnType<typeof harness>, now: number) {
-    const r = await h.call("/signin", { body: { email: "importer@example.com", password: "a good password" }, now });
-    expect(r.status).toBe(200);
-    return { cookie: r.headers.get("set-cookie")!.split(";")[0], csrf: r.data.csrf as string };
-  }
+  const signinOn = (h: ReturnType<typeof harness>, now: number) => h.signinOn(now);
 
   it("on day 45 everything still works; on day 46 reads and exports work and every write is a 402 with checkout", async () => {
     const h = harness(POLAR);

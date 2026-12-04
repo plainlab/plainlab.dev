@@ -1,8 +1,10 @@
 // Calls the CBAM Records API in-process against a fresh SQLite-backed D1 with the CBAM migrations.
-// Mail goes to a FakeMailer; deferred work (reset emails) is awaited before each call returns.
+// Mail goes to a FakeMailer; deferred work is awaited before each call returns. People sign in to a
+// shared PlainLab accounts database (see accounts-helper) and press Start.
 import { expect } from "vitest";
 import { handleApi, type Env } from "../src/cbam/api";
 import { FakeMailer } from "../src/shared/mail";
+import { accountsDb, signIn } from "./accounts-helper";
 import { createD1 } from "./d1-sqlite.mjs";
 
 export const BASE = "https://app.plainlab.dev";
@@ -17,7 +19,8 @@ export type Auth = { cookie: string; csrf: string };
 
 export function harness(extra: Partial<Env> = {}) {
   const db = createD1("apps/app/migrations/cbam");
-  const env: Env = { CBAM_DB: db, ALLOWED_ORIGINS: "", ...extra };
+  const accounts = accountsDb();
+  const env: Env = { CBAM_DB: db, ACCOUNTS_DB: accounts, ALLOWED_ORIGINS: "", ...extra };
   const mailer = new FakeMailer();
   async function call(path: string, o: Opts = {}) {
     const headers: Record<string, string> = { "cf-connecting-ip": o.ip ?? "203.0.113.1", ...o.headers };
@@ -38,11 +41,15 @@ export function harness(extra: Partial<Env> = {}) {
     try { data = JSON.parse(text); } catch {}
     return { status: res.status, data, headers: res.headers, text };
   }
+  /** Signs in to the PlainLab account and presses Start for CBAM Records. */
   async function signup(email = "importer@example.com", now = NOW): Promise<Auth> {
-    const r = await call("/signup", { body: { email, password: "a good password" }, now });
+    const a = await signIn(accounts, email, now);
+    const r = await call("/start", { cookie: a.cookie, csrf: a.csrf, body: { terms: true }, now });
     expect(r.status).toBe(201);
-    return { cookie: r.headers.get("set-cookie")!.split(";")[0], csrf: r.data.csrf as string };
+    return { cookie: a.cookie, csrf: a.csrf };
   }
+  /** Signs in again (a new session) for an account that has already started. */
+  const signinOn = (now: number, email = "importer@example.com") => signIn(accounts, email, now);
   const as = (a: Auth, o: Opts = {}): Opts => ({ cookie: a.cookie, csrf: a.csrf, ...o });
-  return { db, env, mailer, call, signup, as };
+  return { db, accounts, env, mailer, call, signup, signinOn, as };
 }

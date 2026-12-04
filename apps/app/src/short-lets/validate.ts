@@ -1,6 +1,5 @@
 // Input validation for the short-lets API. Messages are the ones in the design's flows.md.
 
-import { EMAIL_RE } from "../../../../server/waitlist";
 import { isISODate } from "../shared/dates";
 import type { LicenceRow } from "./status";
 
@@ -12,20 +11,7 @@ const str = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim
 export const LET_TYPES = { home_letting: "Home letting", home_sharing: "Home sharing", secondary_letting: "Secondary letting" } as const;
 export type LetType = keyof typeof LET_TYPES;
 export const LICENCE_STATUSES = { licensed: "Licensed", renewal: "Renewal submitted", temporary: "Temporary licence", exemption: "Exemption" } as const;
-export const MIN_PASSWORD = 8;
 export const NOTE_MAX = 140;
-
-export function validateCredentials(body: Input, mode: "signup" | "signin"): { email: string; password: string; errors: Errors } {
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-  const password = typeof body.password === "string" ? body.password : "";
-  const errors: Errors = {};
-  if (!email) errors.email = "Enter your email address.";
-  else if (email.length > 254 || !EMAIL_RE.test(email)) errors.email = "Enter an email address like name@example.com.";
-  if (!password) errors.password = "Enter your password.";
-  else if (password.length > 256) errors.password = "Use 256 characters or fewer for your password.";
-  else if (mode === "signup" && password.length < MIN_PASSWORD) errors.password = "Use at least 8 characters for your password.";
-  return { email, password, errors };
-}
 
 const POSTCODE_RE = /^([A-Z]{1,2}[0-9][A-Z0-9]?) ?([0-9][A-Z]{2})$/;
 
