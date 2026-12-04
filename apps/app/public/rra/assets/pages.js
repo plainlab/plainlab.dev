@@ -231,7 +231,7 @@
       onSave(body).then(function (r) {
         busy(btn, false);
         if (r.status === 400 && r.data.errors) { R.showErrors(f, R.apiErrors(r.data.errors, DETAIL_ERR)); return; }
-        if (r.status !== 200 && r.status !== 201) { R.formProblem(f, r.status); }
+        if (r.status !== 200 && r.status !== 201) { R.formProblem(f, r.status, r.data); }
       });
     });
   }
@@ -292,12 +292,16 @@
       var feePanel = '<section class="panel" aria-labelledby="h-fee"><h2 id="h-fee">Fee estimate</h2>' + feeCalc(feeDefault) + "</section>";
 
       if (p.archived_at) {
-        root.innerHTML = head + R.noteHtml("warn", "warn", '<div class="undo-row"><p><strong>This property is archived.</strong> It is not on the board, chase list or fee totals.</p><button type="button" class="btn" id="restore">Restore property</button></div>', "status") +
-          '<div class="grid2"><div><section class="panel" aria-labelledby="h-dates"><h2 id="h-dates">Key dates</h2>' + facts + "</section></div><div>" + histHtml + "</div></div>";
+        var letLabel = (R.LET[p.let_status] || p.let_status);
+        root.innerHTML = head + R.noteHtml("warn", "warn", '<div class="undo-row" id="archived-note"><p><strong>This property is archived and read-only.</strong> It is not on the board, chase list or fee totals. Restore to edit its details or change its status.</p><button type="button" class="btn" id="restore">Restore to edit</button></div>', "status") +
+          '<div class="grid2"><div><section class="panel" aria-labelledby="h-status"><h2 id="h-status">Registration status</h2>' + stepper + "</section>" +
+          '<section class="panel" aria-labelledby="h-details"><h2 id="h-details">Property details</h2><dl class="facts"><div><dt>Address</dt><dd>' + esc(p.address) + "</dd></div><div><dt>Postcode</dt><dd>" + esc(p.postcode) + "</dd></div><div><dt>Local council</dt><dd>" + esc(p.council) + "</dd></div><div><dt>Is it let?</dt><dd>" + esc(letLabel) + "</dd></div>" +
+          (p.notes ? "<div><dt>Note</dt><dd>" + esc(p.notes) + "</dd></div>" : "") + "</dl></section></div>" +
+          '<div><section class="panel" aria-labelledby="h-dates"><h2 id="h-dates">Key dates</h2>' + facts + "</section>" + histHtml + "</div></div>";
         $("#restore").addEventListener("click", function (e) {
           var btn = e.currentTarget; busy(btn, true);
           R.api("/properties/" + id + "/restore", { body: {} }).then(function (r) {
-            if (r.status === 200) { R.setFlash("Restored. The property is back on the board."); window.location.reload(); return; }
+            if (r.status === 200 || (r.status === 409 && r.data.error === "not_archived")) { R.setFlash("Restored. The property is back on the board and can be edited."); window.location.reload(); return; }
             busy(btn, false);
             $("#flash").innerHTML = R.noteHtml("bad", "err", "<p><strong>Not restored.</strong> " + esc((r.data.errors && r.data.errors.address) || "Check your connection and try again.") + "</p>", "alert");
           });
@@ -358,13 +362,14 @@
             window.location.reload(); return;
           }
           if (r.status === 400 && r.data.errors) { R.showErrors(f, R.apiErrors(r.data.errors, { status: "status-f", registered_on: "reg-on", property_number: "pnum", record_completed_on: "done-on" })); return; }
-          R.formProblem(f, r.status);
+          R.formProblem(f, r.status, r.data);
         });
       });
       $("#archive").addEventListener("click", function (e) {
         var btn = e.currentTarget; busy(btn, true);
         R.api("/properties/" + id + "/archive", { body: {} }).then(function (r) {
           if (r.status === 200) { R.setFlash("Archived " + p.address + ".", { undo: id }); window.location.href = B + "board"; return; }
+          if (r.status === 409 && r.data.error === "already_archived") { window.location.reload(); return; }
           busy(btn, false); R.announce("Not archived. Check your connection and try again.");
         });
       });
@@ -576,6 +581,14 @@
       Object.keys(byRow).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) { out.push([n].concat(table[n - 1] || [], [byRow[n].join(" ")])); });
       return R.toCsv(out);
     }
+    /* Rows that import, but where a saved landlord's phone or L-number was kept instead of the file's. */
+    function rowWarnings(res) {
+      var w = (res.warnings || []).filter(function (x) { return x.row > 1; });
+      if (!w.length) { return ""; }
+      return '<div class="mt12" id="import-warnings">' + R.noteHtml("info", "info", "<p><strong>" + plural(w.length, "note", "notes") + ".</strong> " + (w.length === 1 ? "This row is imported" : "These rows are imported") + ": your saved landlord details were kept. Nothing to fix.</p><ul>" +
+        w.slice(0, 50).map(function (x) { return "<li>Row " + x.row + (x.column ? " (<code>" + esc(x.column) + "</code>)" : "") + ": " + esc(x.message) + "</li>"; }).join("") + "</ul>" +
+        (w.length > 50 ? "<p>Showing the first 50 of " + w.length + ".</p>" : "")) + "</div>";
+    }
     function errorsTable(errors) {
       var shown = errors.slice(0, 50);
       return '<div class="scroll"><table><caption class="sr">Row problems</caption><thead><tr><th scope="col">Row</th><th scope="col">Column</th><th scope="col">Problem</th></tr></thead><tbody>' +
@@ -584,9 +597,11 @@
     }
     function review(text, res) {
       var warnings = res.errors.filter(function (e) { return e.row === 1; }), rowErrs = res.errors.filter(function (e) { return e.row > 1; });
+      var kept = rowWarnings(res);
       root.innerHTML = '<h2 id="rv" tabindex="-1">Check before importing</h2><ul class="tally"><li><strong>' + res.total + "</strong>rows read</li><li><strong>" + res.ready + "</strong>ready to import</li><li><strong>" + res.skipped + "</strong>with problems</li></ul>" +
         (warnings.length ? R.noteHtml("warn", "warn", warnings.map(function (w) { return "<p>" + esc(w.message) + "</p>"; }).join("")) : "") +
         (rowErrs.length ? "<p>Rows with problems are skipped. Fix them in your file and import them again, or import the ready rows now.</p>" + errorsTable(rowErrs) : R.noteHtml("ok", "check", "<p><strong>No problems found.</strong></p>")) +
+        kept +
         (res.ready ? "<p>" + plural(res.new_landlords, "new landlord", "new landlords") + " will be added, and " + plural(res.matched_landlords, "landlord", "landlords") + " already on your list will be matched by email.</p>" : "") +
         '<div class="actions"><button type="button" class="btn" id="go"' + (res.ready ? "" : " disabled") + ">Import " + plural(res.ready, "property", "properties") + "</button>" +
         (rowErrs.length ? '<button type="button" class="btn btn-line" id="errcsv">' + R.ICON.down + "Download problems (CSV)</button>" : "") + '<button type="button" class="btn btn-quiet" id="again">Choose a different file</button></div>';
@@ -605,7 +620,7 @@
     function done(text, res) {
       var rowErrs = res.errors.filter(function (e) { return e.row > 1; });
       root.innerHTML = R.noteHtml("ok", "check", '<p id="done-msg" tabindex="-1"><strong>Imported ' + plural(res.imported, "property", "properties") + ".</strong> " + plural(res.new_landlords, "new landlord", "new landlords") + " added, " + res.matched_landlords + " matched by email. " +
-        (res.skipped ? plural(res.skipped, "row was", "rows were") + " skipped." : "No rows were skipped.") + " Every imported property starts as Not started.</p>", "status") +
+        (res.skipped ? plural(res.skipped, "row was", "rows were") + " skipped." : "No rows were skipped.") + " Every imported property starts as Not started.</p>", "status") + rowWarnings(res) +
         '<div class="actions"><a class="btn" href="' + B + 'board">View the board</a>' + (rowErrs.length ? '<button type="button" class="btn btn-line" id="errcsv">' + R.ICON.down + "Download problems (CSV)</button>" : "") + '<button type="button" class="btn btn-quiet" id="again">Import another file</button></div>';
       $("#done-msg").focus(); $("#again").addEventListener("click", intro);
       if (rowErrs.length) { $("#errcsv").addEventListener("click", function () { R.download("import-problems.csv", problemsCsv(text, rowErrs)); }); }

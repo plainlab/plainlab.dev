@@ -243,8 +243,8 @@
     return Object.keys(errors || {}).map(function (k) { return { id: (map && map[k]) || k, msg: errors[k] }; });
   }
   /** A generic problem (network, server) as a one-line error summary at the top of a form. */
-  function formProblem(form, status) {
-    var msg = status === 0 ? "We could not reach PlainLab. Check your connection and try again. Nothing was saved." : "Something went wrong on our side. Try again. If it keeps happening, email " + CONTACT + ".";
+  function formProblem(form, status, data) {
+    var msg = status === 409 && data && data.error === "archived" ? "This property was archived, so it is read-only. Reload the page to restore it." : status === 0 ? "We could not reach PlainLab. Check your connection and try again. Nothing was saved." : "Something went wrong on our side. Try again. If it keeps happening, email " + CONTACT + ".";
     clearErrors(form);
     form.insertAdjacentHTML("afterbegin", '<div class="errsum" role="alert" tabindex="-1"><h2>Not saved</h2><p class="m0">' + esc(msg) + "</p></div>");
     $(".errsum", form).focus();

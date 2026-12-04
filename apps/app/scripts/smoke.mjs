@@ -255,6 +255,7 @@ async function drive(cdp, tmp) {
     pagesChecked.add(label.split(" ")[0]);
     if (process.env.SMOKE_SHOTS) {
       const shot = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true });
+      fs.mkdirSync(process.env.SMOKE_SHOTS, { recursive: true });
       fs.writeFileSync(path.join(process.env.SMOKE_SHOTS, `${label.replace(/[^a-z0-9]+/gi, "-")}.png`), Buffer.from(shot.data, "base64"));
     }
   };
@@ -376,12 +377,13 @@ async function drive(cdp, tmp) {
   ok(true, "fee calculator gives £5.34 for 15 Dec 2026");
   await checkPage("fees (calculated)");
 
-  // 7. Import a CSV (two good rows, one bad).
+  // 7. Import a CSV (two good rows, one of them with a note; one bad row).
   const csvPath = path.join(tmp, "import.csv");
   fs.writeFileSync(csvPath, [
     "landlord_name,landlord_email,landlord_phone,landlord_number,address,postcode,council,let_status",
     'Cara Diaz,cara@example.co.uk,,,"3 Import Road, Leeds",LS1 1AA,Leeds City Council,let',
-    'Cara Diaz,cara@example.co.uk,,,"4 Import Road, Leeds",LS1 1AB,Leeds City Council,not let',
+    // Ava is already saved without a phone: the row imports, with a note that her saved details were kept.
+    'Ava Shah,ava@example.co.uk,0121 496 0000,,"4 Import Road, Leeds",LS1 1AB,Leeds City Council,not let',
     'Dan Ray,not-an-email,,,"5 Import Road, Leeds",LS1,Leeds Town,rented',
     "",
   ].join("\n"));
@@ -396,6 +398,7 @@ async function drive(cdp, tmp) {
   await checkPage("import (review)");
   ok(await evaluate(`${text(".tally")}.replace(/\\s+/g, "") === "3rowsread2readytoimport1withproblems"`), `import tally (got ${await evaluate(text(".tally"))})`);
   ok(await evaluate(`${text("#root table")}.includes("Did you mean Leeds City Council?")`), "import lists row problems with a suggestion");
+  ok(await evaluate(`${text("#import-warnings")}.includes("Row 3") && ${text("#import-warnings")}.includes("ava@example.co.uk already has no phone")`), `import review shows the kept-details note as non-blocking (got ${await evaluate(text("#import-warnings"))})`);
   // Capture the problems CSV instead of downloading it.
   const problemsCsv = await evaluate(`new Promise((res, rej) => {
     const make = URL.createObjectURL, click = HTMLAnchorElement.prototype.click;
@@ -407,7 +410,8 @@ async function drive(cdp, tmp) {
   ok(/^\uFEFF?row,landlord_name/.test(problemsCsv) && problemsCsv.includes("Dan Ray") && problemsCsv.includes("not-an-email") && /problem\r\n/.test(problemsCsv.split("\n")[0] + "\n"), `problems CSV has the bad row and a problem column (got ${JSON.stringify(problemsCsv.slice(0, 160))})`);
   await click("#go");
   await waitFor(has("#root", "Imported 2 properties"), "import done");
-  ok(await evaluate(`${text("#root")}.includes("1 new landlord added")`), "import added one landlord");
+  ok(await evaluate(`${text("#root")}.includes("1 new landlord added, 1 matched by email")`), "import added one landlord and matched Ava");
+  ok(await evaluate(`${text("#import-warnings")}.includes("This row's phone was not used")`), "import result repeats the kept-details note");
   await checkPage("import (done)");
 
   // 8. Export a CSV.
@@ -447,7 +451,18 @@ async function drive(cdp, tmp) {
   await goto("/rra/chase", "chase (after archive)", "!!document.querySelector('#root .state, #root .chase-item')");
   ok(await evaluate(`!${text("#root")}.includes("1 Smoke Street")`), "archived property leaves the chase list");
   await goto(propertyUrl, "property (archived)", "!!document.querySelector('#restore')");
-  ok(await evaluate(`!document.querySelector("#status") && !document.querySelector("#details")`), "archived property hides the edit forms");
+  await checkPage("property (archived, read-only)");
+  ok(await evaluate(`${text("#archived-note")}.includes("archived and read-only") && ${text("#restore")} === "Restore to edit"`), "archived property says it is read-only, with Restore to edit");
+  ok(await evaluate(`!document.querySelector("#status") && !document.querySelector("#details") && !document.querySelector("#archive") && !document.querySelector("#root form, #root input, #root select, #root textarea")`), "archived property has no edit, status or archive controls");
+  ok(await evaluate(`${text("#root")}.includes("1 Smoke Street, Birmingham") && ${text("#root")}.includes("Property registered")`), "archived property still shows its details and status");
+  const ro = await evaluate(`(async () => {
+    const id = new URLSearchParams(location.search).get("id");
+    const a = await RRA.api("/properties/" + id, { method: "PATCH", body: { notes: "x" } });
+    const b = await RRA.api("/properties/" + id + "/status", { body: { status: "not_started" } });
+    const c = await RRA.api("/properties/" + id + "/archive", { body: {} });
+    return [a.status, a.data.error, b.status, b.data.error, c.status, c.data.error].join(" ");
+  })()`);
+  ok(ro === "409 archived 409 archived 409 already_archived", `API refuses edits to an archived property (got ${ro})`);
   await click("#restore");
   await waitFor(`${flash("Restored")} && !!document.querySelector("#archive")`, "restored from the property page");
   await checkPage("property (restored)");
