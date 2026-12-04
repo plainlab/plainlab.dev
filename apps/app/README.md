@@ -1,6 +1,6 @@
 # app.plainlab.dev
 
-One Cloudflare Pages project (`plainlab-app`) for PlainLab's signed-in apps. It serves `/rra/` (RRA Register Tracker) now and `/short-lets/` later. Each product has its own D1 database: `RRA_DB` → `rra_app`.
+One Cloudflare Pages project (`plainlab-app`) for PlainLab's signed-in apps. It serves `/rra/` (RRA Register Tracker) and `/short-lets/` (PlainLab Short-lets). Each product has its own D1 database: `RRA_DB` → `rra_app`, `SHORTLETS_DB` → `shortlets_app`.
 
 **Nothing is deployed.** There is no Cloudflare project, D1 database, Worker, DNS record, Resend domain or Polar product yet. Only `wrangler pages dev` with a local D1 is used, and tests make no network calls.
 
@@ -177,11 +177,12 @@ Owner's steps:
 Pages Functions can't run on a schedule, so `workers/reminders/` is a small Worker with a Cron Trigger (`0 7 * * *`, 07:00 UTC) bound to the same D1 database. Its logic is in `src/rra/reminders.ts` and `src/shared/reminders.ts` and is unit-tested.
 
 - **RRA:** for each agency with reminders on, one digest email listing its active, let, unregistered properties whose region window closes in 30, 7 or 1 day(s).
+- **Short-lets:** for each host with reminders on, one digest listing licence expiry dates and certificate dates 90, 30 or 7 days away (see [Short-lets plans and reminders](#plans-paywall-and-reminder-emails)).
 - **Idempotent:** each (property, window, stage) is claimed in `reminder_log` before sending and marked sent after; a failed send frees its claims, and stale claims are freed after an hour. Running twice in a day sends nothing new.
 - **Off switch:** every reminder has an unsubscribe link and the `List-Unsubscribe` / `List-Unsubscribe-Post` one-click headers (`/rra/unsubscribe?t=`), and Account has an on/off box.
 - **Cap:** a capped answer stops the run for the day.
 
-Owner's steps (not done): put the real `database_id` in `workers/reminders/wrangler.toml`, then `cd apps/app/workers/reminders && npx wrangler deploy` and `npx wrangler secret put RESEND_API_KEY`.
+Each app runs on its own, so a failure in one doesn't stop the other. Owner's steps (not done): put the real `database_id`s (`RRA_DB` and `SHORTLETS_DB`) in `workers/reminders/wrangler.toml`, then `cd apps/app/workers/reminders && npx wrangler deploy` and `npx wrangler secret put RESEND_API_KEY`.
 
 ## Environment variables
 
@@ -198,7 +199,9 @@ Set on the Pages project (and the Worker where marked). Secrets via `wrangler �
 | `POLAR_SERVER` | no | Pages | `production` for live; anything else is the sandbox. |
 | `POLAR_WEBHOOK_SECRET_RRA` | yes | Pages | Secret of the RRA webhook endpoint. |
 | `POLAR_PRODUCT_RRA_150`, `POLAR_PRODUCT_RRA_600` | no | Pages | Polar product IDs for the plans. |
-| `RRA_TEST_TODAY` | no | local only | Pins "today" for smoke runs; ignored unless the host is localhost. Never set in Cloudflare. |
+| `POLAR_WEBHOOK_SECRET_SHORTLETS` | yes | Pages | Secret of the Short-lets webhook endpoint. |
+| `POLAR_PRODUCT_SL_5_MONTHLY`, `POLAR_PRODUCT_SL_5_YEARLY`, `POLAR_PRODUCT_SL_20_MONTHLY` | no | Pages, Worker | Polar product IDs for the Short-lets plans (the Worker uses them to size reminder coverage). |
+| `RRA_TEST_TODAY`, `SHORTLETS_TEST_TODAY` | no | local only | Pin "today" for smoke runs; ignored unless the host is localhost. Never set in Cloudflare. |
 
 ## Rules taken from GOV.UK
 
@@ -222,7 +225,8 @@ PlainLab Short-lets keeps the licence and certificate dates for holiday lets in 
 functions/short-lets/api/[[path]].ts   routes /short-lets/api/* to src/short-lets/api.ts
 src/short-lets/        api, auth (reuses src/rra crypto, http, rate limits), status, council, guidance, exports, validate
 src/data/short-lets/   scot-councils.json (32 councils; Vega, read 4 Dec 2026), register-updates.json (England register log)
-migrations/short-lets/ 0001 schema, 0002 seed (generated from the JSON by scripts/short-lets-seed-sql.mjs)
+migrations/short-lets/ 0001 schema, 0002 seed (generated from the JSON by scripts/short-lets-seed-sql.mjs), 0003 launch (trial, plans, resets, reminders)
+src/short-lets/reminders.ts   licence and certificate reminder digests, run by workers/reminders
 public/short-lets/     index.html, app.css, app.js (plain JS, no build), self-hosted Outfit font
 scripts/short-lets-smoke.mjs   end-to-end check under wrangler pages dev
 tests/short-lets-*.test.ts     seed, logic and API tests
@@ -236,9 +240,11 @@ From the repo root:
 npm run app:shortlets:dev      # migrates both local D1s, serves http://localhost:8789/short-lets/
 npm test                       # includes the short-lets tests
 npm run app:shortlets:smoke    # throwaway D1 + wrangler pages dev on a free port: sign up, Scottish property, licence,
-                               # certificate, dashboard, .ics, CSV, scoping, delete, sign out. Then headless Chrome:
-                               # skip link is the first Tab stop; a 500 or network failure on the session check shows
-                               # "We couldn't reach PlainLab" with Try again. SHORTLETS_SMOKE_BROWSER=0 skips Chrome;
+                               # certificate, dashboard, .ics, CSV, scoping, delete, sign out, password reset by email,
+                               # day 1 (trial) and day 15 (free plan, paywall, edit/export over the line). Then headless
+                               # Chrome: skip link is the first Tab stop; a 500 or network failure on the session check
+                               # shows "We couldn't reach PlainLab" with Try again; terms and privacy; the plan note,
+                               # paywall and Account on day 15. SHORTLETS_SMOKE_BROWSER=0 skips Chrome;
                                # CHROME_PATH picks it. Stops everything it started.
 npm run app:shortlets:seed     # regenerate migrations/short-lets/0002_seed.sql after the JSON changes
 npm run check                  # runs everything, including the short-lets smoke
@@ -270,28 +276,56 @@ cd apps/app && npm run app:build && npx wrangler pages dev dist --port 8789 --lo
 
   The three gov.scot part 2 links were re-read in a browser on 4 Dec 2026. Each section exists under "(d) Mandatory conditions", and each link scrolled to its heading. The headings have no ids, so the links use text fragments. Browsers without text-fragment support open the top of the page, so the link text names the section. gov.scot answers automated fetches with HTTP 202, so `npm run links` can't check these.
 - Exports: `/short-lets/api/export.ics` (all-day events, reminders 90, 30 and 7 days before) and `/short-lets/api/export.csv`.
-- "Tell me when it changes" (England register) only stores a flag. No email is sent.
-- No password reset: the sign-in page says to contact PlainLab. Sign-up with an existing email gets a generic refusal, so it doesn't say the account exists. Full non-disclosure would need email verification.
-- Terms and privacy pages are placeholders marked "Draft, not yet reviewed".
+- "Tell me when it changes" (England register) only stores a flag. No email is sent for it.
+- Password reset by email (`#/forgot`): same answer whether or not the email has an account; the emailed link `#/reset/<token>` works once, for one hour (only the token's SHA-256 is stored), and the page drops the token from the address bar. Setting a new password signs out every other session. Sign-up with an existing email gets a generic refusal, so it doesn't say the account exists.
+- Terms and privacy (`#/terms`, `#/privacy`) name PlainLab only (no company or address), carry "Published <build date>" (stamped by `scripts/build.mjs`), keep "It is not legal or tax advice", and name Cloudflare, Resend and Polar as processors.
+
+### Plans, paywall and reminder emails
+
+Enforced on the server (`src/shared/billing.ts`, used by `src/short-lets/api.ts`), same rules as RRA:
+
+- **Days 1–14 from sign-up:** every feature, no limit. The dashboard and Add property show "Every feature is unlocked, with no limit, until the end of <date> (N days left). After that the free plan keeps 1 property, and everything you've added stays readable, editable and exportable."
+- **From day 15, free plan: 1 property**, with reminder emails for it. Before the line: "You're on the free plan: 0 of 1 property used. To go past 1, choose a plan." At the line: "…1 of 1 property used. Adding more needs a plan."
+- **Over the line** (more than the plan allows, e.g. added during the trial): every property stays readable, editable and exportable (dashboard, property pages, licence and certificate edits, .ics and CSV). Only **adding a property** gets **402 `plan_required`**; the add form then shows a "Choose a plan to add more" panel with checkout buttons and keeps what was typed. **Reminder emails** cover the first properties added (lowest ids) up to the plan's limit; the dashboard marks the others "No reminder emails for this property on your plan". A host with a live subscription whose product ID isn't set in that environment keeps the largest allowance, so a config gap never stops a paying host's reminders.
+- The count is re-checked inside the INSERT, so parallel adds can't pass the limit (tested).
+- **Account** (`#/account`): current plan (trial days left, free, or the plan with its renewal date and a failed-payment warning), plan buttons, "Manage plan, card and invoices" (Polar portal), reminder emails on/off, and password reset.
+
+| Plan id | Name | Price | Limit | Env var for its product ID |
+| --- | --- | --- | --- | --- |
+| `sl_5_month` | Up to 5 properties, monthly | £9/month | 5 properties | `POLAR_PRODUCT_SL_5_MONTHLY` |
+| `sl_5_year` | Up to 5 properties, yearly | £79/year | 5 properties | `POLAR_PRODUCT_SL_5_YEARLY` |
+| `sl_20_month` | Up to 20 properties, monthly | £19/month | 20 properties | `POLAR_PRODUCT_SL_20_MONTHLY` |
+
+Create these as recurring GBP products in the same Polar organisation as RRA (sandbox first). Checkout metadata is `{ app: "short-lets", account_id }`, the success URL is `/short-lets/#/account?checkout=done`, and the portal returns to `/short-lets/#/account`. Add a webhook endpoint at `https://app.plainlab.dev/short-lets/api/billing/webhook` for the `subscription.*` events and put its secret in `POLAR_WEBHOOK_SECRET_SHORTLETS`. Without Polar settings the plans show as "not available to buy yet" and checkout answers 503 `billing_not_configured`.
+
+**Reminder emails** (from `workers/reminders`, daily at 07:00 UTC, bound to `SHORTLETS_DB`): one digest per host with reminders on, to their account email, listing each licence expiry date and certificate date (the dates they typed) that is 90, 30 or 7 days away, e.g. "Loch View: Gas safety certificate due 30 Jun 2027 (7 days left)." A licence with a renewal submitted (or an exemption) gets no expiry reminder. Each (item, property, date, stage) is logged in `reminder_log`, so a repeat run sends nothing new. Every email has an unsubscribe link (`#/unsubscribe/<token>`) and one-click `List-Unsubscribe` headers (`POST /short-lets/api/unsubscribe?t=`); Account has the on/off box. Sends share the Resend cap handling above (`MAIL_DAILY_LIMIT` per app, 10 kept back for resets).
+
+**See it locally.** `npm run app:shortlets:smoke` shows both days. By hand, after `npm run app:shortlets:dev` has migrated the local D1s once: `npm run app:build && cd apps/app && npx wrangler pages dev dist --port 8789 --binding SHORTLETS_TEST_TODAY=2027-01-04`, sign up and add two properties (day 1: trial note, no limit). Stop it and start it again with `SHORTLETS_TEST_TODAY=2027-01-18` (day 15): the note changes to the free plan, the second property is marked as not covered by reminders, it stays editable and exportable, and adding a third shows the paywall. A new account that signed up on day 1 with no properties can add 1 on day 15, and the 2nd shows the paywall. `SHORTLETS_TEST_TODAY` only works on localhost (it can also go in `apps/app/.dev.vars`, which git ignores). Without `RESEND_API_KEY`, reset and reminder emails are printed to the `wrangler pages dev` console on localhost.
 
 ### API (`/short-lets/api`)
 
 | Method & path | What it does |
 | --- | --- |
 | `POST /signup`, `POST /signin` `{email, password}` | Creates an account or signs in. Returns `csrf`. Password at least 8 characters. |
-| `POST /signout`, `GET /session` | Session. |
+| `POST /signout`, `GET /session` | Session (`today` included). |
+| `POST /password/forgot` `{email}`, `POST /password/reset` `{token, password}` | Reset by email. Forgot always answers the same; reset signs in and signs out other sessions, or 400 `invalid_token`. |
+| `GET /account`, `PATCH /account` `{reminders}` | Email and the reminder-emails switch. |
+| `GET /billing`, `POST /billing/checkout` `{plan}`, `POST /billing/portal` | Entitlement, usage, plans and the note; Polar checkout URL (503 `billing_not_configured` without Polar); portal URL. |
+| `POST /billing/webhook` | Polar, Standard Webhooks signature checked with `POLAR_WEBHOOK_SECRET_SHORTLETS` before anything is read. |
+| `POST /unsubscribe?t=` | One-click unsubscribe; same answer for any token. |
 | `GET /meta` | Councils (with `verified`), let types, licence statuses, certificate kinds (public). |
 | `GET /dashboard` | Counts, summary line, properties soonest first with the next date and its status. |
-| `POST /properties`, `GET/PUT/DELETE /properties/:id` | Properties. GET includes the licence, council card and certificates. |
+| `POST /properties`, `GET/PUT/DELETE /properties/:id` | Properties (POST: 402 `plan_required` past the plan's limit). GET includes the licence, council card and certificates. |
 | `PUT/DELETE /properties/:id/licence` | Scottish licence (409 for England). |
 | `PUT/DELETE /properties/:id/certificates/:kind` | `gas`, `eicr`, `epc`, `fire`, `insurance`. An empty date clears it. |
 | `GET /register`, `PUT /register/alerts` `{on}` | England register log and the alert flag. |
 | `GET /export.ics`, `GET /export.csv` | Downloads. |
 
-Security matches the RRA app: PBKDF2 passwords, a hashed session token in a `__Host-sl_sid` cookie, origin check and `X-CSRF-Token`, hashed rate-limit keys, and the same atomic attempt reservation (email slot, then IP slot, then the password check; a success gives its slots back), so 30 concurrent wrong passwords for one email get 5 × 401 and 25 × 429 (tested in vitest and the smoke). Every query filters on the signed-in user's id, so another account's row gets a 404 (tested).
+Security matches the RRA app: PBKDF2 passwords, a hashed session token in a `__Host-sl_sid` cookie, origin check and `X-CSRF-Token`, hashed rate-limit keys, and the same limits and atomic reservation (`src/shared/lockout.ts`: 5 failures per (email, IP) pair and 20 per IP in 15 minutes, no email-only lock; each attempt takes its slots before the password check and a success gives them back), so 30 concurrent wrong passwords from one IP get 5 × 401 and 25 × 429, and the right password from another IP still signs in (tested in vitest; the smoke checks the burst). Every query filters on the signed-in user's id, so another account's row gets a 404 (tested).
 
 ### Deploy (needs the owner's go; not done)
 
 1. `npx wrangler d1 create shortlets_app`, then paste the id into the `SHORTLETS_DB` block of `apps/app/wrangler.toml`.
-2. `cd apps/app && npx wrangler d1 migrations apply shortlets_app --remote`
-3. Deploy the `plainlab-app` Pages project as for RRA.
+2. `cd apps/app && npx wrangler d1 migrations apply shortlets_app --remote` (0001–0003).
+3. Deploy the `plainlab-app` Pages project as for RRA, with `POLAR_WEBHOOK_SECRET_SHORTLETS` and the `POLAR_PRODUCT_SL_*` variables.
+4. Put the same `database_id` in the `SHORTLETS_DB` block of `workers/reminders/wrangler.toml` and redeploy the reminder Worker.
