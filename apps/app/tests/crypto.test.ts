@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hashPassword, PBKDF2_ITERATIONS, randomToken, safeEqualString, sha256Hex, timingSafeEqual, verifyPassword } from "../src/rra/crypto";
+import { hashPassword, PBKDF2_ITERATIONS, randomToken, safeEqualString, sha256Hex, timingSafeEqual, verifyPassword } from "../src/shared/crypto";
 
 describe("passwords", () => {
   it("hashes with PBKDF2-SHA256, 100,000 iterations and a random salt", async () => {

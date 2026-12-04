@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, addYears, daysBetween, formatLongDate, isISODate, londonToday, parseLongDate, parseUserDate } from "../src/rra/dates";
+import { addDays, addYears, daysBetween, formatLongDate, isISODate, londonToday, parseLongDate, parseUserDate } from "../src/shared/dates";
 
 describe("dates", () => {
   it("accepts only real YYYY-MM-DD dates", () => {

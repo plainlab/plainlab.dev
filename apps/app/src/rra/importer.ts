@@ -3,7 +3,7 @@
 import { csvCell, isBlankRow, parseCsv, toCsv } from "./csv";
 import type { BoardRow } from "./board";
 import { suggestCouncil } from "./regions";
-import type { ISODate } from "./dates";
+import type { ISODate } from "../shared/dates";
 import { LET_STATUS_LABELS, MSG, STATUS_LABELS, validateLandlord, validateProperty, type Landlord, type Property } from "./validate";
 
 export const IMPORT_COLUMNS = [

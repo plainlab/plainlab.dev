@@ -3,17 +3,15 @@
 // another agency is answered exactly like a missing row (404).
 
 import { EMAIL_RE } from "../../../../server/waitlist";
-import {
-  attemptKey, clearAttempts, createSession, destroySession, getSession, pruneAttempts, releaseAttempts, reserveAttempt,
-  EMAIL_FAILURE_LIMIT, IP_FAILURE_LIMIT, SESSION_COOKIE, SESSION_TTL_MS, SIGNUP_LIMIT, type Session,
-} from "./auth";
+import { createSession, destroySession, getSession, SESSION_COOKIE, SESSION_TTL_MS, type Session } from "./auth";
+import { attemptKey, openSigninGate, pruneAttempts, reserveAttempt, signinSucceeded, SIGNUP_LIMIT } from "../shared/lockout";
 import { chaseList, computeBoard, filterBoard, firstRegistrations, isSortKey, sortBoard, totalFeePence, type BoardRow, type PropertyRow } from "./board";
-import { dummyHash, hashPassword, safeEqualString, verifyPassword } from "./crypto";
-import { addYears, isISODate, londonToday, parseUserDate, type ISODate } from "./dates";
+import { dummyHash, hashPassword, safeEqualString, verifyPassword } from "../shared/crypto";
+import { addYears, isISODate, londonToday, parseUserDate, type ISODate } from "../shared/dates";
 import { FEE_SOURCE_URL, formatPounds, proRatedFee } from "./fee";
 import { boardCsv, importTemplate, landlordDifferences, MAX_IMPORT_BYTES, parseImport, propertyKey, skippedRows } from "./importer";
 import { COUNCIL_SOURCE, COUNCILS, REGION_SOURCE, REGIONS } from "./regions";
-import { csvResponse, fail, HttpError, json, readCsv, readJson, sameOrigin, setCookie, UNSAFE_METHODS } from "./http";
+import { csvResponse, fail, HttpError, json, readCsv, readJson, sameOrigin, setCookie, UNSAFE_METHODS } from "../shared/http";
 import { GOVUK_LINK_RE, isStatus, MSG, REGISTER_OPENS, validateLandlord, validateNote, validateProperty, validateStatusFields, type Input, type Landlord } from "./validate";
 
 export interface Env {
@@ -174,18 +172,9 @@ const TAKEN = "An account with this email already exists. Sign in instead.";
 async function signin(ctx: Ctx): Promise<Response> {
   const { email, password } = credentials(await readJson(ctx.request));
   if (!email || !password || password.length > 256) return fail(401, "invalid_credentials");
-  const emailKey = await attemptKey("email", email);
-  const ipKey = await attemptKey("ip", ctx.ip);
-  // Every attempt takes a slot before the password is checked, so a burst of concurrent requests
-  // gets at most EMAIL_FAILURE_LIMIT password checks per email (and IP_FAILURE_LIMIT per IP).
-  // A failed attempt keeps its slots; a successful one gives them back.
-  await pruneAttempts(ctx.db, ctx.now);
-  const emailSlot = await reserveAttempt(ctx.db, emailKey, EMAIL_FAILURE_LIMIT, ctx.now);
-  const ipSlot = emailSlot === null ? null : await reserveAttempt(ctx.db, ipKey, IP_FAILURE_LIMIT, ctx.now);
-  if (emailSlot === null || ipSlot === null) {
-    if (emailSlot !== null) await releaseAttempts(ctx.db, [emailSlot]);
-    return fail(429, "rate_limited", {}, { "retry-after": "900" });
-  }
+  // Failures count per (email, network address) pair, with a cap per address; see shared/lockout.
+  const gate = await openSigninGate(ctx.db, email, ctx.ip, ctx.now);
+  if (!gate.ok) return fail(429, "rate_limited", {}, { "retry-after": "900" });
 
   const user = await ctx.db
     .prepare("SELECT u.id, u.agency_id, u.password_hash, a.name AS agency_name, a.chaser_email FROM users u JOIN agencies a ON a.id = u.agency_id WHERE u.email = ?")
@@ -194,8 +183,7 @@ async function signin(ctx: Ctx): Promise<Response> {
   // Unknown emails still pay for one PBKDF2 run so response times don't reveal which emails exist.
   const ok = await verifyPassword(password, user?.password_hash ?? (await dummyHash()));
   if (!user || !ok) return fail(401, "invalid_credentials");
-  await clearAttempts(ctx.db, emailKey);
-  await releaseAttempts(ctx.db, [ipSlot]);
+  await signinSucceeded(ctx.db, gate);
   const { token, csrf } = await createSession(ctx.db, user.id, user.agency_id, ctx.now);
   return json(200, { ok: true, csrf, user: { email }, agency: { name: user.agency_name, chaser_email: user.chaser_email }, note: PRIVACY_NOTE }, { "set-cookie": sessionCookie(token) });
 }

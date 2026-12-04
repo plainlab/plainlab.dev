@@ -11,7 +11,7 @@
 //   registered your first property."
 // The app shows dates and the statuses the agent entered; it never says a landlord is (non-)compliant.
 
-import { addYears, daysBetween, formatShortDate, type ISODate } from "./dates";
+import { addYears, daysBetween, formatShortDate, type ISODate } from "../shared/dates";
 import { FEE_SOURCE_URL, formatPounds, proRatedFee } from "./fee";
 import { regionWindow } from "./regions";
 import { recordDueDate, statusRank, type LetStatus, type Status } from "./validate";

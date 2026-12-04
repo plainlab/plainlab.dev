@@ -2,7 +2,7 @@
 // cleaned value to store or field → message errors written for the person filling the form.
 
 import { EMAIL_RE } from "../../../../server/waitlist";
-import { addDays, parseUserDate, type ISODate } from "./dates";
+import { addDays, parseUserDate, type ISODate } from "../shared/dates";
 import { findCouncil } from "./regions";
 
 export const LET_STATUSES = ["let", "becoming_let", "not_let"] as const;
