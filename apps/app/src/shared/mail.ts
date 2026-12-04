@@ -2,9 +2,9 @@
 // a sender that calls Resend's HTTP API with fetch (https://resend.com/docs/api-reference/emails/send-email).
 //
 // Sending never throws and never blocks the request that asked for it: a failure is logged (without
-// the recipient or any link) and reported as { ok: false }. Each app also keeps its own daily budget
-// in D1 so it stops calling Resend before the free tier's daily cap, and keeps a few sends back for
-// password resets so reminders can't use them all up.
+// the recipient or any link) and reported as { ok: false }. Sign-in codes and each app's reminders
+// keep separate daily budgets in D1 (see dailyLimit), so we stop calling Resend before its daily cap
+// and reminders can't use up the sends that sign-in needs.
 
 export interface MailMessage {
   to: string;
@@ -15,7 +15,7 @@ export interface MailMessage {
   headers?: Record<string, string>;
   /** Resend keeps this for 24 hours, so a retried send with the same key isn't delivered twice. */
   idempotencyKey?: string;
-  /** Short label for logs and Resend tags: "password_reset", "reminder". */
+  /** Short label for logs and Resend tags: "signin_code", "reminder". */
   kind: string;
 }
 
@@ -92,39 +92,45 @@ export function consoleMailer(local: boolean): Mailer {
 export interface MailEnv {
   RESEND_API_KEY?: string;
   MAIL_FROM?: string;
-  /** Sends allowed per UTC day for each database (default 25: four databases share Resend's free 100/day). */
-  MAIL_DAILY_LIMIT?: string;
+  /** Sign-in codes per UTC day (accounts database). Default 40. */
+  SIGNIN_MAIL_DAILY_LIMIT?: string;
+  /** Reminder emails per UTC day for each app's database. Default 20. */
+  REMINDER_MAIL_DAILY_LIMIT?: string;
 }
 
 export function mailerFromEnv(env: MailEnv, local: boolean): Mailer {
   return env.RESEND_API_KEY ? resendMailer(env.RESEND_API_KEY, env.MAIL_FROM || DEFAULT_FROM) : consoleMailer(local);
 }
 
-export const DEFAULT_DAILY_LIMIT = 25;
-/** Sends kept back each day for password resets; reminders stop this many short of the limit. */
-export const RESET_RESERVE = 10;
+/**
+ * Two separate budgets (QA 2026-12-04 M2), so reminders can never use up the sends that sign-in needs:
+ * sign-in codes count in the accounts database, reminders in each app's own database. The defaults
+ * add up to Resend's free plan, 100 a day: 40 for sign-in codes and 20 for each app's reminders.
+ */
+export const DEFAULT_DAILY_LIMITS = { signin: 40, reminder: 20 } as const;
+export type MailBudget = keyof typeof DEFAULT_DAILY_LIMITS;
 
-export function dailyLimit(env: MailEnv): number {
-  const n = Number(env.MAIL_DAILY_LIMIT);
-  return Number.isInteger(n) && n > 0 && n <= 100_000 ? n : DEFAULT_DAILY_LIMIT;
+export function dailyLimit(env: MailEnv, budget: MailBudget): number {
+  const n = Number(budget === "signin" ? env.SIGNIN_MAIL_DAILY_LIMIT : env.REMINDER_MAIL_DAILY_LIMIT);
+  return Number.isInteger(n) && n > 0 && n <= 100_000 ? n : DEFAULT_DAILY_LIMITS[budget];
 }
 
 /** Resend's daily quota resets at midnight UTC, so the budget is per UTC day. */
 const utcDay = (now: number) => new Date(now).toISOString().slice(0, 10);
 
 /**
- * Takes one send from today's budget (atomically), sends, and gives the slot back if the send
- * failed. A quota answer from Resend marks the day as capped, so later sends that day skip the call.
- * Never throws.
+ * Takes one send from today's budget in this database (atomically), sends, and gives the slot back
+ * if the send failed. A quota answer from Resend marks the day as capped, so later sends that day
+ * skip the call; both come back as { reason: "capped" }. Never throws.
  */
 export async function sendWithBudget(
   db: D1Database,
   mailer: Mailer,
   message: MailMessage,
-  opts: { now: number; limit: number; priority: "reset" | "reminder" },
+  opts: { now: number; limit: number },
 ): Promise<SendResult> {
   const day = utcDay(opts.now);
-  const cap = opts.priority === "reset" ? opts.limit : Math.max(0, opts.limit - RESET_RESERVE);
+  const cap = opts.limit;
   try {
     const slot = await db
       .prepare(

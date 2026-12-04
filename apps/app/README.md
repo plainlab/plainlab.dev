@@ -42,8 +42,11 @@ rra_app / shortlets_app / cbam_app        each app's own data. users.id = the Pl
 
 `POST /api/auth/email/start {email}` sends "123456 is your PlainLab sign-in code". `POST /api/auth/email/verify {email, code, next}` signs in.
 
-- Six digits with no modulo bias. Only a hash of the code (bound to the email) is stored. A code is valid for 10 minutes, works once, and only the latest code for an address works. After 5 wrong tries the code is burnt, and parallel guesses can't get past that.
-- Limits: 5 code requests per network address per 15 minutes, and 3 per email address per hour. Wrong codes count under the same (email + network address) lockout as before: 5 per pair and 20 per address in 15 minutes, then 429 with `Retry-After: 900`. There is no lock on an email alone, so someone else can't lock you out.
+- Six digits with no modulo bias. Only a hash of the code (bound to the email) is stored. A code is valid for 10 minutes and works once. A new request from the same network replaces that network's code.
+- Codes are kept per (email + network address): each network that asks for a code gets its own, so a stranger asking for codes for your address can't replace yours, and any unexpired code for the address signs in from any network. Signing in uses up every code for that address. Migration `accounts/0002` makes the table.
+- Code requests (`src/shared/lockout.ts`): 3 per email + network per hour; 5 per network per 15 minutes and 10 per network per day; and a safety cap of 10 per email address per hour and 20 per day across all networks (`email_limit`, 429 with `Retry-After: 3600`), well above what one person needs. A stranger's requests use up their own (email + network) allowance, not yours.
+- Wrong codes: 5 per email + network in 15 minutes (then that pair only gets 429 with `Retry-After: 900`; other networks, including the owner's, keep working), 20 per network, and a safety cap of 20 per address across all networks in 15 minutes. Wrong guesses never burn the code itself, and attempts are reserved before checking, so parallel guesses can't get past the limit. A code works once, even if two right answers arrive at once.
+- If the day's sign-in email budget is used up (`SIGNIN_MAIL_DAILY_LIMIT`, or Resend answers with a quota error), the request gets 503 `mail_capped` and the launcher says so: "We've sent as many sign-in emails as we can today, so we can't send a code now. Use “Continue with Google” instead, or try again tomorrow." (without the Google line when Google isn't set up).
 - **Why a code and not a magic link:**
   - Work email often passes through link scanners (Microsoft 365 Safe Links and similar) that open every link in a message, which would use up a one-time link before the person clicks it.
   - Codes work across devices: you can read the email on your phone and sign in on your computer.
@@ -121,7 +124,7 @@ The portal still opens by the stored customer ID ([customer sessions](https://po
 1. Create the Google Auth Platform project, branding, audience, scopes and Web client as above; publish the app; optionally submit brand verification.
 2. `wrangler d1 create plainlab_accounts`, put the id in `wrangler.toml`, and apply the four migrations.
 3. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as Pages secrets.
-4. Check `MAIL_DAILY_LIMIT` against the Resend plan (see [Email](#email-resend)).
+4. Check `SIGNIN_MAIL_DAILY_LIMIT` and `REMINDER_MAIL_DAILY_LIMIT` against the Resend plan (see [Email](#email-resend)).
 5. Deploy the Pages project (see [Deploy](#deploy-needs-the-owners-go-not-done)).
 6. Sign in once with a real Google account and once with an email code on `https://app.plainlab.dev/`. Neither has been tried against the real services.
 
@@ -275,7 +278,7 @@ In Polar, add a webhook endpoint at `https://app.plainlab.dev/rra/api/billing/we
 
 - **The key** is the `RESEND_API_KEY` secret (`wrangler pages secret put` / `wrangler secret put`). It is never in the repo or logs.
 - **Fail-safe:** sending never throws and never blocks or changes the response. Failures are logged without the recipient or link.
-- **Cap handling:** Resend's free plan allows 100 emails a day and 3,000 a month ([pricing](https://resend.com/pricing)). Each database keeps its own daily count (`mail_daily`): the accounts DB for sign-in codes and each app's DB for its reminders, each capped at `MAIL_DAILY_LIMIT` (default 25). Four counts at 25 add up to 100 a day, the free plan's limit, so the default fits the free plan; on Pro, raise it on the Pages project and the Worker. Reminders stop 10 short of the limit, so there is always room for sign-in codes. A Resend 429 `daily_quota_exceeded` or `monthly_quota_exceeded` marks the day as capped, so no more calls are made that UTC day; `rate_limit_exceeded` is retried by the next run. Each send has an `Idempotency-Key`.
+- **Cap handling:** Resend's free plan allows 100 emails a day and 3,000 a month ([pricing](https://resend.com/pricing)). Sign-in codes and reminders have separate budgets, each counted per UTC day in its own database (`mail_daily`): sign-in codes in the accounts DB, capped at `SIGNIN_MAIL_DAILY_LIMIT` (default 40, set on the Pages project), and each app's reminders in that app's DB, capped at `REMINDER_MAIL_DAILY_LIMIT` (default 20 each, set on the reminder Worker). 40 + 3 × 20 = 100 a day across all four databases, the free plan's limit, so reminders can never use up the room for sign-in codes. When the sign-in budget is used up, people are pointed to “Continue with Google” (see [Email code](#email-code)); on Pro, raise both. A Resend 429 `daily_quota_exceeded` or `monthly_quota_exceeded` marks the day as capped, so no more calls are made that UTC day; `rate_limit_exceeded` is retried by the next run. Each send has an `Idempotency-Key`.
 - **Sign-in codes:** sent by the launcher (see [Email code](#email-code)), counted in the accounts DB. A failed send is a 503 with a pointer to Google, and the code is never logged in production.
 
 ### DNS for `mail.plainlab.dev` (owner's step; nothing has been changed)
@@ -294,7 +297,7 @@ Owner's steps:
 2. Press Verify in Resend once the records are live.
 3. Create an API key with "Sending access" for that domain only, and save it as `RESEND_API_KEY` on the Pages project and on the reminder Worker.
 
-**When to upgrade:** when the log shows "mail skipped: daily budget used" or Resend answers `daily_quota_exceeded`, or the month nears 3,000. Resend Pro is $20/month for 50,000 emails a month ([pricing](https://resend.com/pricing)); then raise `MAIL_DAILY_LIMIT`.
+**When to upgrade:** when the log shows "mail skipped: daily budget used" or Resend answers `daily_quota_exceeded`, or the month nears 3,000. Resend Pro is $20/month for 50,000 emails a month ([pricing](https://resend.com/pricing)); then raise `SIGNIN_MAIL_DAILY_LIMIT` and `REMINDER_MAIL_DAILY_LIMIT`.
 
 ## Reminder emails (scheduled Worker)
 
@@ -322,7 +325,8 @@ Set on the Pages project (and the Worker where marked). Secrets via `wrangler �
 | `ALLOWED_ORIGINS` | no | Pages | Extra origins allowed to make state-changing calls. |
 | `RESEND_API_KEY` | yes | Pages, Worker | Resend sending key. Unset: no email is sent (logged). |
 | `MAIL_FROM` | no | Pages, Worker | Default `PlainLab <no-reply@mail.plainlab.dev>`. |
-| `MAIL_DAILY_LIMIT` | no | Pages, Worker | Sends per UTC day for each of the four databases (default 25, which keeps the four within Resend's free 100 a day; raise it on Pro). |
+| `SIGNIN_MAIL_DAILY_LIMIT` | no | Pages | Sign-in code emails per UTC day (default 40). |
+| `REMINDER_MAIL_DAILY_LIMIT` | no | Worker | Reminder emails per UTC day for each app's database (default 20). 40 + 3 × 20 keeps all four within Resend's free 100 a day; raise both on Pro. |
 | `POLAR_ACCESS_TOKEN` | yes | Pages | Polar organisation access token. Unset: plans show as unavailable. |
 | `POLAR_SERVER` | no | Pages | `production` for live; anything else is the sandbox. |
 | `POLAR_WEBHOOK_SECRET_RRA` | yes | Pages | Secret of the RRA webhook endpoint. |
@@ -429,7 +433,7 @@ Enforced on the server (`src/shared/billing.ts`, used by `src/short-lets/api.ts`
 
 Create these as recurring GBP products in the same Polar organisation as RRA (sandbox first). Checkout metadata is `{ app: "short-lets", account_id }`, the success URL is `/short-lets/#/account?checkout=done`, and the portal returns to `/short-lets/#/account`. Add a webhook endpoint at `https://app.plainlab.dev/short-lets/api/billing/webhook` for the `subscription.*` events and put its secret in `POLAR_WEBHOOK_SECRET_SHORTLETS`. Without Polar settings the plans show as "not available to buy yet" and checkout answers 503 `billing_not_configured`.
 
-**Reminder emails** (from `workers/reminders`, daily at 07:00 UTC, bound to `SHORTLETS_DB`): one digest per host with reminders on, to their account email, listing each licence expiry date and certificate date (the dates they typed) that is 90, 30 or 7 days away, e.g. "Loch View: Gas safety certificate due 30 Jun 2027 (7 days left)." A licence with a renewal submitted (or an exemption) gets no expiry reminder. Each (item, property, date, stage) is logged in `reminder_log`, so a repeat run sends nothing new. Every email has an unsubscribe link (`#/unsubscribe/<token>`) and one-click `List-Unsubscribe` headers (`POST /short-lets/api/unsubscribe?t=`); Account has the on/off box. Sends share the Resend cap handling above (`MAIL_DAILY_LIMIT` per database, 10 kept back for sign-in codes).
+**Reminder emails** (from `workers/reminders`, daily at 07:00 UTC, bound to `SHORTLETS_DB`): one digest per host with reminders on, to their account email, listing each licence expiry date and certificate date (the dates they typed) that is 90, 30 or 7 days away, e.g. "Loch View: Gas safety certificate due 30 Jun 2027 (7 days left)." A licence with a renewal submitted (or an exemption) gets no expiry reminder. Each (item, property, date, stage) is logged in `reminder_log`, so a repeat run sends nothing new. Every email has an unsubscribe link (`#/unsubscribe/<token>`) and one-click `List-Unsubscribe` headers (`POST /short-lets/api/unsubscribe?t=`); Account has the on/off box. Sends share the Resend cap handling above (`REMINDER_MAIL_DAILY_LIMIT` per app database, separate from sign-in codes).
 
 **See it locally.** `npm run app:shortlets:smoke` shows both days. By hand, after `npm run app:shortlets:dev` has migrated the local D1s once: `npm run app:build && cd apps/app && npx wrangler pages dev dist --port 8789 --binding SHORTLETS_TEST_TODAY=2027-01-04`, sign in at http://localhost:8789/?next=/short-lets/ with the fake Google (add `--binding FAKE_GOOGLE=1`) or an email code, Start, and add two properties (day 1: trial note, no limit). Stop it and start it again with `SHORTLETS_TEST_TODAY=2027-01-18` (day 15): the note changes to the free plan, the second property is marked as not covered by reminders, it stays editable and exportable, and adding a third shows the paywall. A new account that started on day 1 with no properties can add 1 on day 15, and the 2nd shows the paywall. `SHORTLETS_TEST_TODAY` only works on localhost (it can also go in `apps/app/.dev.vars`, which git ignores). Without `RESEND_API_KEY`, sign-in codes are printed to the `wrangler pages dev` console on localhost. Reminder emails come only from the reminder Worker, which doesn't print them: without the key it logs "mail not configured" and counts each digest as failed (the reminder logic is covered by `tests/short-lets-launch.test.ts` with a fake mailer).
 

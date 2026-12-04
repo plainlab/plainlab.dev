@@ -289,7 +289,7 @@ describe("reminder emails", () => {
     expect(await run(NOW)).toMatchObject({ sent: 1 });
   });
 
-  it("stops short of the day's mail budget, keeping sends back for urgent mail", async () => {
+  it("stops at the day's reminder mail budget", async () => {
     await setup();
     db.raw.prepare("INSERT INTO mail_daily (day, sent, capped) VALUES ('2027-02-20', 40, 0)").run();
     expect(await run(NOW)).toMatchObject({ sent: 0, capped: true });

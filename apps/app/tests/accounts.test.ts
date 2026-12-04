@@ -7,11 +7,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { handleAccounts, safeNext, type Env } from "../src/accounts/api";
 import { FAKE_CLIENT_ID, fakeIssuer, fakeKeys, SAM, signJwt, strangerKeys } from "../src/accounts/fake-google";
 import { clearJwksCache, type OidcProvider } from "../src/accounts/oidc";
-import { CODE_MAX_TRIES } from "../src/accounts/email-code";
 import { handleApi as rraApi } from "../src/rra/api";
 import { handleApi as shortLetsApi } from "../src/short-lets/api";
 import { handleApi as cbamApi } from "../src/cbam/api";
-import { CODE_EMAIL_LIMIT, CODE_IP_LIMIT, PAIR_FAILURE_LIMIT } from "../src/shared/lockout";
+import { CODE_EMAIL_DAILY_LIMIT, CODE_EMAIL_LIMIT, CODE_IP_DAILY_LIMIT, CODE_IP_LIMIT, CODE_PAIR_LIMIT, EMAIL_FAILURE_LIMIT, IP_FAILURE_LIMIT, PAIR_FAILURE_LIMIT } from "../src/shared/lockout";
 import { FakeMailer } from "../src/shared/mail";
 import { accountsDb } from "./accounts-helper";
 import { createD1 } from "./d1-sqlite.mjs";
@@ -301,15 +300,54 @@ describe("email one-time code", () => {
     if (first !== second) expect((await call("/api/auth/email/verify", { body: { email: "robin@example.co.uk", code: first } })).status).toBe(400);
     expect((await call("/api/auth/email/verify", { body: { email: "robin@example.co.uk", code: second }, now: NOW + 10 * 60_000 + 1 })).status).toBe(400);
   });
-  it("burns a code after 5 wrong tries, even if the guesses arrive at once", async () => {
-    await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" } });
+  it("M1: a stranger's wrong guesses don't burn the owner's code, even if they arrive at once", async () => {
+    await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" }, ip: "203.0.113.1" });
     const code = codeFromMail();
     const wrong = code === "000000" ? "111111" : "000000";
-    const ips = Array.from({ length: 8 }, (_, i) => `198.51.100.${i}`); // spread so the lockout doesn't step in first
-    const burst = await Promise.all(ips.map((ip) => call("/api/auth/email/verify", { body: { email: "robin@example.co.uk", code: wrong }, ip })));
-    expect(burst.every((r) => r.status === 400)).toBe(true);
-    expect(accounts.raw.prepare("SELECT attempts FROM email_codes").get()).toEqual({ attempts: CODE_MAX_TRIES });
-    expect((await call("/api/auth/email/verify", { body: { email: "robin@example.co.uk", code }, ip: "192.0.2.1" })).data.error).toBe("code_invalid");
+    // 8 parallel wrong guesses from one other network: only PAIR_FAILURE_LIMIT are checked, then 429.
+    const burst = await Promise.all(Array.from({ length: 8 }, () => call("/api/auth/email/verify", { body: { email: "robin@example.co.uk", code: wrong }, ip: "198.51.100.66" })));
+    expect(burst.filter((r) => r.status === 400)).toHaveLength(PAIR_FAILURE_LIMIT);
+    expect(burst.filter((r) => r.status === 429)).toHaveLength(8 - PAIR_FAILURE_LIMIT);
+    // The stranger is locked; the owner's code still works from their own network.
+    expect((await call("/api/auth/email/verify", { body: { email: "robin@example.co.uk", code }, ip: "198.51.100.66" })).status).toBe(429);
+    expect((await call("/api/auth/email/verify", { body: { email: "robin@example.co.uk", code }, ip: "203.0.113.1" })).status).toBe(200);
+  });
+  it("M1: a stranger asking for codes doesn't replace the owner's code or use up their requests", async () => {
+    await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" }, ip: "203.0.113.1" });
+    const own = codeFromMail();
+    for (let i = 0; i < CODE_PAIR_LIMIT; i++) expect((await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" }, ip: "198.51.100.66" })).status).toBe(200);
+    expect((await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" }, ip: "198.51.100.66" })).status).toBe(429);
+    // The owner's code still signs in, and the owner can still ask for more.
+    expect((await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" }, ip: "203.0.113.1" })).status).toBe(200);
+    const newest = codeFromMail();
+    if (newest !== own) expect((await call("/api/auth/email/verify", { body: { email: "robin@example.co.uk", code: own }, ip: "203.0.113.1" })).status).toBe(400);
+    expect((await call("/api/auth/email/verify", { body: { email: "robin@example.co.uk", code: newest }, ip: "203.0.113.1" })).status).toBe(200);
+    // Signing in uses up every code for the address, including the stranger's.
+    expect(accounts.raw.prepare("SELECT COUNT(*) AS n FROM email_codes").get()).toEqual({ n: 0 });
+  });
+  it("M1: the owner's first code survives a stranger's request", async () => {
+    await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" }, ip: "203.0.113.1" });
+    const own = codeFromMail();
+    await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" }, ip: "198.51.100.66" });
+    expect((await call("/api/auth/email/verify", { body: { email: "robin@example.co.uk", code: own }, ip: "203.0.113.1" })).status).toBe(200);
+  });
+  it("M1: a code works once, even when two right answers arrive at once", async () => {
+    await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" } });
+    const code = codeFromMail();
+    const both = await Promise.all([1, 2].map(() => call("/api/auth/email/verify", { body: { email: "robin@example.co.uk", code } })));
+    expect(both.map((r) => r.status).sort()).toEqual([200, 400]);
+  });
+  it("M1: keeps a lockout per network, and a safety cap per address across networks", async () => {
+    // One network trying many addresses.
+    for (let i = 0; i < IP_FAILURE_LIMIT; i++) expect((await call("/api/auth/email/verify", { body: { email: `x${i}@example.com`, code: "123456" }, ip: "192.0.2.9" })).status).toBe(400);
+    expect((await call("/api/auth/email/verify", { body: { email: "y@example.com", code: "123456" }, ip: "192.0.2.9" })).status).toBe(429);
+    // Many networks trying one address: stopped at EMAIL_FAILURE_LIMIT, well above one person's tries.
+    expect(EMAIL_FAILURE_LIMIT).toBeGreaterThanOrEqual(4 * PAIR_FAILURE_LIMIT);
+    for (let i = 0; i < EMAIL_FAILURE_LIMIT; i++)
+      expect((await call("/api/auth/email/verify", { body: { email: "robin@example.co.uk", code: "123456" }, ip: `198.51.${100 + Math.floor(i / PAIR_FAILURE_LIMIT)}.1` })).status).toBe(400);
+    expect((await call("/api/auth/email/verify", { body: { email: "robin@example.co.uk", code: "123456" }, ip: "203.0.113.200" })).status).toBe(429);
+    // 15 minutes later it's open again.
+    expect((await call("/api/auth/email/verify", { body: { email: "robin@example.co.uk", code: "123456" }, ip: "203.0.113.200", now: NOW + 15 * 60_000 + 1 })).status).toBe(400);
   });
   it("keeps the email + network lockout: 5 wrong codes lock that pair for 15 minutes, not others", async () => {
     await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" } });
@@ -321,18 +359,43 @@ describe("email one-time code", () => {
     expect([locked.status, locked.headers.get("retry-after")]).toEqual([429, "900"]);
     expect((await call("/api/auth/email/verify", { body: { email: "robin@example.co.uk", code }, ip: "203.0.113.50" })).status).toBe(200);
   });
-  it("limits how many codes are sent per network address and per email address", async () => {
+  it("M2: limits codes per network (15 minutes and day) and per address (safety caps)", async () => {
+    for (let i = 0; i < CODE_IP_LIMIT; i++) expect((await call("/api/auth/email/start", { body: { email: `x${i}@example.com` }, ip: "192.0.2.77" })).status).toBe(200);
+    expect((await call("/api/auth/email/start", { body: { email: "new@example.com" }, ip: "192.0.2.77" })).data.error).toBe("rate_limited");
+    // Spread over the day, one network still stops at its daily cap.
+    let sent = CODE_IP_LIMIT;
+    for (let w = 1; sent < CODE_IP_DAILY_LIMIT; w++)
+      for (let i = 0; i < CODE_IP_LIMIT && sent < CODE_IP_DAILY_LIMIT; i++, sent++)
+        expect((await call("/api/auth/email/start", { body: { email: `d${w}-${i}@example.com` }, ip: "192.0.2.77", now: NOW + w * 16 * 60_000 })).status).toBe(200);
+    expect((await call("/api/auth/email/start", { body: { email: "late@example.com" }, ip: "192.0.2.77", now: NOW + 5 * 3600_000 })).status).toBe(429);
+    // One address, many networks: the hourly safety cap, then the daily one.
     for (let i = 0; i < CODE_EMAIL_LIMIT; i++) expect((await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" }, ip: `198.51.100.${i}` })).status).toBe(200);
-    expect((await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" }, ip: "198.51.100.99" })).status).toBe(429);
-    for (let i = 0; i < CODE_IP_LIMIT; i++) await call("/api/auth/email/start", { body: { email: `x${i}@example.com` }, ip: "192.0.2.77" });
-    expect((await call("/api/auth/email/start", { body: { email: "new@example.com" }, ip: "192.0.2.77" })).status).toBe(429);
-    expect(mailer.sent).toHaveLength(CODE_EMAIL_LIMIT + CODE_IP_LIMIT);
+    const capped = await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" }, ip: "198.51.100.99" });
+    expect([capped.status, capped.data.error, capped.headers.get("retry-after")]).toEqual([429, "email_limit", "3600"]);
+    for (let i = 0; i < CODE_EMAIL_DAILY_LIMIT - CODE_EMAIL_LIMIT; i++)
+      expect((await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" }, ip: `198.51.101.${i}`, now: NOW + 2 * 3600_000 })).status).toBe(200);
+    expect((await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" }, ip: "198.51.102.1", now: NOW + 4 * 3600_000 })).data.error).toBe("email_limit");
+  });
+  it("M2: sign-in codes have their own daily budget, and a used-up day points to Google", async () => {
+    env.SIGNIN_MAIL_DAILY_LIMIT = "2";
+    const google = testGoogle(async (o) => signJwt(claimsFor(o)));
+    for (let i = 0; i < 2; i++) expect((await call("/api/auth/email/start", { body: { email: `p${i}@example.com` }, ip: `198.51.100.${i}`, google })).status).toBe(200);
+    const r = await call("/api/auth/email/start", { body: { email: "p9@example.com" }, ip: "198.51.100.9", google });
+    expect([r.status, r.data.error]).toEqual([503, "mail_capped"]);
+    expect(r.data.message).toMatch(/as many sign-in emails as we can today.*Continue with Google/);
+    // Without Google, it doesn't offer it.
+    expect((await call("/api/auth/email/start", { body: { email: "p8@example.com" }, ip: "198.51.100.8", google: null })).data.message).not.toMatch(/Google/);
+    // Resend's own quota answer also counts as a used-up day, and doesn't keep a code.
+    env.SIGNIN_MAIL_DAILY_LIMIT = "50";
+    mailer.next.push({ ok: false, reason: "capped", status: 429 });
+    expect((await call("/api/auth/email/start", { body: { email: "p7@example.com" }, ip: "198.51.100.7", now: NOW + 86_400_000 })).data.error).toBe("mail_capped");
+    expect(accounts.raw.prepare("SELECT COUNT(*) AS n FROM email_codes WHERE email = 'p7@example.com'").get()).toEqual({ n: 0 });
   });
   it("says so when the email can't be sent, and doesn't count it against the address", async () => {
     mailer.next.push({ ok: false, reason: "error", status: 500 });
     expect((await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" } })).status).toBe(503);
     expect(accounts.raw.prepare("SELECT COUNT(*) AS n FROM email_codes").get()).toEqual({ n: 0 });
-    for (let i = 0; i < CODE_EMAIL_LIMIT; i++) expect((await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" }, ip: `198.51.100.${i}` })).status).toBe(200);
+    for (let i = 0; i < CODE_PAIR_LIMIT; i++) expect((await call("/api/auth/email/start", { body: { email: "robin@example.co.uk" } })).status).toBe(200);
   });
 });
 
@@ -422,6 +485,24 @@ describe("one session for the launcher and every app", () => {
     expect((await call("/api/auth/signout", { body: { everywhere: true }, cookie: laptop.cookie, csrf: laptop.csrf })).status).toBe(200);
     expect((await call("/api/me", { cookie: phone.cookie })).data.signed_in).toBe(false);
     expect((await call("/api/me", { cookie: someoneElse.cookie })).data.signed_in).toBe(true);
+  });
+
+  it("ends the old session on the server when someone else signs in on the same browser", async () => {
+    const a = await emailSignIn();
+    expect((await call("/api/auth/email/start", { body: { email: "other@example.com" }, cookie: a.cookie })).status).toBe(200);
+    const b = await call("/api/auth/email/verify", { body: { email: "other@example.com", code: codeFromMail() }, cookie: a.cookie });
+    expect(b.status).toBe(200);
+    expect((await call("/api/me", { cookie: a.cookie })).data.signed_in).toBe(false);
+    expect((await call("/api/me", { cookie: `__Host-plainlab_sid=${cookieValue(b.cookies, "__Host-plainlab_sid")}` })).data.user.email).toBe("other@example.com");
+    expect(accounts.raw.prepare("SELECT COUNT(*) AS n FROM sessions").get()).toEqual({ n: 1 });
+  });
+  it("does the same through Google", async () => {
+    const a = await emailSignIn("other@example.com");
+    const g = testGoogle(async (o) => signJwt(claimsFor(o)));
+    const s = await startGoogle(g);
+    const r = await call(`/auth/google/callback?state=${encodeURIComponent(s.state)}&code=good-code`, { google: g, cookie: `__Host-plainlab_oidc=${s.flow}; ${a.cookie}` });
+    expect(r.status).toBe(302);
+    expect((await call("/api/me", { cookie: a.cookie })).data.signed_in).toBe(false);
   });
 });
 

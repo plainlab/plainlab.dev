@@ -33,24 +33,32 @@ describe("resendMailer", () => {
 });
 
 describe("sendWithBudget", () => {
-  it("stops at the daily limit, keeps a reserve for resets, and gives back failed sends", async () => {
+  it("stops at the daily limit and gives back failed sends", async () => {
     const db = createD1("apps/app/migrations/rra");
     const mailer = new FakeMailer();
     const now = Date.parse("2027-02-20T23:00:00Z");
-    const send = (priority: "reset" | "reminder") => sendWithBudget(db, mailer, { ...msg, kind: priority }, { now, limit: 12, priority });
-    expect((await send("reminder")).ok).toBe(true);
-    expect((await send("reminder")).ok).toBe(true);
-    expect(await send("reminder")).toEqual({ ok: false, reason: "capped" }); // 12 - 10 reserved
+    const send = () => sendWithBudget(db, mailer, msg, { now, limit: 3 });
+    expect((await send()).ok).toBe(true);
     mailer.next.push({ ok: false, reason: "error", status: 500 });
-    expect((await send("reset")).ok).toBe(false);
-    expect(db.raw.prepare("SELECT sent FROM mail_daily").get()).toEqual({ sent: 2 });
-    for (let i = 0; i < 10; i++) expect((await send("reset")).ok).toBe(true);
-    expect(await send("reset")).toEqual({ ok: false, reason: "capped" });
+    expect((await send()).ok).toBe(false);
+    expect(db.raw.prepare("SELECT sent FROM mail_daily").get()).toEqual({ sent: 1 });
+    expect((await send()).ok).toBe(true);
+    expect((await send()).ok).toBe(true);
+    expect(await send()).toEqual({ ok: false, reason: "capped" });
     // A new UTC day starts a new budget.
-    expect((await sendWithBudget(db, mailer, msg, { now: now + 3600_000, limit: 12, priority: "reset" })).ok).toBe(true);
+    expect((await sendWithBudget(db, mailer, msg, { now: now + 3600_000, limit: 3 })).ok).toBe(true);
   });
-  it("reads MAIL_DAILY_LIMIT with a safe default", () => {
-    expect([dailyLimit({}), dailyLimit({ MAIL_DAILY_LIMIT: "80" }), dailyLimit({ MAIL_DAILY_LIMIT: "-1" })]).toEqual([25, 80, 25]);
+  it("reports Resend's own quota answer as capped", async () => {
+    const db = createD1("apps/app/migrations/rra");
+    const mailer = new FakeMailer();
+    mailer.next.push({ ok: false, reason: "capped", status: 429 });
+    expect(await sendWithBudget(db, mailer, msg, { now: Date.parse("2027-02-20T10:00:00Z"), limit: 3 })).toMatchObject({ ok: false, reason: "capped" });
+  });
+  it("keeps separate budgets for sign-in codes and reminders that add up to Resend's free 100 a day", () => {
+    expect([dailyLimit({}, "signin"), dailyLimit({}, "reminder")]).toEqual([40, 20]);
+    expect(dailyLimit({}, "signin") + 3 * dailyLimit({}, "reminder")).toBe(100);
+    expect([dailyLimit({ SIGNIN_MAIL_DAILY_LIMIT: "80" }, "signin"), dailyLimit({ SIGNIN_MAIL_DAILY_LIMIT: "80" }, "reminder")]).toEqual([80, 20]);
+    expect([dailyLimit({ REMINDER_MAIL_DAILY_LIMIT: "-1" }, "reminder"), dailyLimit({ REMINDER_MAIL_DAILY_LIMIT: "x" }, "reminder")]).toEqual([20, 20]);
   });
 });
 

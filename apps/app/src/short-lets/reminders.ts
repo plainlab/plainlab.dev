@@ -101,7 +101,7 @@ export async function runShortletsReminders(env: ShortletsReminderEnv, mailer: M
   return sendDigests(env.SHORTLETS_DB, mailer, await shortletsDigests(env.SHORTLETS_DB, env, today), {
     now,
     day: today,
-    limit: dailyLimit(env),
+    limit: dailyLimit(env, "reminder"),
     product: PRODUCT,
     intro: (n) => `${n === 1 ? "This date" : "These dates"} you entered ${n === 1 ? "is" : "are"} coming up. Check ${n === 1 ? "it" : "them"} against your licence, certificates and your council's own page:`,
     appLink: `${base}/short-lets/#/dashboard`,

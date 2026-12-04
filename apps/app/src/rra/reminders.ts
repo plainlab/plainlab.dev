@@ -46,7 +46,7 @@ export async function runRraReminders(env: RraReminderEnv, mailer: Mailer, now: 
   return sendDigests(env.RRA_DB, mailer, await rraDigests(env.RRA_DB, today), {
     now,
     day: today,
-    limit: dailyLimit(env),
+    limit: dailyLimit(env, "reminder"),
     product: "RRA Register Tracker",
     intro: (n) => `${n === 1 ? "This property's" : "These properties'"} registration window${n === 1 ? " closes" : "s close"} soon and ${n === 1 ? "isn't" : "aren't"} marked as registered yet:`,
     appLink: `${base}/rra/chase`,

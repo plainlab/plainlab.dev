@@ -18,7 +18,7 @@ import { normEmail, startEmailCode, validEmail, verifyEmailCode } from "./email-
 import { fakeGoogleOn, fakeGoogleRoute, fakeProvider } from "./fake-google";
 import { LinkError, linkIdentity } from "./link";
 import { authorizationUrl, exchangeCode, googleIdentity, OidcError, pkcePair, verifyIdToken, type OidcProvider } from "./oidc";
-import { createSession, csrfOk, readSession, sessionCookie, signOut, type AccountSession } from "./session";
+import { createSession, csrfOk, endIncomingSession, readSession, sessionCookie, signOut, type AccountSession } from "./session";
 import { rraStatus, type Env as RraEnv } from "../rra/api";
 import { shortLetsStatus, type Env as ShortLetsEnv } from "../short-lets/api";
 import { cbamStatus, type Env as CbamEnv } from "../cbam/api";
@@ -108,10 +108,15 @@ export async function handleAccounts(request: Request, env: Env, now = Date.now(
       if (method !== "POST") return notAllowed("POST");
       const email = normEmail((await readJson(request)).email);
       if (!validEmail(email)) return fail(400, "invalid", { errors: { email: "Enter an email address, like name@example.co.uk." } });
-      const r = await startEmailCode(db, opts.mailer ?? mailerFromEnv(env, isLocal(url)), email, ip, now, { limit: dailyLimit(env) });
+      const r = await startEmailCode(db, opts.mailer ?? mailerFromEnv(env, isLocal(url)), email, ip, now, { limit: dailyLimit(env, "signin") });
       if (r.ok) return json(200, { ok: true, message: `We've sent a six-digit code to ${email}. It works for 10 minutes.` });
-      if (r.reason === "mail_failed") return fail(503, "mail_failed", { message: "We couldn't send the email just now. Try again in a few minutes, or continue with Google." });
-      return fail(429, "rate_limited", { message: "Too many codes asked for. Wait a while, then try again, or use the latest code you were sent." }, { "retry-after": "900" });
+      const orGoogle = google ? " Use “Continue with Google” instead," : "";
+      if (r.reason === "mail_capped")
+        return fail(503, "mail_capped", { message: `We've sent as many sign-in emails as we can today, so we can't send a code now.${orGoogle ? orGoogle + " or try" : " Try"} again tomorrow.`, google: !!google });
+      if (r.reason === "mail_failed") return fail(503, "mail_failed", { message: `We couldn't send the email just now.${orGoogle ? orGoogle + " or try" : " Try"} again in a few minutes.`, google: !!google });
+      if (r.reason === "email_limit")
+        return fail(429, "email_limit", { message: "Too many codes have been sent to this address. Use the latest code you were sent, or wait an hour and ask again." }, { "retry-after": "3600" });
+      return fail(429, "rate_limited", { message: "Too many codes asked for. Use the latest code you were sent, or wait 15 minutes and ask again." }, { "retry-after": "900" });
     }
     if (path === "/api/auth/email/verify") {
       if (method !== "POST") return notAllowed("POST");
@@ -124,6 +129,7 @@ export async function handleAccounts(request: Request, env: Env, now = Date.now(
       if (!r.ok && r.reason === "rate_limited") return fail(429, "rate_limited", { message: "Too many wrong codes. Wait 15 minutes, then ask for a new code." }, { "retry-after": "900" });
       if (!r.ok) return fail(400, "code_invalid", { errors: { code: "That code is wrong or has expired. Check the latest email, or ask for a new code." } });
       const userId = await linkIdentity(db, { provider: "email", subject: email, email, emailVerified: true, name: null }, now);
+      await endIncomingSession(db, request);
       const { token, csrf } = await createSession(db, userId, now);
       return json(200, { ok: true, csrf, next: safeNext(body.next) }, { "set-cookie": sessionCookie(token) });
     }
@@ -203,6 +209,7 @@ async function googleCallback(request: Request, env: Env, url: URL, now: number,
     const idToken = await exchangeCode(google, { code, redirectUri: callbackUrl(env, url), codeVerifier: flow.code_verifier });
     const identity = googleIdentity(await verifyIdToken(google, idToken, { nonce: flow.nonce, now }));
     const userId = await linkIdentity(db, identity, now);
+    await endIncomingSession(db, request);
     const { token } = await createSession(db, userId, now);
     return redirect(safeNext(flow.next), [clear, sessionCookie(token)]);
   } catch (e) {

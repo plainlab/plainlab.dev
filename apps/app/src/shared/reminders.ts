@@ -99,7 +99,7 @@ export async function sendDigests(db: D1Database, mailer: Mailer, digests: Diges
         idempotencyKey: `reminder:${o.product}:${d.accountId}:${o.day}:${(await sha256Hex(keys.join("|"))).slice(0, 32)}`,
         kind: "reminder",
       },
-      { now: o.now, limit: o.limit, priority: "reminder" },
+      { now: o.now, limit: o.limit },
     );
     if (result.ok) {
       await marks("UPDATE reminder_log SET state = 'sent' WHERE key = ?");

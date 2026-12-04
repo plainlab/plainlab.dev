@@ -54,6 +54,16 @@ export const csrfOk = (request: Request, s: AccountSession) => safeEqualString(r
 
 export const endSession = (db: D1Database, tokenHash: string) => db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run();
 
+/**
+ * Ends the session named by the request's cookie, if any. Called on every sign-in, so when someone
+ * else signs in on the same browser the previous person's token stops working at once rather than
+ * living on until it expires (QA 2026-12-04 L7).
+ */
+export async function endIncomingSession(db: D1Database, request: Request): Promise<void> {
+  const token = getCookie(request, SESSION_COOKIE);
+  if (token && /^[A-Za-z0-9_-]{43}$/.test(token)) await endSession(db, await sha256Hex(token));
+}
+
 /** Signs the account out on every device. */
 export const endAllSessions = (db: D1Database, userId: number) => db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId).run();
 

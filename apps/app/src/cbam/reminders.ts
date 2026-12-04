@@ -69,7 +69,7 @@ export async function runCbamReminders(env: CbamReminderEnv, mailer: Mailer, now
   return sendDigests(env.CBAM_DB, mailer, await cbamDigests(env.CBAM_DB, env, today), {
     now,
     day: today,
-    limit: dailyLimit(env),
+    limit: dailyLimit(env, "reminder"),
     product: `PlainLab ${PRODUCT}`,
     intro: () => "It's the 1st of the month, the day for your monthly CBAM check. From the import log in CBAM Records:",
     outro: `Add any imports that are missing, then record this month's check in CBAM Records to keep it on file. ${NOT_ADVICE}`,
