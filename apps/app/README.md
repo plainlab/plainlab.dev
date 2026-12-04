@@ -77,3 +77,63 @@ Each rule is quoted in the code where it is implemented:
 1. `npx wrangler d1 create rra_app`, then paste the id into `apps/app/wrangler.toml`.
 2. `cd apps/app && npx wrangler d1 migrations apply rra_app --remote`
 3. Create the Pages project `plainlab-app` and deploy `apps/app/public` with the functions. Add the DNS record for `app.plainlab.dev`.
+
+## Short-lets (`/short-lets/`)
+
+PlainLab Short-lets keeps the licence and certificate dates for holiday lets in England and Scotland. It is the second app in this Pages project, with its own D1 database: `SHORTLETS_DB` → `shortlets_app` (placeholder id in `wrangler.toml`). **Not deployed.** No Cloudflare project or D1 database exists for it.
+
+```
+functions/short-lets/api/[[path]].ts   routes /short-lets/api/* to src/short-lets/api.ts
+src/short-lets/        api, auth (reuses src/rra crypto, http, rate limits), status, council, guidance, exports, validate
+src/data/short-lets/   scot-councils.json (32 councils; Vega, read 4 Dec 2026), register-updates.json (England register log)
+migrations/short-lets/ 0001 schema, 0002 seed (generated from the JSON by scripts/short-lets-seed-sql.mjs)
+public/short-lets/     index.html, app.css, app.js (plain JS, no build), self-hosted Outfit font
+scripts/short-lets-smoke.mjs   end-to-end check under wrangler pages dev
+tests/short-lets-*.test.ts     seed, logic and API tests
+```
+
+### Run, test
+
+From the repo root:
+
+```sh
+npm run app:shortlets:dev      # migrates both local D1s, serves http://localhost:8789/short-lets/
+npm test                       # includes the short-lets tests
+npm run app:shortlets:smoke    # throwaway D1 + wrangler pages dev on a free port: sign up, Scottish property, licence,
+                               # certificate, dashboard, .ics, CSV, scoping, delete, sign out. Stops the server.
+npm run app:shortlets:seed     # regenerate migrations/short-lets/0002_seed.sql after the JSON changes
+npm run check                  # runs everything, including the short-lets smoke
+```
+
+### What the app does and doesn't do
+
+- The host types every date. The app never works out an expiry or renewal date.
+- Status: "Date passed", "Due in 90 days" (90 days or less, passed dates included), "More than 90 days", "No date entered". Each badge has an icon and words.
+- Council card (Scotland): councils we have read show only the council's own words, quoted, with source links, the date we checked and the page dates. Lists over 3 quotes fold behind "Show all". "Submit before your expiry date" shows only where a verified quote says so (`SUBMIT_BEFORE_RE` in the seed script). Every other council shows "Check with your council" and the council's licensing link, never rules.
+- Certificate guidance links go to official pages only (HSE, GOV.UK, gov.scot).
+- Exports: `/short-lets/api/export.ics` (all-day events, reminders 90, 30 and 7 days before) and `/short-lets/api/export.csv`.
+- "Tell me when it changes" (England register) only stores a flag. No email is sent.
+- No password reset: the sign-in page says to contact PlainLab. Sign-up with an existing email gets a generic refusal, so it doesn't say the account exists. Full non-disclosure would need email verification.
+- Terms and privacy pages are placeholders marked "Draft, not yet reviewed".
+
+### API (`/short-lets/api`)
+
+| Method & path | What it does |
+| --- | --- |
+| `POST /signup`, `POST /signin` `{email, password}` | Creates an account or signs in. Returns `csrf`. Password at least 8 characters. |
+| `POST /signout`, `GET /session` | Session. |
+| `GET /meta` | Councils (with `verified`), let types, licence statuses, certificate kinds (public). |
+| `GET /dashboard` | Counts, summary line, properties soonest first with the next date and its status. |
+| `POST /properties`, `GET/PUT/DELETE /properties/:id` | Properties. GET includes the licence, council card and certificates. |
+| `PUT/DELETE /properties/:id/licence` | Scottish licence (409 for England). |
+| `PUT/DELETE /properties/:id/certificates/:kind` | `gas`, `eicr`, `epc`, `fire`, `insurance`. An empty date clears it. |
+| `GET /register`, `PUT /register/alerts` `{on}` | England register log and the alert flag. |
+| `GET /export.ics`, `GET /export.csv` | Downloads. |
+
+Security matches the RRA app: PBKDF2 passwords, a hashed session token in a `__Host-sl_sid` cookie, origin check and `X-CSRF-Token`, hashed rate-limit keys. Every query filters on the signed-in user's id, so another account's row gets a 404 (tested).
+
+### Deploy (needs the owner's go; not done)
+
+1. `npx wrangler d1 create shortlets_app`, then paste the id into the `SHORTLETS_DB` block of `apps/app/wrangler.toml`.
+2. `cd apps/app && npx wrangler d1 migrations apply shortlets_app --remote`
+3. Deploy the `plainlab-app` Pages project as for RRA.

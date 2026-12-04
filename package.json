@@ -14,13 +14,17 @@
     "typecheck": "tsc --noEmit",
     "links": "node scripts/check-links.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "check": "npm run build && npm run typecheck && npm test && npm run links && npm run smoke && npm run app:smoke",
+    "check": "npm run build && npm run typecheck && npm test && npm run links && npm run smoke && npm run app:smoke && npm run app:shortlets:smoke",
     "stats": "node scripts/stats.mjs",
     "deploy": "npm run build && wrangler pages deploy docs --project-name plainlab-dev --branch main",
     "app:councils": "node apps/app/scripts/councils-sql.mjs",
     "app:migrate:local": "cd apps/app && wrangler d1 migrations apply rra_app --local",
     "app:dev": "npm run app:migrate:local && cd apps/app && wrangler pages dev public --port 8789",
-    "app:smoke": "node apps/app/scripts/smoke.mjs"
+    "app:smoke": "node apps/app/scripts/smoke.mjs",
+    "app:shortlets:seed": "node apps/app/scripts/short-lets-seed-sql.mjs",
+    "app:shortlets:migrate:local": "cd apps/app && wrangler d1 migrations apply shortlets_app --local",
+    "app:shortlets:smoke": "node apps/app/scripts/short-lets-smoke.mjs",
+    "app:shortlets:dev": "npm run app:migrate:local && npm run app:shortlets:migrate:local && cd apps/app && wrangler pages dev public --port 8789"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.1",
