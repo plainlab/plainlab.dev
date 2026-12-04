@@ -27,15 +27,14 @@ export function appsFrom(products) {
   return apps;
 }
 
-/** One item per app. Signed out, the list is hidden; launcher.js fills in the plan and shows Open or Start. */
+/** One row per app. launcher.js fills in the plan badge and shows Open or Start once it knows who is signed in. */
 export function appCards(apps) {
   return apps
     .map(
       (a) => `<li class="app" data-app="${esc(a.id)}" data-path="${esc(a.path)}">
-      <h2 class="app-name"><a href="${esc(a.path)}">${esc(a.name)}</a></h2>
-      <p class="app-line">${esc(a.oneLine)}</p>
-      <p class="app-status" data-status></p>
-      <p class="app-actions"><a class="btn" data-open href="${esc(a.path)}" hidden>Open</a><button class="btn" type="button" data-start hidden>Start ${esc(a.name)}</button></p>
+      <span class="app-mark" aria-hidden="true">${esc(a.name[0])}</span>
+      <span class="app-text"><h3 class="app-name"><a href="${esc(a.path)}">${esc(a.name)}</a></h3><span class="app-line">${esc(a.oneLine)}</span></span>
+      <span class="app-state" data-state hidden><span class="badge" data-status></span><a class="btn btn-sm" data-open href="${esc(a.path)}" hidden>Open ${esc(a.name)}</a><button class="btn btn-line btn-sm" type="button" data-start hidden>Start free with ${esc(a.name)}</button></span>
     </li>`,
     )
     .join("\n    ");

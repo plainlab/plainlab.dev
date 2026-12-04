@@ -76,7 +76,7 @@ export function redirectLines(list) {
 
 const linkAttrs = (p) => (isInternal(p) ? "" : ' rel="noopener"');
 
-const badgeText = (p) => STATUSES[p.status] + (p.stage ? ` · ${STAGES[p.stage]}` : "");
+const badgeText = (p) => (p.stage ? STAGES[p.stage][0].toUpperCase() + STAGES[p.stage].slice(1) : STATUSES[p.status]);
 
 export function cardHtml(p) {
   const badge = badgeText(p);
@@ -112,20 +112,20 @@ export function startFreeHtml(list, o) {
   if (!o.section) return `${buttons}
     <p class="plan-line">${plan.free.map(esc).join(" ")} No card to start. <a href="#start">See prices</a>.</p>`;
   return `<section class="band${o.alt ? " band-alt" : ""}" id="start" aria-labelledby="start-title">
-  <div class="wrap narrow">
+  <div class="wrap">
     <h2 id="start-title">${esc(o.heading ?? `Start using ${p.app.name}`)}</h2>
     <div class="plan">
       <div>
-        <h3>Free plan</h3>
-        <ul class="list-plain">
+        <h3>Free</h3>
+        <ul class="free-list">
           ${plan.free.map((l) => `<li>${esc(l)}</li>`).join("\n          ")}
           <li>No card to start.</li>
         </ul>
       </div>
       <div>
         <h3>Paid plans</h3>
-        <ul class="list-plain">
-          ${plan.prices.map((l) => `<li>${esc(l)}</li>`).join("\n          ")}
+        <ul>
+          ${plan.prices.map((l) => `<li>${priceHtml(l)}</li>`).join("\n          ")}
         </ul>
       </div>
     </div>
@@ -135,15 +135,25 @@ export function startFreeHtml(list, o) {
 </section>`;
 }
 
+// "£29/month for up to 150 properties" -> big price, small unit, then what it covers.
+function priceHtml(line) {
+  const m = /^(£\d+)\/(month|year)(?: or (£\d+)\/(month|year))? for (.+)$/.exec(line);
+  if (!m) return esc(line);
+  const alt = m[3] ? ` <small>or ${esc(m[3])}/${esc(m[4])}</small>` : "";
+  return `<span class="sr-only">${esc(line)}</span><span aria-hidden="true"><span class="price">${esc(m[1])}<small>/${esc(m[2])}</small>${alt}</span><span class="plan-for">${esc(m[5][0].toUpperCase() + m[5].slice(1))}</span></span>`;
+}
+
 // One compact row for the home page's Experiments list: name (linked to the tool's page), one line,
 // market tag and status badge. Dates, sources and detail stay on the tool's own page.
 export function rowHtml(p) {
   return `<li class="row">
         <div class="row-main">
           <h3><a href="${esc(p.url)}"${linkAttrs(p)}>${esc(p.name)}</a></h3>
-          <p>${esc(p.tagline)}</p>
+          <p>${esc(p.tagline)}</p>${p.market ? `
+          <p class="row-for">For ${esc(/^[A-Z]{2}/.test(p.market) ? p.market : p.market[0].toLowerCase() + p.market.slice(1))}</p>` : ""}
         </div>
-        <p class="row-meta">${p.market ? `<span class="pill">${esc(p.market)}</span>` : ""}<span class="badge badge-${esc(p.status)}">${esc(badgeText(p))}</span></p>
+        ${p.keyDate ? `<p class="row-key"><small>${esc(p.keyDate.label)}</small><b>${esc(p.keyDate.date)}</b></p>` : "<span></span>"}
+        <p class="row-meta"><span class="badge badge-${esc(p.status)}">${esc(badgeText(p))}</span></p>
       </li>`;
 }
 

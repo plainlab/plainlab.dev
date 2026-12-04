@@ -133,16 +133,15 @@ function waitlistHtml(o) {
 // Studio-level navigation: the product list itself lives on the home page, so the header stays the same
 // however many products there are.
 const NAV = [
+  ["/#experiments", "UK tools"],
   ["/#products", "Products"],
-  ["/#experiments", "Experiments"],
-  ["mailto:hi@plainlab.dev", "Contact"],
   ["https://app.plainlab.dev/", "Sign in"],
 ];
 
 // The footer stays at five links; each tool's page is reached from the home page's lists (and the sitemap).
 export const FOOTER = [
+  ["/#experiments", "UK tools"],
   ["/#products", "Products"],
-  ["/#experiments", "Experiments"],
   ["/privacy/", "Privacy"],
   ["/terms/", "Terms"],
   ["mailto:hi@plainlab.dev", "Contact"],
@@ -175,6 +174,7 @@ ${meta.noindex ? '<meta name="robots" content="noindex">\n' : ""}<link rel="cano
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/outfit-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/plainlab-ui.css?v=${assetVersion("plainlab-ui.css")}">
 <link rel="stylesheet" href="/assets/site.css?v=${assetVersion("site.css")}">
 ${(meta.styles ?? []).map((f) => `<link rel="stylesheet" href="/assets/${f}?v=${assetVersion(f)}">\n`).join("")}<script src="/assets/forms.js?v=${assetVersion("forms.js")}" defer></script>
 ${(meta.scripts ?? []).map((f) => `<script type="module" src="/assets/${f}?v=${assetVersion(f)}"></script>\n`).join("")}</head>

@@ -146,22 +146,22 @@ function picker(p: URLSearchParams): Response {
   const hidden = KEEP.map((k) => `<input type="hidden" name="${k}" value="${escapeHtml(p.get(k) ?? "")}">`).join("");
   const html = `<!doctype html>
 <html lang="en-GB">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Choose an account (fake Google)</title><link rel="stylesheet" href="/assets/launcher.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Choose an account (fake Google)</title><link rel="stylesheet" href="/assets/plainlab-ui.css"><link rel="stylesheet" href="/assets/launcher.css"></head>
 <body>
-<main class="fake-google">
+<main class="wrap narrow fake-google">
 <h1>Choose an account</h1>
 <p>This is the local stand-in for Google sign-in. It only runs on localhost.</p>
 <form method="post">${hidden}<input type="hidden" name="account" value="sam">
-<button type="submit">Sam Taylor <span>${escapeHtml(SAM.email)}</span></button>
+<button class="btn btn-line" type="submit">Sam Taylor, ${escapeHtml(SAM.email)}</button>
 </form>
 <h2>Use another account</h2>
 <form method="post">${hidden}<input type="hidden" name="account" value="custom">
-<p><label for="name">Name</label><br><input id="name" name="name" autocomplete="off" maxlength="100"></p>
-<p><label for="email">Email</label><br><input id="email" name="email" type="email" required autocomplete="off" maxlength="254"></p>
-<p><label><input type="checkbox" name="verified" value="1" checked> Google says this email is verified</label></p>
-<button type="submit">Continue</button>
+<div class="field"><label for="name">Name</label><input id="name" name="name" type="text" autocomplete="off" maxlength="100"></div>
+<div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required autocomplete="off" maxlength="254"></div>
+<label class="check"><input type="checkbox" name="verified" value="1" checked><span>Google says this email is verified</span></label>
+<button class="btn" type="submit">Continue</button>
 </form>
-<form method="post">${hidden}<input type="hidden" name="account" value="cancel"><button type="submit">Cancel</button></form>
+<form method="post">${hidden}<input type="hidden" name="account" value="cancel"><button class="btn btn-quiet" type="submit">Cancel</button></form>
 </main>
 </body>
 </html>`;

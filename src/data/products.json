@@ -51,6 +51,10 @@
             "£49/month for up to 600 properties"
           ]
         }
+      },
+      "keyDate": {
+        "label": "Registration opens",
+        "date": "15 Dec 2026"
       }
     },
     {
@@ -79,6 +83,10 @@
             "£19/month for up to 20 properties"
           ]
         }
+      },
+      "keyDate": {
+        "label": "England register expected",
+        "date": "March 2027"
       }
     },
     {
@@ -107,6 +115,10 @@
             "CBAM Records: £19/month"
           ]
         }
+      },
+      "keyDate": {
+        "label": "Monthly check starts",
+        "date": "1 Jan 2027"
       }
     }
   ]
