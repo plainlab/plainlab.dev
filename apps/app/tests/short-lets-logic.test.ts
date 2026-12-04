@@ -93,6 +93,18 @@ describe("certificate guidance", () => {
     expect(guidanceFor("eicr", "england").url).toMatch(/#electrical-safety$/);
     expect(guidanceFor("epc", "scotland").url).toBe("https://www.gov.scot/publications/energy-performance-certificates-guide/");
   });
+
+  it("points each Scotland certificate at its own section of the host guidance", () => {
+    const base = "https://www.gov.scot/publications/short-term-lets-licensing-scheme-part-1-guidance-hosts-operators/pages/2/#:~:text=";
+    const section = (k: "eicr" | "fire" | "insurance") => {
+      const u = guidanceFor(k, "scotland").url;
+      expect(u.startsWith(base)).toBe(true);
+      return decodeURIComponent(u.slice(base.length));
+    };
+    expect(section("fire")).toBe("Fire safety: general");
+    expect(section("eicr")).toBe("If you have electrical fittings or items in the premises");
+    expect(section("insurance")).toBe("Insurance for buildings and public liability");
+  });
 });
 
 const props: ExportProperty[] = [
