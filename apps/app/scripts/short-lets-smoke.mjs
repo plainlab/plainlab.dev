@@ -420,7 +420,11 @@ try {
   const csp = page.headers.get("content-security-policy") ?? "";
   ok(csp.includes("script-src 'self'") && csp.includes("style-src 'self'") && !/unsafe-inline|https?:/.test(csp), "same-origin CSP on /short-lets/");
   ok(!/<script>|style="|<style/.test(html), "no inline script or style in the page");
-  for (const f of ["app.js", "app.css", "fonts/outfit-latin-wght.woff2"]) ok((await fetch(`${BASE}/short-lets/${f}`)).status === 200, `${f} is served`);
+  for (const f of ["/short-lets/app.js", "/short-lets/app.css", "/assets/plainlab-ui.css", "/assets/fonts/outfit-latin-wght.woff2", "/favicon.svg"]) ok((await fetch(`${BASE}${f}`)).status === 200, `${f} is served`);
+  const uiAt = html.indexOf('href="/assets/plainlab-ui.css"'), appAt = html.indexOf('href="app.css"');
+  ok(uiAt > 0 && appAt > uiAt, "the page loads the shared plainlab-ui.css before its own app.css");
+  ok(html.includes('href="/favicon.svg"') && /<link rel="preload" href="\/assets\/fonts\/outfit-latin-wght\.woff2" as="font" type="font\/woff2" crossorigin>/.test(html), "the page uses the shared favicon and preloads the shared font");
+  ok(!html.includes("/design/") && !/[\u2190\u2192]/.test(html), "the page doesn't link the design folder or use arrows");
   ok((await fetch(`${BASE}/rra/`)).status === 200, "RRA app still served alongside");
 
   const meta = await api("/meta");
