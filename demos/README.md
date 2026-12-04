@@ -5,7 +5,7 @@ videos are for the owner to review. **Never run `plaintake publish` from this fo
 
 | Demo | Scenario | Length | What it shows |
 | --- | --- | --- | --- |
-| RRA Register Tracker | `rra-tracker.demo.ts` (`rra-tracker-v2`) | 88.9 s | the register's cost (£65 a year, up to £7,000, 24 minutes), sign in with Google at app.plainlab.dev, CSV import of 20 properties, mark registered, £5.34 fee estimate, chase list and chaser, day 15 free plan (5 active), paywall, plans not on sale, £29 against Landlord Logbook's £35 per property |
+| RRA Register Tracker | `rra-tracker.demo.ts` (`rra-tracker-v2`) | 89.7 s | the register's cost (£65 a year, up to £7,000, 24 minutes), sign in with Google at app.plainlab.dev, CSV import of 20 properties, mark registered on 11 Mar 2027 (28-day clock: 21 days left), £20.77 fee estimate, chase list and chaser, day 15 free plan (5 active), paywall, plans not on sale, £29 against Landlord Logbook's £35 per property |
 | Short-let licence reminders | `short-lets.demo.ts` (`short-lets-v2`) | 87.2 s | the licence's cost (up to £2,500 and a one-year ban, Edinburgh's £653 or £1,053), sign in with Google, add a Highland cottage, licence dates, Highland Council's own renewal wording, certificate dates, `.ics` export, day 15 free plan (1 property), paywall, plans not on sale, £9 against YourCompliance's £29.95 for five |
 | CBAM Records | `cbam.demo.ts` (`cbam-v2`) | 84.7 s | the duty (£50,000 in 12 months, checked monthly from 1 January 2027; £500 for not keeping records; over 80% fall below), sign in with Google, 45 free days, upload the imports CSV, the monthly check, record it, saved checks, day 46 paywall, plans not on sale, £19 against Oremly's £149 a month and Dubrink Starter's £1,990 a year |
 
@@ -96,14 +96,19 @@ the shared defaults.
 node demos/stage.mjs -- plaintake check demos/rra-tracker.demo.ts --output demos/out/rra-check --base-url http://localhost:8811 --config demos/rra-tracker.config.json
 
 # 2. Warm take, so every narration clip is synthesised and cached
-node demos/stage.mjs -- plaintake run demos/rra-tracker.demo.ts --output demos/out/rra-warm --base-url http://localhost:8811 --subtitles hard --speech on --voice af_heart --cursor on --camera zoom --config demos/rra-tracker.config.json
+node demos/stage.mjs -- plaintake run demos/rra-tracker.demo.ts --output demos/out/rra-warm --base-url http://localhost:8811 --subtitles hard --speech on --voice af_heart --cursor on --camera off --config demos/rra-tracker.config.json
 plaintake warm demos/out/rra-warm
 
 # 3. Final take (same command, final folder), then check it
-node demos/stage.mjs -- plaintake run demos/rra-tracker.demo.ts --output demos/out/rra-v2 --base-url http://localhost:8811 --subtitles hard --speech on --voice af_heart --cursor on --camera zoom --config demos/rra-tracker.config.json
+node demos/stage.mjs -- plaintake run demos/rra-tracker.demo.ts --output demos/out/rra-v2 --base-url http://localhost:8811 --subtitles hard --speech on --voice af_heart --cursor on --camera off --config demos/rra-tracker.config.json
 plaintake verify demos/out/rra-v2
 node demos/check-pauses.mjs demos/out/rra-v2/output/rra-tracker-v2.mp4
 ```
+
+RRA records with `--camera off`: during its recording the page scrolls inside the top 880px and the bottom
+200px stays empty for the burned-in subtitles, so they never cover a table or form (QA V2). A zoomed camera
+would crop that band away and put the subtitles back over the page. Short-lets and CBAM still use
+`--camera zoom`.
 
 For short-lets, use `short-lets.demo.ts`, `short-lets.config.json` and `demos/out/short-lets-v2`; for CBAM,
 `cbam.demo.ts`, `cbam.config.json` and `demos/out/cbam-v2`. The video is named after the scenario id
@@ -139,7 +144,7 @@ the key is `ics`, not `.ics`. Each mapping below was checked against PlainTake's
 | CSV | `C S V` | Otherwise it isn't spelled out |
 | GOV.UK | `guv dot U K` | |
 | PlainLab | `Plain Lab` | One word comes out unstressed |
-| £5.34 (key `5.34`) | `five pounds thirty four` | Otherwise "five point three four" |
+| £20.77 (key `20.77`) | `twenty pounds seventy seven` | Same pattern as the earlier £5.34 key, which otherwise read "five point three four" |
 | .ics (key `ics`) | `dot I C S` | |
 | EPC, EICR | `E P C`, `E I C R` | |
 | CBAM | `C BAM` | A bare "CBAM" comes out as one syllable, "kbam" |
@@ -154,7 +159,7 @@ the key is `ics`, not `.ics`. Each mapping below was checked against PlainTake's
 | £1,990 | `one thousand, nine hundred and ninety pounds` | Without the comma it was heard as "190 pounds" |
 | 80% (key `80`) | `eighty percent` | The % sign is dropped, like £ |
 | Oremly, Dubrink | `Orrem-lee`, `Doo-brink` | |
-| 15 December 2026, 1 January 2027 | `the fifteenth of December, twenty twenty six`, … | |
+| 11 March 2027, 1 January 2027 | `the eleventh of March, twenty twenty seven`, … | |
 
 **Loch.** Kokoro has no Scottish /x/: every respelling of "Loch" tried came out as "lock". The v2 short-lets cottage is "Glen View Cottage" instead, so the word isn't said at all.
 

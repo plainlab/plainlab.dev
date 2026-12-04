@@ -3,12 +3,23 @@ import { defineDemo } from "@plaintake/scenario";
 
 /**
  * RRA Register Tracker, v2: the problem and its cost, the job end to end, the free plan and the
- * paywall, then the price against that cost. About 85 seconds.
+ * paywall, then the price against that cost. About 90 seconds.
  *
  * Recorded against the local build served by `demos/stage.mjs` (http://localhost:8811), with
  * fresh local D1s, the localhost-only fake Google picker (FAKE_GOOGLE=1) and the localhost-only
  * test dates: day 1 of the trial is 18 Mar 2027, and the `day-15` step moves the app to 1 Apr 2027
  * by POSTing to the stage's `/__demo/day/15`, which restarts wrangler on the same databases.
+ *
+ * Caption band: the subtitles are burned into the bottom of the frame, so during the recording the page
+ * scrolls inside the top 880px of the 1920x1080 viewport (a stylesheet appended to plainlab-ui.css by
+ * `page.route`, this recording only) and the bottom 200px stays an empty white band for them. Nothing the
+ * page shows can sit under a subtitle. That only holds with the camera off: a zoomed crop would move the
+ * subtitles back over the page, so record with `--camera off` (demos/README.md).
+ *
+ * The 28-day clock: 12 Sample Street is marked registered on 11 March 2027, inside the West Midlands
+ * window (15 Dec 2026 to 14 Mar 2027) and a week before day 1, so the page shows the clock running:
+ * "21 days left", due 8 Apr 2027. GOV.UK: the property record must be completed within 28 days
+ * of registering. The fee for that date is GOV.UK's formula: £65 x 117 chargeable days / 366 = £20.77.
  *
  * Pinned clock: nothing on screen shows the real date. The browser clock is fixed to the test day
  * (`page.clock.setFixedTime`), and the one server value that still uses the real clock, the status
@@ -36,6 +47,23 @@ const DAY_1 = "2027-03-18";
 const DAY_15 = "2027-04-01";
 let today = DAY_1;
 const at = (day: string, time: string) => new Date(`${day}T${time}:00Z`);
+// A status change's time comes from the server's real clock; show it on the test day instead.
+const pinDates = (body: string) => body.replace(/"changed_at":"\d{4}-\d\d-\d\d[^"]*"/g, `"changed_at":"${today}T09:41:00.000Z"`);
+// The page scrolls inside the top 880px; the bottom 200px is the subtitles' band (see the header).
+const CAPTION_BAND = `
+/* demos/rra-tracker.demo.ts, recording only: keep the bottom 200px of the frame empty for subtitles. */
+html { height: 100%; overflow: hidden; background: #fff; }
+body { height: calc(100vh - 200px) !important; min-height: 0 !important; overflow-y: auto !important; scrollbar-width: none; border-bottom: 1px solid #e3e8e6; }
+`;
+// GET responses fetched just before a page opens, served once from here so it opens without a loading flash.
+const warm = new Map<string, { status: number; headers: Record<string, string>; body: string }>();
+type Getter = { request: { get(url: string): Promise<{ status(): number; headers(): Record<string, string>; text(): Promise<string> }> } };
+async function warmProperty(page: Getter, id: string) {
+  for (const path of ["/session", "/meta", `/properties/${id}`, "/landlords", `/properties/${id}/history`]) {
+    const r = await page.request.get(`${base}/rra/api${path}`);
+    warm.set(`${base}/rra/api${path}`, { status: r.status(), headers: r.headers(), body: pinDates(await r.text()) });
+  }
+}
 
 export default defineDemo({
   schema: "agent-demo.scenario/v1",
@@ -50,14 +78,14 @@ export default defineDemo({
 
   pronunciations: {
     "app.plainlab.dev": "app dot plain lab dot dev",
-    "15 December 2026": "the fifteenth of December, twenty twenty six",
+    "11 March 2027": "the eleventh of March, twenty twenty seven",
         "GOV.UK": "guv dot U K",
     PlainLab: "Plain Lab",
     RRA: "R R ay",
     CSV: "C S V",
     "5,250": "five thousand two hundred and fifty pounds",
     "7,000": "seven thousand pounds",
-    "5.34": "five pounds thirty four",
+    "20.77": "twenty pounds seventy seven",
     "150": "a hundred and fifty",
     "65": "sixty five pounds",
     "35": "thirty five pounds",
@@ -65,8 +93,6 @@ export default defineDemo({
   },
 
   speech: { speed: 1.2 },
-
-  camera: { maxZoom: 1.2, margin: 0.6, minDwellMs: 1_000 },
 
   // The paywall is a 402 from the add-property API, which Chromium logs as a failed resource.
   allowedConsoleErrors: [
@@ -76,12 +102,21 @@ export default defineDemo({
   async warmup({ page, demo, baseURL }) {
     base = baseURL;
     await page.clock.setFixedTime(at(DAY_1, "09:30"));
-    // A status change's time comes from the server's real clock; show it on the test day instead.
     await page.route("**/rra/api/**", async (route) => {
+      const hit = route.request().method() === "GET" ? warm.get(route.request().url()) : undefined;
+      if (hit) { warm.delete(route.request().url()); return route.fulfill(hit); }
       const response = await route.fetch();
+      // Saving a status reloads the property page: have its data ready first, so the reload doesn't flash.
+      const saved = route.request().method() === "POST" && response.ok() ? /\/properties\/([^/]+)\/status$/.exec(new URL(route.request().url()).pathname) : null;
+      if (saved) await warmProperty(page, saved[1]);
       if (!(response.headers()["content-type"] ?? "").includes("application/json")) return route.fulfill({ response });
-      const body = (await response.text()).replace(/"changed_at":"\d{4}-\d\d-\d\d[^"]*"/g, `"changed_at":"${today}T09:41:00.000Z"`);
-      return route.fulfill({ response, body });
+      return route.fulfill({ response, body: pinDates(await response.text()) });
+    });
+    await page.route("**/assets/plainlab-ui.css*", async (route) => {
+      const response = await route.fetch();
+      // The title slides are laid out for the full frame with their own room for subtitles: leave them alone.
+      if ((route.request().headers()["referer"] ?? "").includes("/__demo/slides/")) return route.fulfill({ response });
+      return route.fulfill({ response, body: (await response.text()) + CAPTION_BAND });
     });
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL });
     await page.goto(`${baseURL}/__demo/slides/rra-problem.html`, { waitUntil: "load" });
@@ -225,6 +260,9 @@ export default defineDemo({
       run: async () => {
         await nav("Properties").click();
         await page.getByText("Showing 20 of 20 properties").waitFor();
+        // Off camera: fetch what the property page asks for, so it opens without a 0.4 s loading flash (saving the status does the same, in the route above).
+        const href = await page.getByRole("link", { name: "12 Sample Street, Birmingham" }).first().getAttribute("href");
+        await warmProperty(page, new URL(href ?? "", base).searchParams.get("id") ?? "");
       },
     });
 
@@ -244,29 +282,31 @@ export default defineDemo({
 
     await demo.step({
       id: "mark-registered",
-      title: "Property registered on 15 December 2026",
-      subtitle: "Mark it registered on 15 December 2026. The 28-day clock starts.",
+      title: "Property registered on 11 March 2027",
+      subtitle: "Registered on 11 March 2027: the 28-day clock shows 21 days left.",
       holdMs: 400,
       target: page.locator("label[for=st-property_registered]"),
       action: "click",
       run: async () => {
         await page.locator("#st-property_registered").check();
-        await page.locator("#reg-on").fill("2026-12-15");
+        await page.locator("#reg-on").fill("2027-03-11");
         await page.locator("#pnum").fill("P-1234-5678");
         await page.locator("#status button[type=submit]").click();
         await page.getByText(/28-day clock started/).first().waitFor();
+        // What the subtitle says must be on screen: the clock running, not overdue.
+        await page.getByText("21 days left").first().waitFor();
       },
     });
 
     await demo.step({
       id: "fee",
       title: "Fee estimate, cited to GOV.UK",
-      subtitle: "The fee estimate is £5.34, with the GOV.UK source.",
+      subtitle: "The fee estimate is £20.77, with the GOV.UK source.",
       holdMs: 400,
       target: page.locator("#fee-out"),
       action: "point",
       run: async () => {
-        await page.locator("#fee-out").filter({ hasText: "£5.34" }).waitFor();
+        await page.locator("#fee-out").filter({ hasText: "£20.77" }).waitFor();
         await page.locator("#fee-out").scrollIntoViewIfNeeded();
       },
     });
