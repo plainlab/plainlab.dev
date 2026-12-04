@@ -230,20 +230,30 @@ export async function handleWebhook(
   }
   const webhookId = request.headers.get("webhook-id")!.slice(0, 200);
   const type = String((payload as { type?: unknown })?.type ?? "").slice(0, 100);
-  const first = await db.prepare("INSERT OR IGNORE INTO billing_events (webhook_id, type, received_at) VALUES (?, ?, ?) RETURNING webhook_id").bind(webhookId, type, now).first();
-  if (!first) return json(202, { ok: true, duplicate: true });
+  // The event is recorded as seen only together with its effect (or once it is known to need none),
+  // so a delivery that fails half-way (a D1 error on the upsert) is applied when Polar retries it,
+  // instead of being acknowledged as a duplicate with the subscription never written.
+  if (await db.prepare("SELECT 1 FROM billing_events WHERE webhook_id = ?").bind(webhookId).first()) return json(202, { ok: true, duplicate: true });
+  const markSeen = db.prepare("INSERT OR IGNORE INTO billing_events (webhook_id, type, received_at) VALUES (?, ?, ?)").bind(webhookId, type, now);
+  const ignore = async (reason: string) => {
+    await markSeen.run();
+    return json(202, { ok: true, ignored: reason });
+  };
 
   const ev = parseSubscriptionEvent(payload);
-  if (!ev) return json(202, { ok: true, ignored: "not a subscription event" });
+  if (!ev) return ignore("not a subscription event");
   // Later events can lack metadata in principle; fall back to the account already linked to this subscription.
   let accountId = ev.app === app.app ? ev.accountId : null;
   if (accountId === null && ev.app === null) {
     const known = await db.prepare("SELECT account_id FROM subscriptions WHERE id = ?").bind(ev.subscriptionId).first<{ account_id: number }>();
     accountId = known?.account_id ?? null;
   }
-  if (accountId === null || !(await accountExists(accountId))) return json(202, { ok: true, ignored: "not for this app" });
+  if (accountId === null || !(await accountExists(accountId))) return ignore("not for this app");
 
-  await db
+  // One batch is one D1 transaction: the subscription and the seen-marker are written together or not at all.
+  // Two concurrent deliveries of the same event both apply the same idempotent upsert.
+  await db.batch([
+    db
     .prepare(
       `INSERT INTO subscriptions (id, account_id, customer_id, product_id, status, current_period_end, cancel_at_period_end, modified_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -252,7 +262,8 @@ export async function handleWebhook(
          modified_at = excluded.modified_at, updated_at = excluded.updated_at
        WHERE excluded.modified_at >= subscriptions.modified_at`,
     )
-    .bind(ev.subscriptionId, accountId, ev.customerId, ev.productId, ev.status, ev.currentPeriodEnd, ev.cancelAtPeriodEnd ? 1 : 0, ev.modifiedAt, now)
-    .run();
+    .bind(ev.subscriptionId, accountId, ev.customerId, ev.productId, ev.status, ev.currentPeriodEnd, ev.cancelAtPeriodEnd ? 1 : 0, ev.modifiedAt, now),
+    markSeen,
+  ]);
   return json(200, { ok: true });
 }

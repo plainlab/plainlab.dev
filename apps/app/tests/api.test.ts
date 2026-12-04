@@ -64,7 +64,7 @@ describe("accounts", () => {
     });
     await signup();
     const taken = await call("/signup", { body: { agency_name: "Other", email: "owner@acme.co.uk", password: "a long password", terms: true } });
-    expect([taken.status, taken.data.errors.email]).toEqual([409, "An account with this email already exists. Sign in instead."]);
+    expect([taken.status, taken.data.error, taken.data.errors.email]).toEqual([409, "signup_refused", "We couldn't create an account with these details. If you already have an account, sign in instead."]);
   });
   it("signs in, reports the session, and signs out", async () => {
     await signup();

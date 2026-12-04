@@ -188,7 +188,12 @@ async function signup(ctx: Ctx): Promise<Response> {
   await pruneAttempts(ctx.db, ctx.now);
   if ((await reserveAttempt(ctx.db, await attemptKey("signup", ctx.ip), SIGNUP_LIMIT, ctx.now)) === null) return fail(429, "rate_limited", {}, { "retry-after": "900" });
 
-  if (await ctx.db.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first()) return fail(409, "email_taken", { errors: { email: TAKEN } });
+  // Same answer whether or not the email already has an account, and the same PBKDF2 time.
+  const refused = () => fail(409, "signup_refused", { errors: { email: SIGNUP_REFUSED } });
+  if (await ctx.db.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first()) {
+    await dummyHash();
+    return refused();
+  }
   const hash = await hashPassword(password);
   const agency = await ctx.db
     .prepare("INSERT INTO agencies (name, created_at, trial_started_on, unsubscribe_token) VALUES (?, ?, ?, ?)")
@@ -202,14 +207,14 @@ async function signup(ctx: Ctx): Promise<Response> {
   } catch (e) {
     // Lost a race with another sign-up for the same email.
     await ctx.db.prepare("DELETE FROM agencies WHERE id = ?").bind(agencyId).run();
-    if (String(e).includes("UNIQUE")) return fail(409, "email_taken", { errors: { email: TAKEN } });
+    if (String(e).includes("UNIQUE")) return refused();
     throw e;
   }
   const { token, csrf } = await createSession(ctx.db, userId, agencyId, ctx.now);
   return json(201, { ok: true, csrf, user: { email }, agency: { name: agencyName, chaser_email: null }, note: PRIVACY_NOTE }, { "set-cookie": sessionCookie(token) });
 }
 
-const TAKEN = "An account with this email already exists. Sign in instead.";
+export const SIGNUP_REFUSED = "We couldn't create an account with these details. If you already have an account, sign in instead.";
 
 async function signin(ctx: Ctx): Promise<Response> {
   const { email, password } = credentials(await readJson(ctx.request));
