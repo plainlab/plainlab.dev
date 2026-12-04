@@ -237,6 +237,20 @@ describe("Polar", () => {
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM subscriptions").get()).toEqual({ n: 0 });
   });
 
+  it("applies a retried event whose first delivery failed half-way (QA F1)", async () => {
+    await signup();
+    // The first delivery's subscription write fails; the event must not be marked as handled.
+    db.raw.exec("CREATE TRIGGER fail_once BEFORE INSERT ON subscriptions BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    expect((await webhook(subscriptionEvent("subscription.created"), "evt_1")).status).toBe(500);
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM billing_events").get()).toEqual({ n: 0 });
+    db.raw.exec("DROP TRIGGER fail_once");
+    // Polar's retry of the same event now applies it, and only then is it recorded.
+    const retry = await webhook(subscriptionEvent("subscription.created"), "evt_1");
+    expect([retry.status, retry.data.duplicate]).toEqual([200, undefined]);
+    expect(db.raw.prepare("SELECT id, status FROM subscriptions").get()).toEqual({ id: "sub_1", status: "active" });
+    expect((await webhook(subscriptionEvent("subscription.created"), "evt_1")).data).toMatchObject({ duplicate: true });
+  });
+
   it("ignores repeats, older events, other apps and unknown accounts", async () => {
     await signup();
     expect((await webhook(subscriptionEvent("subscription.active", { modified: "2027-02-21T00:00:00Z" }))).status).toBe(200);

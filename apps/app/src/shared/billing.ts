@@ -223,7 +223,7 @@ export const MAX_WEBHOOK_BYTES = 1_000_000;
 
 /**
  * Polar's subscription webhooks. The signature is checked against this app's secret before anything
- * is read; a webhook ID seen before is acknowledged and skipped; an event older than the stored
+ * is read; a webhook ID already applied is acknowledged and skipped; an event older than the stored
  * subscription is ignored; events for another PlainLab app (same Polar organisation) are acknowledged
  * and ignored. `accountExists` checks the account in this app's database.
  */
@@ -250,29 +250,36 @@ export async function handleWebhook(
   }
   const webhookId = request.headers.get("webhook-id")!.slice(0, 200);
   const type = String((payload as { type?: unknown })?.type ?? "").slice(0, 100);
-  const first = await db.prepare("INSERT OR IGNORE INTO billing_events (webhook_id, type, received_at) VALUES (?, ?, ?) RETURNING webhook_id").bind(webhookId, type, now).first();
-  if (!first) return json(202, { ok: true, duplicate: true });
+  if (await db.prepare("SELECT 1 FROM billing_events WHERE webhook_id = ?").bind(webhookId).first()) return json(202, { ok: true, duplicate: true });
+  // The event is recorded only together with its effect (one transaction below), so a delivery that
+  // fails half-way leaves no trace and Polar's retry applies it. Two deliveries at once both apply the
+  // same idempotent upsert.
+  const record = db.prepare("INSERT OR IGNORE INTO billing_events (webhook_id, type, received_at) VALUES (?, ?, ?)").bind(webhookId, type, now);
+  const ignore = async (why: string) => {
+    await record.run();
+    return json(202, { ok: true, ignored: why });
+  };
 
   const ev = parseSubscriptionEvent(payload);
-  if (!ev) return json(202, { ok: true, ignored: "not a subscription event" });
+  if (!ev) return ignore("not a subscription event");
   // Later events can lack metadata in principle; fall back to the account already linked to this subscription.
   let accountId = ev.app === app.app ? ev.accountId : null;
   if (accountId === null && ev.app === null) {
     const known = await db.prepare("SELECT account_id FROM subscriptions WHERE id = ?").bind(ev.subscriptionId).first<{ account_id: number }>();
     accountId = known?.account_id ?? null;
   }
-  if (accountId === null || !(await accountExists(accountId))) return json(202, { ok: true, ignored: "not for this app" });
+  if (accountId === null || !(await accountExists(accountId))) return ignore("not for this app");
 
-  await db
-    .prepare(
+  await db.batch([
+    db.prepare(
       `INSERT INTO subscriptions (id, account_id, customer_id, product_id, status, current_period_end, cancel_at_period_end, modified_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET customer_id = excluded.customer_id, product_id = excluded.product_id, status = excluded.status,
          current_period_end = excluded.current_period_end, cancel_at_period_end = excluded.cancel_at_period_end,
          modified_at = excluded.modified_at, updated_at = excluded.updated_at
        WHERE excluded.modified_at >= subscriptions.modified_at`,
-    )
-    .bind(ev.subscriptionId, accountId, ev.customerId, ev.productId, ev.status, ev.currentPeriodEnd, ev.cancelAtPeriodEnd ? 1 : 0, ev.modifiedAt, now)
-    .run();
+    ).bind(ev.subscriptionId, accountId, ev.customerId, ev.productId, ev.status, ev.currentPeriodEnd, ev.cancelAtPeriodEnd ? 1 : 0, ev.modifiedAt, now),
+    record,
+  ]);
   return json(200, { ok: true });
 }
