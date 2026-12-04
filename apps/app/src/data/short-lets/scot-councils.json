@@ -1,0 +1,310 @@
+{
+  "source": {
+    "listUrl": "https://www.mygov.scot/short-term-let-licences/apply",
+    "listPageLastUpdated": "9 Oct 2025",
+    "accessed": "2026-12-04",
+    "description": "mygov.scot 'How to apply for a short-term let licence' lists 32 councils with a link to each council's short-term let page; licensingUrl values are copied from those links."
+  },
+  "councils": [
+    {
+      "name": "Aberdeen City Council",
+      "licensingUrl": "https://www.aberdeencity.gov.uk/Council-Services/housing/short-term-lets",
+      "verified": null
+    },
+    {
+      "name": "Aberdeenshire Council",
+      "licensingUrl": "https://www.aberdeenshire.gov.uk/licensing/licences-and-permits/short-term-let-licensing/",
+      "verified": null
+    },
+    {
+      "name": "Angus Council",
+      "licensingUrl": "https://www.angus.gov.uk/licences_and_permits/short_term_lets",
+      "verified": null
+    },
+    {
+      "name": "Argyll and Bute Council",
+      "licensingUrl": "https://www.argyll-bute.gov.uk/licences/short-term-lets-licence",
+      "verified": {
+        "duration": "Normally valid for 3 years",
+        "renewalHow": "Apply online via 'Apply for or Renew a Short Term Lets Licence'; recommended to submit the renewal 2 months before the existing licence expires.",
+        "continuesWhilePending": "Yes - existing licence continues until a decision is made on the renewal",
+        "feeUrl": "https://www.argyll-bute.gov.uk/licences/short-term-lets-licence",
+        "renewalUrl": "https://argyllandbute-central.oncreate.app/w/webpage/request?service=short_term_lets",
+        "quotes": [
+          {
+            "text": "If you are applying to Renew an existing licence it is recommended you submit your renewal application 2 months prior to the expiry of your existing licence, the existing licence will continue in effect until such time as a decision is made on the renewal application. It is the responsibility of the licence holder to ensure that their licence is renewed prior to its expiry date.",
+            "url": "https://www.argyll-bute.gov.uk/licences/short-term-lets-licence"
+          },
+          {
+            "text": "Licences are normally valid for three years. The fees are set simply to recover all costs occurred by the Council in providing the licensing scheme service.",
+            "url": "https://www.argyll-bute.gov.uk/licences/short-term-lets-licence"
+          },
+          {
+            "text": "Licence Fees for both New Applications and Renewal Applications. Guest capacity (including children under the age of 10): Up to 4: home sharing or home letting 3 year licence £285.30, secondary letting 3 year licence £398.95; 5 to 8: £398.95 / £570.60; 9 to 12: £627.40 / £855.95; 13 to 20: £799.15 / £1,141.30; 21 and over: £1,027.65 / £1,426.60",
+            "url": "https://www.argyll-bute.gov.uk/licences/short-term-lets-licence"
+          }
+        ],
+        "pageModified": "NOT FOUND (no 'last modified' date shown on the page)",
+        "checked": "2026-12-04"
+      }
+    },
+    {
+      "name": "Clackmannanshire Council",
+      "licensingUrl": "https://www.clacks.gov.uk/regulation/licensing/business/shorttermlets/",
+      "verified": null
+    },
+    {
+      "name": "Comhairle nan Eilean Siar",
+      "licensingUrl": "https://www.cne-siar.gov.uk/stl",
+      "verified": null
+    },
+    {
+      "name": "Dumfries and Galloway Council",
+      "licensingUrl": "https://www.dumfriesandgalloway.gov.uk/housing/landlords/property-licensing/short-term-lets",
+      "verified": null
+    },
+    {
+      "name": "Dundee City Council",
+      "licensingUrl": "https://www.dundeecity.gov.uk/service-area/neighbourhood-services/housing-construction-and-community-services/dundee-city-councils-short-term-lets-licensing",
+      "verified": {
+        "duration": "Up to 3 years; all licences expire on 01 February of the appropriate year except where a short licence has been granted",
+        "renewalHow": "Renewal form from the council website; council says it will contact/remind holders before 31 January; renewal applications accepted from 1 November onwards (or up to 3 months before expiry).",
+        "continuesWhilePending": "NOT FOUND in the Dundee policy statement or landing page read",
+        "feeUrl": "https://www.dundeecity.gov.uk/sites/default/files/STL%20Guidance%20and%20Standards%20Notes.pdf",
+        "renewalUrl": "https://my.dundeecity.gov.uk/en/AchieveForms/?form_uri=sandbox-publish://AF-Process-bf2c1c82-9536-4fb8-9cc3-613744d80ddc/AF-Stage-ba7f0c64-f169-4c9e-a7ae-ac523f53b6fe/definition.json&redirectlink=%2Fen&cancelRedirectLink=%2Fen&consentMessage=yes",
+        "quotes": [
+          {
+            "text": "18. A Short-term Let licence is issued for a period of up to 3 years. All licences expire on 01 February of the appropriate year except where a short licence has been granted.",
+            "url": "https://www.dundeecity.gov.uk/sites/default/files/STL%20Guidance%20and%20Standards%20Notes.pdf"
+          },
+          {
+            "text": "You will be contacted and reminded in advance of the 31 January (or renewal date) that your licence is due for renewal. Renewal applications will be accepted from 1 November onwards (or up to 3 months in advance of expiry).",
+            "url": "https://www.dundeecity.gov.uk/sites/default/files/STL%20Guidance%20and%20Standards%20Notes.pdf"
+          },
+          {
+            "text": "4. The fees for an initial application and 3 yearly renewal of the licence are as follows: Guest Capacity (Home Sharing and Home Letting Licence / Secondary Letting Licence): 1 - 2 £310 / £310; 3 - 4 £620 / £620; 5 - 6 £930 / £930; 7 - 8 £1240 / £1240; 9 - 12 £1860 / £1860; 13+ £3100 / £3100. Where a current HMO licence is in place, fees will be discounted by 50%",
+            "url": "https://www.dundeecity.gov.uk/sites/default/files/STL%20Guidance%20and%20Standards%20Notes.pdf"
+          }
+        ],
+        "pageModified": "Publication page for the policy PDF shows 'Publication Date Tuesday, December 9, 2025'; landing page shows no date",
+        "checked": "2026-12-04"
+      }
+    },
+    {
+      "name": "East Ayrshire Council",
+      "licensingUrl": "https://www.east-ayrshire.gov.uk/LawAndLicensing/ApplyForALicence/AccommodationLicences/short-term-lets-licence.aspx",
+      "verified": null
+    },
+    {
+      "name": "East Dunbartonshire Council",
+      "licensingUrl": "https://www.eastdunbarton.gov.uk/services/a-z-of-services/housing-properties/short-term-lets-policy",
+      "verified": null
+    },
+    {
+      "name": "East Lothian Council",
+      "licensingUrl": "https://www.eastlothian.gov.uk/business-and-licensing/licensing/accommodation-licensing/short-term-lets-licensing",
+      "verified": null
+    },
+    {
+      "name": "East Renfrewshire Council",
+      "licensingUrl": "https://www.eastrenfrewshire.gov.uk/article/5176/Short-Term-Lets",
+      "verified": null
+    },
+    {
+      "name": "Edinburgh Council",
+      "licensingUrl": "https://www.edinburgh.gov.uk/licences-permits/licences-permits-applications/10",
+      "verified": {
+        "duration": "Secondary letting: 1 year (new licence 1 year only; renewal 1 or 3 years). Home letting, home sharing, home letting and home sharing: 3 years.",
+        "renewalHow": "Renewal process is the same as for a new application (application form, supporting documents incl. floor plans and fire safety checklist, uploaded with payment via the civic and miscellaneous licensing submission form). Application must be made before the licence expires.",
+        "continuesWhilePending": "Yes, if the renewal application is made before the expiry date (policy para 4.45). Late applications: accepted up to 28 days after expiry only on 'good cause'.",
+        "feeUrl": "https://www.edinburgh.gov.uk/licences-permits/short-term-let-licence-application-fees-202324",
+        "renewalUrl": "http://www.edinburgh.gov.uk/directory-record/1542802/short-term-lets",
+        "quotes": [
+          {
+            "text": "Where appropriate, the Council will grant a STL licence for the following time periods: a. Secondary Letting – 1 year b. Home Letting – 3 years c. Home Sharing – 3 Years d. Home Letting and Home Sharing – 3 Years",
+            "url": "https://www.edinburgh.gov.uk/downloads/file/33305/short-term-let-guidance-notes",
+            "note": "Guidance notes PDF, dated 30 June 2025"
+          },
+          {
+            "text": "A renewal application must be made before any existing licence expires, otherwise the property will become unlicensed and cannot be used to provide short term lets.",
+            "url": "https://www.edinburgh.gov.uk/downloads/file/33305/short-term-let-guidance-notes"
+          },
+          {
+            "text": "Secondary Letting – New licence 1 year only • Renewal 1 or 3 year; Home Letting – 3 years; Home Sharing – 3 Years; Home Letting and Home Sharing – 3 Years.",
+            "url": "https://www.edinburgh.gov.uk/downloads/file/32060/short-term-lets-policy",
+            "note": "Short Term Lets Licensing Policy, para 4.1"
+          },
+          {
+            "text": "4.45 Under the 1982 Act, if an application for a STL licence renewal has been made to the Council before the expiry date of the current licence, the licence will continue in effect until a final decision has been made by the Council on the renewal application.",
+            "url": "https://www.edinburgh.gov.uk/downloads/file/32060/short-term-lets-policy"
+          },
+          {
+            "text": "4.46 The process for applying for a renewal of a STL licence is the same as when applying for a new STL licence, as set out above.",
+            "url": "https://www.edinburgh.gov.uk/downloads/file/32060/short-term-lets-policy"
+          },
+          {
+            "text": "The Act provides that an application made up to 28 days after the expiry date (a ‘late application’) may be accepted as if it had been made in time if the Council is satisfied that good cause has been shown for the late submission.",
+            "url": "https://www.edinburgh.gov.uk/downloads/file/24668/policy-on-late-applications"
+          },
+          {
+            "text": "Fees payable in 2026 to 2027 ... Renewal (3 years): Home sharing £120; Home letting £360 per occupant; Home sharing and home letting £360 per occupant. Secondary letting (new and renewal, 1 year): 1 to 3 occupancy £653; 4 to 5 occupancy £1,089; 6 to 10 occupancy £2,481; 11 to 15 occupancy £3,872; 16 to 20 occupancy £5,264; 21 and over occupancy £5,869. Secondary letting (renewal, 3 years): 1 to 3 occupancy £1053; 4 to 5 occupancy £1,489; 6 to 10 occupancy £2,881; 11 to 15 occupancy £4,272; 16 to 20 occupancy £5,664; 21 and over occupancy £6,869",
+            "url": "https://www.edinburgh.gov.uk/licences-permits/short-term-let-licence-application-fees-202324"
+          }
+        ],
+        "pageModified": "No visible 'last modified' on the HTML pages. Guidance notes PDF printed date 30 June 2025 (HTTP Last-Modified 4 Jul 2025); policy PDF HTTP Last-Modified 30 May 2025. Fee page HTML meta dcterms:modified says 2023-09-01 but its text says 'Fees payable in 2026 to 2027', so that meta is unreliable.",
+        "checked": "2026-12-04"
+      }
+    },
+    {
+      "name": "Falkirk Council",
+      "licensingUrl": "https://www.falkirk.gov.uk/businesses-premises-venues-licenses/short-term-lets",
+      "verified": null
+    },
+    {
+      "name": "Fife Council",
+      "licensingUrl": "https://www.fife.gov.uk/housing/private-rented-sector/short-term-lets",
+      "verified": {
+        "duration": "Usually granted for up to 3 years (first full and renewed full licence)",
+        "renewalHow": "Submit an online application to renew the current licence before it expires; if applying after the expiry date you must stop operating until the new licence is granted.",
+        "continuesWhilePending": "NOT FOUND on the Fife pages read (types, cost, applying, next-steps). Page says only that you must apply before expiry 'to continue operating'.",
+        "feeUrl": "https://www.fife.gov.uk/housing/private-rented-sector/short-term-lets/cost",
+        "renewalUrl": "https://www.fife.gov.uk/services/form-pages/apply-for-a-short-term-let-licence",
+        "quotes": [
+          {
+            "text": "Renewed full licence: This licence is usually granted for up to 3 years. You need to apply for a renewal before your previous licence expires to continue operating lawfully.",
+            "url": "https://www.fife.gov.uk/housing/private-rented-sector/short-term-lets/different-types-of-licence",
+            "note": "Last updated: 11 Jun 2026"
+          },
+          {
+            "text": "You must apply to renew your current application before the licence expires to continue operating. If you apply after the expiry date, you must stop operating until the new licence is granted.",
+            "url": "https://www.fife.gov.uk/housing/private-rented-sector/short-term-lets/applying",
+            "note": "Last updated: 27 Oct 2026"
+          },
+          {
+            "text": "Fees by occupancy, 'First Full and Renewal' column: 1-2 £310; 3-4 £372; 5-6 £434; 7-8 £496; 9-10 £558; 11-12 £620; 13-14 £681; 15-16 £743; 17-18 £805; 19-20 £867. If you have an occupancy of more than 20, you need to pay £62 for every 1-2 additional guests.",
+            "url": "https://www.fife.gov.uk/housing/private-rented-sector/short-term-lets/cost",
+            "note": "Last updated: 13 Aug 2026"
+          }
+        ],
+        "pageModified": "11 Jun 2026 (types page); 27 Oct 2026 (applying page); 13 Aug 2026 (cost page) - each shown as 'Last updated' on the page",
+        "checked": "2026-12-04"
+      }
+    },
+    {
+      "name": "Glasgow City Council",
+      "licensingUrl": "https://www.glasgow.gov.uk/stl",
+      "verified": null,
+      "note": "NOT VERIFIED: council site returned HTTP 403 to automated access on 2026-12-04 (https://www.glasgow.gov.uk/stl). An Internet Archive copy dated 26 Aug 2025 exists but was not used (not the live council page)."
+    },
+    {
+      "name": "Highland Council",
+      "licensingUrl": "https://www.highland.gov.uk/shorttermlets",
+      "verified": {
+        "duration": "Normally 3 years from date of issue",
+        "renewalHow": "Renew online: select \"Renewal of full licence\" on the 'Application Details' tab of the online form; processed the same way as the original application. Licence holder must check own expiry date.",
+        "continuesWhilePending": "Yes, if the renewal application is submitted before the expiry date",
+        "feeUrl": "https://www.highland.gov.uk/short-term-lets/apply-short-term-let-licence/6",
+        "renewalUrl": "http://self.highland.gov.uk/service/Short_term_lets",
+        "quotes": [
+          {
+            "text": "A full short term let licence is normally granted for a period of 3 years from the date of issue, following which an application must be made to renew the licence.",
+            "url": "https://www.highland.gov.uk/short-term-lets/apply-short-term-let-licence/9"
+          },
+          {
+            "text": "If you wish to apply for the renewal of your licence, you can now do so online. Select the option “Renewal of full licence” on the 'Application Details' tab of the form.",
+            "url": "https://www.highland.gov.uk/short-term-lets/apply-short-term-let-licence/9"
+          },
+          {
+            "text": "As long as you submit a renewal application before your licence expiry date, your previous short term let licence will remain in effect while the renewal application is being determined, and you can continue to operate. For the avoidance of any doubt, you, therefore, do not need to submit your renewal application months in advance.",
+            "url": "https://www.highland.gov.uk/short-term-lets/apply-short-term-let-licence/9"
+          },
+          {
+            "text": "If you do not apply to renew your licence before the expiry date, it will be unlawful for you to continue to operate the premises as a short term let, such as accept guests and bookings, after the expiry date.",
+            "url": "https://www.highland.gov.uk/short-term-lets/apply-short-term-let-licence/9"
+          },
+          {
+            "text": "These are the fees for applying for or renewing a short-term let licence in Highland. Fees are based on the number of guests (excluding children under 2) and the type of let. Home sharing or home letting: 1 to 2 guests £320; 3 to 6 guests £390; 7 to 9 guests £460; 10 or more guests £530. Secondary letting: 1 to 2 guests £400; 3 to 6 guests £470; 7 to 9 guests £540; 10 or more guests £610.",
+            "url": "https://www.highland.gov.uk/short-term-lets/apply-short-term-let-licence/6"
+          }
+        ],
+        "pageModified": "11 August 2026 (/9, renewal page); 14 August 2025 (/6, fees page) - both shown as 'Page last modified' on the pages",
+        "checked": "2026-12-04"
+      }
+    },
+    {
+      "name": "Inverclyde Council",
+      "licensingUrl": "https://www.inverclyde.gov.uk/law-and-licensing/licensing/taxi-and-civic-licensing/civic-licensing/short-term-lets",
+      "verified": null
+    },
+    {
+      "name": "Midlothian Council",
+      "licensingUrl": "https://www.midlothian.gov.uk/info/200269/licences_and_permits/742/short-term_let_licence",
+      "verified": null
+    },
+    {
+      "name": "Moray Council",
+      "licensingUrl": "https://www.moray.gov.uk/law-and-licensing/licences-permits-and-permissions/property-licences/short-term-lets-licence/",
+      "verified": null
+    },
+    {
+      "name": "North Ayrshire Council",
+      "licensingUrl": "https://www.north-ayrshire.gov.uk/business-licensing/licensing/accommodation-licences",
+      "verified": null
+    },
+    {
+      "name": "North Lanarkshire Council",
+      "licensingUrl": "https://www.northlanarkshire.gov.uk/housing/private-housing/short-term-lets-2022",
+      "verified": null
+    },
+    {
+      "name": "Orkney Islands Council",
+      "licensingUrl": "https://www.orkney.gov.uk/business-and-licensing/licensing-information-and-applications/short-term-lets-licensing",
+      "verified": null
+    },
+    {
+      "name": "Perth and Kinross Council",
+      "licensingUrl": "https://www.pkc.gov.uk/article/22511/Short-term-lets-licensing-scheme",
+      "verified": null
+    },
+    {
+      "name": "Renfrewshire Council",
+      "licensingUrl": "https://www.renfrewshire.gov.uk/article/12823/Short-term-let-licence-for-residential-accommodation",
+      "verified": null
+    },
+    {
+      "name": "Scottish Borders Council",
+      "licensingUrl": "https://www.scotborders.gov.uk/licensing/short-term-lets",
+      "verified": null
+    },
+    {
+      "name": "Shetland Islands Council",
+      "licensingUrl": "https://www.shetland.gov.uk/directory-record/8352/short-term-let-licensing",
+      "verified": null
+    },
+    {
+      "name": "South Ayrshire Council",
+      "licensingUrl": "https://www.south-ayrshire.gov.uk/article/40559/Short-term-let",
+      "verified": null
+    },
+    {
+      "name": "South Lanarkshire Council",
+      "licensingUrl": "https://www.southlanarkshire.gov.uk/business-licences-1/short-term-lets-scotland-%E2%80%93-licensing-scheme",
+      "verified": null
+    },
+    {
+      "name": "Stirling Council",
+      "licensingUrl": "https://www.stirling.gov.uk/business-and-licences/licensing/short-term-let-licensing/",
+      "verified": null
+    },
+    {
+      "name": "West Dunbartonshire Council",
+      "licensingUrl": "https://www.west-dunbarton.gov.uk/business/licences-permits-and-permissions/short-term-lets",
+      "verified": null
+    },
+    {
+      "name": "West Lothian Council",
+      "licensingUrl": "https://westlothian.gov.uk/article/75805/Short-Term-Lets",
+      "verified": null
+    }
+  ]
+}

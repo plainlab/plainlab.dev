@@ -12,6 +12,12 @@ database_name = "rra_app"
 database_id = "00000000-0000-0000-0000-000000000000" # placeholder: replace after `wrangler d1 create rra_app`
 migrations_dir = "migrations/rra"
 
+[[d1_databases]]
+binding = "SHORTLETS_DB"
+database_name = "shortlets_app"
+database_id = "00000000-0000-0000-0000-000000000001" # placeholder: replace after `wrangler d1 create shortlets_app`
+migrations_dir = "migrations/short-lets"
+
 [vars]
 # Extra origins allowed to call the API with state-changing requests (the request's own origin is
 # always allowed, so local dev on http://localhost:8789 works).

@@ -1,0 +1,14 @@
+{
+  "about": "England short-term let register changelog. One entry per change GOV.UK makes, newest first. Each entry quotes GOV.UK word for word. After editing, run: npm run app:shortlets:seed",
+  "updates": [
+    {
+      "noted_on": "2026-12-04",
+      "said": "GOV.UK says the national registration scheme is expected to begin in March 2027.",
+      "quote": "The UK government is introducing a mandatory national registration scheme for short‑term lets in England. It is expected to begin in March 2027.",
+      "url": "https://www.gov.uk/guidance/letting-out-a-self-catering-holiday-home-in-england-rules-and-regulations",
+      "page_title": "Letting out a self-catering holiday home in England: rules and regulations",
+      "page_updated": "2026-10-02",
+      "checked_on": "2026-12-04"
+    }
+  ]
+}
