@@ -385,7 +385,7 @@
   }
   function feeCalc(def) {
     return '<p class="small">Estimate, from GOV.UK\'s formula: £65 a year per property, pro-rated, ignoring days before 15 Nov 2027. ' + R.srcLink("A", "the fee and pro-rating") + "</p>" +
-      '<form id="fee-form" class="fee-form" novalidate><div class="field" data-field="fee-date"><label for="fee-date">If registered on</label><input id="fee-date" name="fee-date" type="date" value="' + esc(def) + '" min="' + MIN_FEE_DATE + '"></div>' +
+      '<form id="fee-form" class="fee-form" novalidate><div class="field" data-field="fee-date"><label for="fee-date">If registered on</label><input id="fee-date" name="fee-date" type="date" autocomplete="off" value="' + esc(def) + '" min="' + MIN_FEE_DATE + '"></div>' +
       '<p id="fee-out" class="fee-out" role="status" aria-live="polite"></p></form><p class="small">GOV.UK sets the fee. The landlord pays it. Check the amount on GOV.UK.</p>';
   }
   function wireFee(propertyId) {

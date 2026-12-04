@@ -38,7 +38,7 @@
     <form class="form" id="code-form" novalidate>
       <div class="field">
         <label for="code-input">Commodity code</label>
-        <input type="text" id="code-input" inputmode="numeric" autocomplete="off" maxlength="16" aria-describedby="code-hint">
+        <input type="text" id="code-input" name="code" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="16" aria-describedby="code-hint">
         <p class="hint" id="code-hint">4 to 10 digits, like 7318 or 7318 15 90. Spaces and dots are fine.</p>
       </div>
       <button type="submit" class="btn">Check code</button>
@@ -92,7 +92,7 @@
       </details>
       <div class="field">
         <label for="csv-file">CSV file</label>
-        <input type="file" id="csv-file" accept=".csv,text/csv" aria-describedby="csv-file-hint">
+        <input type="file" id="csv-file" name="csv" accept=".csv,text/csv" aria-describedby="csv-file-hint">
         <p class="hint" id="csv-file-hint">Up to 1 MB or 2,000 rows. The file is read in your browser and isn't uploaded.</p>
       </div>
       <div id="csv-result" role="status" aria-live="polite" tabindex="-1"></div>
@@ -105,12 +105,12 @@
       <div class="grid-form">
         <div class="field">
           <label for="f-date">Tax-point date</label>
-          <input type="date" id="f-date" name="date" required aria-describedby="f-date-hint">
+          <input type="date" id="f-date" name="date" autocomplete="off" required aria-describedby="f-date-hint">
           <p class="hint" id="f-date-hint">The tax-point date HMRC asks you to record.</p>
         </div>
         <div class="field">
           <label for="f-code">Commodity code</label>
-          <input type="text" id="f-code" name="code" inputmode="numeric" autocomplete="off" maxlength="16" required aria-describedby="f-code-hint">
+          <input type="text" id="f-code" name="code" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="16" required aria-describedby="f-code-hint">
           <p class="hint" id="f-code-hint">8 to 10 digits, like 7318 15 90.</p>
         </div>
         <div class="field wide">
@@ -162,7 +162,7 @@
     <h2 id="result-title">Your result</h2>
     <div class="field asof">
       <label for="asof">Check as of</label>
-      <input type="date" id="asof" aria-describedby="asof-hint">
+      <input type="date" id="asof" name="asof" autocomplete="off" aria-describedby="asof-hint">
       <p class="hint" id="asof-hint">Today, unless you change it. HMRC says to check on the first day of each month.</p>
     </div>
     <div id="result-card" class="result-card" role="region" aria-labelledby="result-title" aria-live="polite"></div>
@@ -175,12 +175,12 @@
         <form id="fwd-form" novalidate>
           <div class="field">
             <label for="fwd-amount">Expected CBAM goods imports in the next 30 days (£)</label>
-            <input type="text" id="fwd-amount" inputmode="decimal" autocomplete="off" aria-describedby="fwd-amount-hint">
+            <input type="text" id="fwd-amount" name="fwd-amount" inputmode="decimal" autocomplete="off" aria-describedby="fwd-amount-hint">
             <p class="hint" id="fwd-amount-hint">The value you enter, like 60000.</p>
           </div>
           <div class="field">
             <label for="fwd-from">The 30 days start on</label>
-            <input type="date" id="fwd-from">
+            <input type="date" id="fwd-from" name="fwd-from" autocomplete="off">
           </div>
           <button type="submit" class="btn">Test the next 30 days</button>
         </form>

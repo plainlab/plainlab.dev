@@ -91,7 +91,7 @@ function waitlistHtml(o) {
     ? `
       <div class="field">
         <label for="wl-detail">${esc(o.detail)} <span class="opt">(optional)</span></label>
-        <input type="text" id="wl-detail" name="detail" maxlength="200">
+        <input type="text" id="wl-detail" name="detail" maxlength="200" autocomplete="off">
       </div>`
     : "";
   return `<section class="band${o.plain ? "" : " band-alt"}" id="waitlist" aria-labelledby="waitlist-title">
@@ -170,6 +170,7 @@ function layout(meta, body, route) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
 <title>${esc(meta.title)}</title>
 <meta name="description" content="${esc(meta.description)}">
 ${meta.noindex ? '<meta name="robots" content="noindex">\n' : ""}<link rel="canonical" href="${url}">
@@ -190,7 +191,7 @@ ${(meta.scripts ?? []).map((f) => `<script type="module" src="/assets/${f}?v=${a
 <a class="skip" href="#main">Skip to main content</a>
 <header class="top">
   <div class="wrap">
-    <a class="logo" href="/"><img class="logo-mark" src="/favicon.svg" width="24" height="24" alt=""><span class="wordmark">Plain<span class="wordmark-lab">Lab</span></span></a>
+    <a class="logo" href="/"><img class="logo-mark" src="/favicon.svg" width="24" height="24" alt=""><span class="wordmark" translate="no">Plain<span class="wordmark-lab">Lab</span></span></a>
     <nav class="nav" aria-label="Main"><ul>${nav}</ul></nav>
   </div>
 </header>
@@ -199,7 +200,7 @@ ${body.trim()}
 </main>
 <footer class="foot">
   <div class="wrap">
-    <p><span class="wordmark">Plain<span class="wordmark-lab">Lab</span></span> is an independent studio building small, focused software tools.</p>
+    <p><span class="wordmark" translate="no">Plain<span class="wordmark-lab">Lab</span></span> is an independent studio building small, focused software tools.</p>
     <ul>
       ${FOOTER.map(([href, label]) => `<li><a href="${href}">${label}</a></li>`).join("\n      ")}
     </ul>

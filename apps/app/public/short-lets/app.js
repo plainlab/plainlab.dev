@@ -320,7 +320,7 @@
         // England: optional free text
         '<div class="field" id="council-en-wrap"' + (en ? "" : " hidden") + '><label for="council-en">Council <span class="opt">(optional)</span></label>' +
         '<input id="council-en" name="council" type="text" autocomplete="off" maxlength="100"' + (en ? "" : " disabled") + ' value="' + esc(en ? v.council : "") + '"' + ariaFor(en ? errors : null, "council", "council-en-hint") + '><p class="hint" id="council-en-hint">Type the name of your local council.</p>' + (en ? fieldErr(errors, "council") : "") + "</div>" +
-        '<div class="field"><label for="max_guests">Most guests at one time</label><input id="max_guests" name="max_guests" class="short" type="number" min="1" max="99" step="1" inputmode="numeric" value="' + esc(v.max_guests) + '"' + ariaFor(errors, "max_guests", "guests-hint") + '><p class="hint" id="guests-hint">The number on your listing or licence.</p>' + fieldErr(errors, "max_guests") + "</div>" +
+        '<div class="field"><label for="max_guests">Most guests at one time</label><input id="max_guests" name="max_guests" class="short" type="number" min="1" max="99" step="1" inputmode="numeric" autocomplete="off" value="' + esc(v.max_guests) + '"' + ariaFor(errors, "max_guests", "guests-hint") + '><p class="hint" id="guests-hint">The number on your listing or licence.</p>' + fieldErr(errors, "max_guests") + "</div>" +
         '<fieldset id="lt-set"' + (sc ? "" : " hidden") + (errors.let_type ? ' aria-invalid="true"' : "") + ' aria-describedby="lt-hint' + (errors.let_type ? " let_type-err" : "") + '"><legend>Type of short-term let</legend><p class="hint" id="lt-hint">As shown on your licence. ' + ext(LET_TYPES_GUIDE, "What do these mean? (Scottish Government)") + "</p>" +
         Object.keys(meta.let_types).map(function (k) { return radio("let_type", "lt-" + k, k, esc(meta.let_types[k]), v.let_type === k, !sc); }).join("") + fieldErr(errors, "let_type") + "</fieldset>" +
         (editing && p.nation === "scotland" ? '<p class="notice notice-warn" id="move-warn" hidden>Moving this property to England removes its Scottish licence details. Certificate dates stay.</p>' : "") +
@@ -440,9 +440,9 @@
         return radio("status", "s-" + k, k, esc(statuses[k]), s === k);
       }).join("") + fieldErr(errors, "status") + "</fieldset>" +
       '<div class="field" id="f-number"' + (ex ? " hidden" : "") + '><label for="licence_number">Licence number</label><input id="licence_number" name="licence_number" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="60" value="' + esc(L.licence_number) + '"' + ariaFor(errors, "licence_number", "number-hint") + '><p class="hint" id="number-hint">Copy it exactly as printed on your licence.</p>' + fieldErr(errors, "licence_number") + "</div>" +
-      '<div class="field" id="f-submitted"' + (s === "renewal" ? "" : " hidden") + '><label for="renewal_submitted_on">Date you submitted the renewal</label><input id="renewal_submitted_on" name="renewal_submitted_on" type="date" value="' + esc(L.renewal_submitted_on) + '"' + ariaFor(errors, "renewal_submitted_on") + ">" + fieldErr(errors, "renewal_submitted_on") + "</div>" +
-      '<div class="field"><label for="issue_date">Issue date <span class="opt">(optional)</span></label><input id="issue_date" name="issue_date" type="date" value="' + esc(L.issue_date) + '"' + ariaFor(errors, "issue_date") + ">" + fieldErr(errors, "issue_date") + "</div>" +
-      '<div class="field" id="f-expiry"' + (ex ? " hidden" : "") + '><label for="expiry_date">Expiry date</label><input id="expiry_date" name="expiry_date" type="date" value="' + esc(L.expiry_date) + '"' + ariaFor(errors, "expiry_date", "expiry-hint") + '><p class="hint" id="expiry-hint">Type the date printed on your licence. PlainLab never works it out for you.</p>' + fieldErr(errors, "expiry_date") + "</div>" +
+      '<div class="field" id="f-submitted"' + (s === "renewal" ? "" : " hidden") + '><label for="renewal_submitted_on">Date you submitted the renewal</label><input id="renewal_submitted_on" name="renewal_submitted_on" type="date" autocomplete="off" value="' + esc(L.renewal_submitted_on) + '"' + ariaFor(errors, "renewal_submitted_on") + ">" + fieldErr(errors, "renewal_submitted_on") + "</div>" +
+      '<div class="field"><label for="issue_date">Issue date <span class="opt">(optional)</span></label><input id="issue_date" name="issue_date" type="date" autocomplete="off" value="' + esc(L.issue_date) + '"' + ariaFor(errors, "issue_date") + ">" + fieldErr(errors, "issue_date") + "</div>" +
+      '<div class="field" id="f-expiry"' + (ex ? " hidden" : "") + '><label for="expiry_date">Expiry date</label><input id="expiry_date" name="expiry_date" type="date" autocomplete="off" value="' + esc(L.expiry_date) + '"' + ariaFor(errors, "expiry_date", "expiry-hint") + '><p class="hint" id="expiry-hint">Type the date printed on your licence. PlainLab never works it out for you.</p>' + fieldErr(errors, "expiry_date") + "</div>" +
       '<div class="actions"><button class="btn" type="submit">Save licence</button><button class="btn btn-line" type="button" data-action="cancellicence">Cancel</button></div></form></section>';
   }
   function setLicenceStatus(s) {
@@ -513,7 +513,7 @@
     var ids = { date: "cd-" + c.kind, note: "cn-" + c.kind };
     var form = editing
       ? '<form data-cert="' + c.kind + '" data-id="' + p.id + '" novalidate>' + errSummary(errors, ids) +
-        '<div class="field"><label for="cd-' + c.kind + '">Expiry or next-due date</label><input id="cd-' + c.kind + '" name="date" type="date" value="' + esc(vals.date) + '"' + ariaFor(errors, "date") + ">" + fieldErr(errors, "date") + "</div>" +
+        '<div class="field"><label for="cd-' + c.kind + '">Expiry or next-due date</label><input id="cd-' + c.kind + '" name="date" type="date" autocomplete="off" value="' + esc(vals.date) + '"' + ariaFor(errors, "date") + ">" + fieldErr(errors, "date") + "</div>" +
         '<div class="field"><label for="cn-' + c.kind + '">Note <span class="opt">(optional, up to 140 characters)</span></label><input id="cn-' + c.kind + '" name="note" type="text" autocomplete="off" maxlength="140" value="' + esc(vals.note) + '"' + ariaFor(errors, "note") + ">" + fieldErr(errors, "note") + "</div>" +
         '<div class="actions"><button class="btn" type="submit">Save</button><button class="btn btn-line" type="button" data-action="cancelcert">Cancel</button>' +
         (c.date ? '<button class="btn btn-danger" type="button" data-action="removecert" data-k="' + c.kind + '" data-id="' + p.id + '">Remove date</button>' : "") + "</div></form>"
@@ -795,6 +795,7 @@
     } else if (a === "cancellicence") {
       state.editLicence = false; render({ keep: true, focus: "lic-h" });
     } else if (a === "removelicence") {
+      if (!window.confirm("Remove this property's licence details? Its licence reminders stop. This can't be undone.")) return;
       var rid = route().id;
       api("DELETE", "/properties/" + rid + "/licence").then(function (d) {
         state.flash = d.ok ? { text: "Licence details removed." } : { text: "We couldn't remove the licence details. Try again.", bad: true };
@@ -805,6 +806,7 @@
     } else if (a === "cancelcert") {
       var k = state.editCert; state.editCert = null; render({ keep: true, focus: "ec-" + k });
     } else if (a === "removecert") {
+      if (!window.confirm("Remove this date? Its reminders stop. This can't be undone.")) return;
       var kind = b.getAttribute("data-k");
       api("DELETE", "/properties/" + b.getAttribute("data-id") + "/certificates/" + kind).then(function (d) {
         state.editCert = null;

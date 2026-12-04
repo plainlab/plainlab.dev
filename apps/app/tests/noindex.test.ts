@@ -36,7 +36,7 @@ describe("sign-in page and launcher at app.plainlab.dev/", () => {
     expect(html).toMatch(/<input class="code-input" id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="\[0-9\]\{6\}" maxlength="6"/);
     expect(html).not.toMatch(/type="password"/);
     expect(html).toContain('<a class="back" href="https://plainlab.dev/">');
-    expect(html).toContain('<span class="wordmark">Plain<span class="lab">Lab</span></span>');
+    expect(html).toContain('<span class="wordmark" translate="no">Plain<span class="lab">Lab</span></span>');
     expect(html).toContain('<meta name="robots" content="noindex">');
     expect(html).toContain('<script src="/assets/launcher.js" defer></script>');
     expect(html).not.toMatch(/<!--@|<script>|\sstyle=|\son[a-z]+=/);

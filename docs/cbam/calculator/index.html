@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
 <title>UK CBAM £50,000 threshold calculator: free monthly check | PlainLab</title>
 <meta name="description" content="Free calculator for the UK CBAM £50,000 registration threshold. Add your CBAM goods imports and see your rolling 12-month total, in your browser, with no login.">
 <link rel="canonical" href="https://plainlab.dev/cbam/calculator/">
@@ -25,7 +26,7 @@
 <a class="skip" href="#main">Skip to main content</a>
 <header class="top">
   <div class="wrap">
-    <a class="logo" href="/"><img class="logo-mark" src="/favicon.svg" width="24" height="24" alt=""><span class="wordmark">Plain<span class="wordmark-lab">Lab</span></span></a>
+    <a class="logo" href="/"><img class="logo-mark" src="/favicon.svg" width="24" height="24" alt=""><span class="wordmark" translate="no">Plain<span class="wordmark-lab">Lab</span></span></a>
     <nav class="nav" aria-label="Main"><ul><li><a href="/#products">Products</a></li><li><a href="/#experiments" aria-current="true">Experiments</a></li><li><a href="https://app.plainlab.dev/" class="nav-signin">Sign in</a></li></ul></nav>
   </div>
 </header>
@@ -63,7 +64,7 @@
     <form class="form" id="code-form" novalidate>
       <div class="field">
         <label for="code-input">Commodity code</label>
-        <input type="text" id="code-input" inputmode="numeric" autocomplete="off" maxlength="16" aria-describedby="code-hint">
+        <input type="text" id="code-input" name="code" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="16" aria-describedby="code-hint">
         <p class="hint" id="code-hint">4 to 10 digits, like 7318 or 7318 15 90. Spaces and dots are fine.</p>
       </div>
       <button type="submit" class="btn">Check code</button>
@@ -117,7 +118,7 @@
       </details>
       <div class="field">
         <label for="csv-file">CSV file</label>
-        <input type="file" id="csv-file" accept=".csv,text/csv" aria-describedby="csv-file-hint">
+        <input type="file" id="csv-file" name="csv" accept=".csv,text/csv" aria-describedby="csv-file-hint">
         <p class="hint" id="csv-file-hint">Up to 1 MB or 2,000 rows. The file is read in your browser and isn't uploaded.</p>
       </div>
       <div id="csv-result" role="status" aria-live="polite" tabindex="-1"></div>
@@ -130,12 +131,12 @@
       <div class="grid-form">
         <div class="field">
           <label for="f-date">Tax-point date</label>
-          <input type="date" id="f-date" name="date" required aria-describedby="f-date-hint">
+          <input type="date" id="f-date" name="date" autocomplete="off" required aria-describedby="f-date-hint">
           <p class="hint" id="f-date-hint">The tax-point date HMRC asks you to record.</p>
         </div>
         <div class="field">
           <label for="f-code">Commodity code</label>
-          <input type="text" id="f-code" name="code" inputmode="numeric" autocomplete="off" maxlength="16" required aria-describedby="f-code-hint">
+          <input type="text" id="f-code" name="code" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="16" required aria-describedby="f-code-hint">
           <p class="hint" id="f-code-hint">8 to 10 digits, like 7318 15 90.</p>
         </div>
         <div class="field wide">
@@ -187,7 +188,7 @@
     <h2 id="result-title">Your result</h2>
     <div class="field asof">
       <label for="asof">Check as of</label>
-      <input type="date" id="asof" aria-describedby="asof-hint">
+      <input type="date" id="asof" name="asof" autocomplete="off" aria-describedby="asof-hint">
       <p class="hint" id="asof-hint">Today, unless you change it. HMRC says to check on the first day of each month.</p>
     </div>
     <div id="result-card" class="result-card" role="region" aria-labelledby="result-title" aria-live="polite"></div>
@@ -200,12 +201,12 @@
         <form id="fwd-form" novalidate>
           <div class="field">
             <label for="fwd-amount">Expected CBAM goods imports in the next 30 days (£)</label>
-            <input type="text" id="fwd-amount" inputmode="decimal" autocomplete="off" aria-describedby="fwd-amount-hint">
+            <input type="text" id="fwd-amount" name="fwd-amount" inputmode="decimal" autocomplete="off" aria-describedby="fwd-amount-hint">
             <p class="hint" id="fwd-amount-hint">The value you enter, like 60000.</p>
           </div>
           <div class="field">
             <label for="fwd-from">The 30 days start on</label>
-            <input type="date" id="fwd-from">
+            <input type="date" id="fwd-from" name="fwd-from" autocomplete="off">
           </div>
           <button type="submit" class="btn">Test the next 30 days</button>
         </form>
@@ -308,7 +309,7 @@
 </main>
 <footer class="foot">
   <div class="wrap">
-    <p><span class="wordmark">Plain<span class="wordmark-lab">Lab</span></span> is an independent studio building small, focused software tools.</p>
+    <p><span class="wordmark" translate="no">Plain<span class="wordmark-lab">Lab</span></span> is an independent studio building small, focused software tools.</p>
     <ul>
       <li><a href="/#products">Products</a></li>
       <li><a href="/#experiments">Experiments</a></li>

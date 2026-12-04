@@ -5,7 +5,7 @@
 
 body { min-height: 100vh; display: flex; flex-direction: column; }
 main { flex: 1 0 auto; }
-main:focus, h1[tabindex="-1"]:focus { outline: none; }
+main:focus:not(:focus-visible), h1[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
 .measure { max-width: var(--measure); }
 
 /* App bar: who is signed in (wide screens only), and a 44px hit area for the small Sign out button */
@@ -114,7 +114,7 @@ input[type="date"] { max-width: 15rem; }
 .plan-row .price { font: 600 1.25rem/1.2 var(--font-display); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .plan-row .per { font: 400 var(--fs-small) var(--font); color: var(--ink-3); }
 .paywall h2 { font-size: var(--fs-h3); margin-bottom: var(--sp-2); }
-.paywall:focus-within h2:focus { outline: none; }
+.paywall:focus-within h2:focus:not(:focus-visible) { outline: none; }
 #plan-body h3.plans-h { font-size: var(--fs-h4); margin: var(--sp-5) 0 var(--sp-3); }
 
 /* Terms and privacy */

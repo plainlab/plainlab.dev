@@ -167,7 +167,7 @@
   function cur(on) { return on ? ' aria-current="page"' : ""; }
   function shell(active, session) {
     var count = session.chase_count || 0;
-    var bar = '<header class="app-bar"><div class="wrap"><a class="logo" href="' + BASE + 'board"><img class="logo-mark" src="/favicon.svg" width="24" height="24" alt=""><span class="wordmark">Plain<span class="lab">Lab</span></span><span class="app-bar-name">RRA Register Tracker</span></a>' +
+    var bar = '<header class="app-bar"><div class="wrap"><a class="logo" href="' + BASE + 'board"><img class="logo-mark" src="/favicon.svg" width="24" height="24" alt=""><span class="wordmark" translate="no">Plain<span class="lab">Lab</span></span><span class="app-bar-name">RRA Register Tracker</span></a>' +
       '<nav class="app-bar-links" aria-label="Account"><a href="/">All apps</a><a href="' + BASE + 'account"' + cur(active === "account") + ">Account</a>" +
       '<button class="btn btn-line btn-sm" type="button" id="signout">Sign out</button></nav></div></header>';
     var tabs = '<nav class="app-tabs" aria-label="Main"><div class="wrap"><ul>' + NAV.map(function (n) {
