@@ -188,3 +188,6 @@ form.js-waitlist [hidden] { display: none; }
   .nav ul { gap: 0 var(--sp-4); }
   .nav a { font-size: 0.875rem; }
 }
+.plan + .actions { margin-top: var(--sp-6); }
+.actions + .small { margin-top: var(--sp-3); }
+.hero .lede + h2 { margin-top: var(--sp-7); }

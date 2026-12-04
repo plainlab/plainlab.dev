@@ -135,12 +135,13 @@ export function startFreeHtml(list, o) {
 </section>`;
 }
 
-// "£29/month for up to 150 properties" -> big price, small unit, then what it covers.
+// "£29/month for up to 150 properties" or "CBAM Records: £19/month" -> big price, small unit, then what it covers.
 function priceHtml(line) {
-  const m = /^(£\d+)\/(month|year)(?: or (£\d+)\/(month|year))? for (.+)$/.exec(line);
-  if (!m) return esc(line);
-  const alt = m[3] ? ` <small>or ${esc(m[3])}/${esc(m[4])}</small>` : "";
-  return `<span class="sr-only">${esc(line)}</span><span aria-hidden="true"><span class="price">${esc(m[1])}<small>/${esc(m[2])}</small>${alt}</span><span class="plan-for">${esc(m[5][0].toUpperCase() + m[5].slice(1))}</span></span>`;
+  const m = /^(?:(.+?): )?(£\d+)\/(month|year)(?: or (£\d+)\/(month|year))?(?: for (.+))?$/.exec(line);
+  if (!m || (!m[1] && !m[6])) return esc(line);
+  const alt = m[4] ? ` <small>or ${esc(m[4])}/${esc(m[5])}</small>` : "";
+  const what = m[6] ? m[6][0].toUpperCase() + m[6].slice(1) : m[1];
+  return `<span class="sr-only">${esc(line)}</span><span aria-hidden="true"><span class="price">${esc(m[2])}<small>/${esc(m[3])}</small>${alt}</span><span class="plan-for">${esc(what)}</span></span>`;
 }
 
 // One compact row for the home page's Experiments list: name (linked to the tool's page), one line,
