@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { handleApi, testToday, type Env } from "../src/rra/api";
+import { handleApi, SIGNUP_REFUSED, testToday, type Env } from "../src/rra/api";
 import { SESSION_TTL_MS } from "../src/rra/auth";
 import { IP_FAILURE_LIMIT, PAIR_FAILURE_LIMIT } from "../src/shared/lockout";
 import { createD1 } from "./d1-sqlite.mjs";
@@ -64,7 +64,10 @@ describe("accounts", () => {
     });
     await signup();
     const taken = await call("/signup", { body: { agency_name: "Other", email: "owner@acme.co.uk", password: "a long password", terms: true } });
-    expect([taken.status, taken.data.errors.email]).toEqual([409, "An account with this email already exists. Sign in instead."]);
+    // The same generic answer as short-lets: it doesn't say whether the email has an account (QA F2).
+    expect([taken.status, taken.data.error, taken.data.errors.email]).toEqual([409, "signup_refused", SIGNUP_REFUSED]);
+    expect(SIGNUP_REFUSED).not.toMatch(/already (exists|registered|in use|uses)|is registered|taken/i);
+    expect(taken.headers.get("set-cookie")).toBeNull();
   });
   it("signs in, reports the session, and signs out", async () => {
     await signup();
