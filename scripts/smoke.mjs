@@ -120,7 +120,7 @@ try {
     ok((html.match(/name="project" value="cbam"/g) ?? []).length === 1 && (html.match(/name="project" value="cbam-vault"/g) ?? []).length === 1, "the reminder form posts to cbam and the vault form to cbam-vault");
     const vault = html.slice(html.indexOf('id="vault"') - 40, html.indexOf('id="vault-form"'));
     ok(/<div class="card vault" id="vault"[^>]*\shidden>/.test(vault), "the vault offer is hidden until a check is recorded");
-    ok(vault.includes('href="https://app.plainlab.dev/cbam/">Start the vault free</a>') && vault.includes(">Email me instead</button>") && vault.includes("£19 a month. The first 45 days are free."), "the vault offer has its price, trial and both buttons");
+    ok(vault.includes('href="https://app.plainlab.dev/cbam/#/signup">Start the vault free</a>') && vault.includes(">Email me instead</button>") && vault.includes("£19 a month. The first 45 days are free."), "the vault offer has its price, trial and both buttons");
     ok(!/Not built yet|Reserve the vault/.test(html), "the old reservation card is gone");
     ok(html.includes("General information, not tax advice.") && !/you are liable/i.test(html), "calculator disclaimer, and no liability claim");
   }
