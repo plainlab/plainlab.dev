@@ -39,7 +39,8 @@
 .hero .lede { margin-bottom: 0; }
 .hero-home h1 { font-size: var(--fs-h1); letter-spacing: -0.03em; line-height: 1.08; max-width: 22ch; text-wrap: balance; }
 
-/* Home: the featured Live product. A raised panel, the one product with a primary button. */
+/* Home: the featured Live products, stacked beside the intro. Each is a raised panel with one primary button. */
+.features { display: grid; gap: var(--sp-4); min-width: 0; }
 .feature { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-6) var(--sp-5); box-shadow: var(--shadow-pop); }
 .feature > * { margin: 0; }
 .feature-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-4); }

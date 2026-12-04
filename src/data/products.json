@@ -1,5 +1,5 @@
 {
-  "$comment": "Every PlainLab product, in one place. The home page (the featured Live product and the compact Experiments list), the 404 page, the sitemap (via hidden/retired) and docs/_redirects are built from this file. Entries with an \"app\" also get a card on the app.plainlab.dev sign-in page (apps/app/scripts/launcher.mjs), and a tool page's <!--@start-free {\"product\": id}--> renders its Start free and Sign in links and plan from app.signup, app.signin and app.plan. Plan wording follows each product's mvp-spec.md \"Paywall rule\". See README > Add a product.",
+  "$comment": "Every PlainLab product, in one place. The home page (the featured Live products, Mergram first, and the compact Experiments list), the 404 page, the sitemap (via hidden/retired) and docs/_redirects are built from this file. Entries with an \"app\" also get a card on the app.plainlab.dev sign-in page (apps/app/scripts/launcher.mjs), and a tool page's <!--@start-free {\"product\": id}--> renders its Start free and Sign in links and plan from app.signup, app.signin and app.plan. Plan wording follows each product's mvp-spec.md \"Paywall rule\". See README > Add a product.",
   "products": [
     {
       "id": "mergram",
@@ -16,8 +16,8 @@
     {
       "id": "glowingfables",
       "name": "GlowingFables",
-      "status": "experiment",
-      "order": 60,
+      "status": "live",
+      "order": 20,
       "url": "https://glowingfables.com",
       "logo": "/assets/logos/glowingfables.svg",
       "market": "Language learners",

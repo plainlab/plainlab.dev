@@ -158,7 +158,7 @@ export function rowHtml(p) {
       </li>`;
 }
 
-// The home page's featured Live product: logo, name, Live badge, what it does, and one primary link out.
+// The home page's featured Live products (each one): logo, name, Live badge, what it does, and one primary link out.
 // The h2 id is unique per product so the panel can be labelled by it.
 export function featureHtml(p) {
   const mark = p.logo
@@ -180,7 +180,7 @@ export function featureHtml(p) {
 export function productsHtml(list, o) {
   const items = listed(list, o.status);
   if (!items.length) return "";
-  if (o.feature) return items.map(featureHtml).join("\n    ");
+  if (o.feature) return `<div class="features">\n    ${items.map(featureHtml).join("\n    ")}\n    </div>`;
   if (o.rows) return `<ul class="rows">\n      ${items.map(rowHtml).join("\n      ")}\n    </ul>`;
   return `<ul class="cards${o.class ? " " + esc(o.class) : ""}">\n      ${items.map(cardHtml).join("\n      ")}\n    </ul>`;
 }

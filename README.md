@@ -8,7 +8,7 @@ The PlainLab studio site: a home page listing our products and experiments, one 
 
 | Path | What it is | Waitlist project |
 | --- | --- | --- |
-| `/` | Studio home: the studio intro with the live product featured beside it, then Experiments (a compact list) and the dates the UK experiments track, built from `src/data/products.json` | – |
+| `/` | Studio home: the studio intro with the live products (Mergram, then GlowingFables) featured beside it, then Experiments (a compact list) and the dates the UK experiments track, built from `src/data/products.json` | – |
 | `/rra/` | Renters' Rights Act register tracker | `rra` |
 | `/rra/register-deadlines-by-region/` | GOV.UK registration windows by region | `rra` |
 | `/rra/councils/` | Council licensing pages (Medway stub) | `councils` |
@@ -151,7 +151,7 @@ Without JavaScript, the browser checks the required fields first. Success then r
 
 ## Add a product
 
-Every product lives in one entry in `src/data/products.json`. The home page lists, the 404 page, which product pages go in `sitemap.xml`, and the redirects for retired products are all built from it. A live product is featured in the home hero (`<!--@products {"status": "live", "feature": true}-->`: logo, Live badge, `tagline`, `detail` and one primary `linkText` button), so keep live products to one or two; experiments show as one compact row each (name, `tagline`, `market` tag, `keyDate` if any, badge), so keep their sources on the tool's own page. The three dates in the Experiments section's dark panel are written by hand in `src/pages/index.html`. The header nav is Products, Experiments and Sign in; inside an experiment's pages, Experiments carries `aria-current="true"`. The footer is fixed at five studio links (Products, Experiments, Privacy, Terms, Contact; `FOOTER` in `scripts/build.mjs`) and the header has a Sign in link to app.plainlab.dev.
+Every product lives in one entry in `src/data/products.json`. The home page lists, the 404 page, which product pages go in `sitemap.xml`, and the redirects for retired products are all built from it. Each live product is featured in the home hero, stacked in `order` (`<!--@products {"status": "live", "feature": true}-->`: logo, Live badge, `tagline`, `detail` and one primary `linkText` button). Mergram (order 10) and GlowingFables (order 20) are live; keep live products to two or three, since they stack; experiments show as one compact row each (name, `tagline`, `market` tag, `keyDate` if any, badge), so keep their sources on the tool's own page. The three dates in the Experiments section's dark panel are written by hand in `src/pages/index.html`. The header nav is Products, Experiments and Sign in; inside an experiment's pages, Experiments carries `aria-current="true"`. The footer is fixed at five studio links (Products, Experiments, Privacy, Terms, Contact; `FOOTER` in `scripts/build.mjs`) and the header has a Sign in link to app.plainlab.dev.
 
 | Field | Required | Meaning |
 | --- | --- | --- |

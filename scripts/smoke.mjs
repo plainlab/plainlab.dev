@@ -74,9 +74,10 @@ try {
   const live = homeHtml.slice(homeHtml.indexOf('id="products"'), homeHtml.indexOf('id="experiments"'));
   const expStart = homeHtml.indexOf('id="experiments"');
   const experiments = homeHtml.slice(expStart, homeHtml.indexOf("</section>", expStart));
-  ok(/class="feature"/.test(live) && /href="https:\/\/mergram\.com"/.test(live) && /badge-live/.test(live) && !live.includes("glowingfables.com"), "home features Mergram alone as the Live product, above Experiments");
-  ok(['"/rra/"', '"/short-lets/"', '"/cbam/"', '"https://glowingfables.com"'].every((u) => experiments.includes(u)) && !experiments.includes("badge-live"), "home lists GlowingFables and the 3 UK tools under Experiments");
-  ok((experiments.match(/<li class="row">/g) ?? []).length === 4 && (experiments.match(/class="row-for"/g) ?? []).length === 4 && !experiments.includes("Source:") && !experiments.includes('class="card'), "home Experiments is a compact list: 4 rows with market tags, no sources");
+  ok((live.match(/<article class="feature"/g) ?? []).length === 2 && (live.match(/badge-live/g) ?? []).length === 2 && live.indexOf('href="https://mergram.com"') > 0 && live.indexOf('href="https://mergram.com"') < live.indexOf('href="https://glowingfables.com"') && live.includes(">Visit glowingfables.com</a>"), "home features Mergram then GlowingFables as Live, above Experiments");
+  ok(['"/rra/"', '"/short-lets/"', '"/cbam/"'].every((u) => experiments.includes(u)) && !/glowingfables|mergram/i.test(experiments) && !experiments.includes("badge-live"), "home lists only the 3 UK tools under Experiments");
+  ok((experiments.match(/<li class="row">/g) ?? []).length === 3 && (experiments.match(/class="row-for"/g) ?? []).length === 3 && !experiments.includes("Source:") && !experiments.includes('class="card'), "home Experiments is a compact list: 3 rows with market tags, no sources");
+  ok(homeHtml.includes("Mergram and GlowingFables are our live products") && !homeHtml.includes("Mergram is our live product"), "home intro names both live products");
   ok(!/deadlines you can't afford|Two products that are live|UK tools<\/a>/.test(homeHtml) && homeHtml.includes("independent studio building small, focused software tools"), "home uses the neutral studio framing");
   const footLinks = [...homeHtml.slice(homeHtml.indexOf('<footer class="foot">')).matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => m[2]);
   ok(JSON.stringify(footLinks) === JSON.stringify(["Products", "Experiments", "Privacy", "Terms", "Contact"]), `footer has the 5 studio links (got ${footLinks.join(", ")})`);
