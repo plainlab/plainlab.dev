@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Create an account · PlainLab RRA Register Tracker</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/rra/assets/app.css">
+</head>
+<body class="auth" data-page="signup">
+<a class="skip" href="#main">Skip to main content</a>
+<div id="logo-slot"></div>
+<main id="main" class="auth-main" tabindex="-1">
+<div class="panel">
+<h1>Create your agency account</h1>
+<p class="muted">One shared login for your agency.</p>
+<form id="signup" novalidate>
+<div class="field" data-field="agency"><label for="agency">Agency name</label><input id="agency" name="agency" type="text" autocomplete="organization"></div>
+<div class="field" data-field="email"><label for="email">Email</label><p class="hint" id="email-h">This is your sign-in. The app does not send emails.</p><input id="email" name="email" type="email" autocomplete="email" inputmode="email" aria-describedby="email-h"></div>
+<div class="field" data-field="password"><label for="password">Password</label><p class="hint" id="pw-h">At least 10 characters.</p><div class="pw"><input id="password" name="password" type="password" autocomplete="new-password" aria-describedby="pw-h"><button class="btn btn-line" type="button" id="pw-toggle" aria-pressed="false" aria-label="Show password">Show</button></div></div>
+<div class="field" data-field="terms"><div class="choice"><input type="checkbox" id="terms" name="terms"><label for="terms">I agree to the <a href="/rra/terms" target="_blank" rel="noopener">terms and privacy notice<span class="sr"> (opens in a new tab)</span></a> (draft, not final).</label></div></div>
+<p class="never small"><strong>PlainLab never stores your GOV.UK password or the links GOV.UK sends you.</strong> Keep those in your own password manager. Only record the status and dates here.</p>
+<div class="actions"><button class="btn" type="submit">Create account</button></div>
+</form>
+<p class="mt16">Already have an account? <a href="/rra/">Sign in</a></p>
+</div>
+</main>
+<script src="/rra/assets/core.js"></script>
+<script src="/rra/assets/pages.js"></script>
+</body>
+</html>

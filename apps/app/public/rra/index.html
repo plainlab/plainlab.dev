@@ -3,12 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>RRA Register Tracker</title>
+<meta name="robots" content="noindex, nofollow">
+<title>Sign in · PlainLab RRA Register Tracker</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/rra/assets/app.css">
 </head>
-<body>
-<h1>RRA Register Tracker</h1>
-<p>In development. The screens follow once the design is ready; the JSON API is at <code>/rra/api/</code>.</p>
-<p>Never enter GOV.UK passwords or the agent links GOV.UK sends you. This app doesn't store them.</p>
+<body class="auth" data-page="signin">
+<a class="skip" href="#main">Skip to main content</a>
+<div id="logo-slot"></div>
+<main id="main" class="auth-main" tabindex="-1">
+<div class="panel">
+<h1>Sign in</h1>
+<p class="muted">Track which landlords still have to register each property, and by when.</p>
+<div id="flash"></div>
+<form id="signin" novalidate>
+<div class="field" data-field="email"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" inputmode="email"></div>
+<div class="field" data-field="password"><label for="password">Password</label><div class="pw"><input id="password" name="password" type="password" autocomplete="current-password" aria-describedby="pw-help"><button class="btn btn-line" type="button" id="pw-toggle" aria-pressed="false" aria-label="Show password">Show</button></div></div>
+<p class="small" id="pw-help">Forgot your password? Contact PlainLab at <a class="contact" href="mailto:hi@plainlab.dev">hi@plainlab.dev</a>. Password reset by email is not in the pilot yet.</p>
+<div class="actions"><button class="btn" type="submit">Sign in</button></div>
+</form>
+<p class="mt16">New here? <a href="/rra/signup">Create an agency account</a></p>
+<p class="small"><a href="/rra/terms">Terms and privacy (draft)</a></p>
+</div>
+</main>
+<script src="/rra/assets/core.js"></script>
+<script src="/rra/assets/pages.js"></script>
 </body>
 </html>
