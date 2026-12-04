@@ -3,7 +3,9 @@
 //  - every internal href/src/action resolves to a file in docs/ (or to a Pages Function for /api/...),
 //  - every #fragment exists on the target page,
 //  - sitemap.xml lists exactly the indexable pages, and each URL exists,
-//  - robots.txt points to the sitemap.
+//  - robots.txt points to the sitemap,
+//  - every https://app.plainlab.dev/ link (Start free, Sign in) is a page in apps/app/public, and a
+//    #/route on it is one that app's app.js handles.
 // `--external` also requests every external link once (GET, follows redirects) and reports failures.
 import fs from "node:fs";
 import path from "node:path";
@@ -30,6 +32,21 @@ function resolve(p) {
   return null;
 }
 
+const APP = "https://app.plainlab.dev";
+const appPublic = path.join(root, "apps/app/public");
+let appLinks = 0;
+function checkAppLink(route, url) {
+  appLinks++;
+  const [pathPart, frag] = url.slice(APP.length).split("#");
+  const p = pathPart || "/";
+  const file = p.endsWith("/") ? path.join(appPublic, p, "index.html") : path.join(appPublic, p + ".html");
+  if (!fs.existsSync(file)) return problems.push(`${route}: ${url} has no app page (${path.relative(root, file)})`);
+  if (!frag) return;
+  if (!frag.startsWith("/")) return problems.push(`${route}: ${url}: app links use #/route`);
+  const js = path.join(path.dirname(file), "app.js");
+  if (!fs.existsSync(js) || !fs.readFileSync(js, "utf8").includes(`"#${frag}"`)) problems.push(`${route}: ${url}: route #${frag} not found in ${path.relative(root, js)}`);
+}
+
 const external = new Set();
 let internal = 0;
 for (const [route, h] of html) {
@@ -38,6 +55,7 @@ for (const [route, h] of html) {
     if (/^mailto:/.test(url)) continue;
     if (/^https?:\/\//.test(url)) {
       if (url.startsWith(SITE)) continue; // canonical and og:url, checked via the sitemap
+      if (url === APP || url.startsWith(APP + "/")) checkAppLink(route, url);
       external.add(url);
       continue;
     }
@@ -84,7 +102,7 @@ if (process.argv.includes("--external")) {
   externalReport = `${external.size} external links requested, ${bad.length} failed${bad.length ? ":\n  " + bad.join("\n  ") : ""}`;
 }
 
-console.log(`Checked ${pages.length} pages, ${internal} internal links and anchors; sitemap lists ${locs.length} of ${indexable.length} indexable pages.`);
+console.log(`Checked ${pages.length} pages, ${internal} internal links and anchors, ${appLinks} app.plainlab.dev links; sitemap lists ${locs.length} of ${indexable.length} indexable pages.`);
 console.log(externalReport);
 if (problems.length) {
   console.error(`\n${problems.length} problem(s):\n  ${problems.join("\n  ")}`);

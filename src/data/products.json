@@ -1,5 +1,5 @@
 {
-  "$comment": "Every PlainLab product, in one place. The home page (Products cards and the compact Experiments list), the 404 page, the sitemap (via hidden/retired) and docs/_redirects are built from this file. Entries with an \"app\" also get a card on the app.plainlab.dev sign-in page (apps/app/scripts/launcher.mjs). See README > Add a product.",
+  "$comment": "Every PlainLab product, in one place. The home page (Products cards and the compact Experiments list), the 404 page, the sitemap (via hidden/retired) and docs/_redirects are built from this file. Entries with an \"app\" also get a card on the app.plainlab.dev sign-in page (apps/app/scripts/launcher.mjs), and a tool page's <!--@start-free {\"product\": id}--> renders its Start free and Sign in links and plan from app.signup, app.signin and app.plan. Plan wording follows each product's mvp-spec.md \"Paywall rule\". See README > Add a product.",
   "products": [
     {
       "id": "mergram",
@@ -29,7 +29,7 @@
       "id": "rra",
       "name": "RRA Register Tracker",
       "status": "experiment",
-      "stage": "waitlist",
+      "stage": "free",
       "order": 30,
       "url": "/rra/",
       "market": "UK letting agents",
@@ -38,14 +38,26 @@
       "app": {
         "name": "RRA Register Tracker",
         "path": "/rra/",
-        "oneLine": "For letting agents: each landlord's registration window, properties and chase list in one place."
+        "oneLine": "For letting agents: each landlord's registration window, properties and chase list in one place.",
+        "signup": "/rra/signup",
+        "signin": "/rra/",
+        "plan": {
+          "free": [
+            "Every feature for 14 days, with no property limit.",
+            "Then free for up to 5 active properties."
+          ],
+          "prices": [
+            "£29/month for up to 150 properties",
+            "£49/month for up to 600 properties"
+          ]
+        }
       }
     },
     {
       "id": "short-lets",
       "name": "Short-let register and licence tracker",
       "status": "experiment",
-      "stage": "waitlist",
+      "stage": "free",
       "order": 40,
       "url": "/short-lets/",
       "market": "UK short-let hosts",
@@ -54,7 +66,19 @@
       "app": {
         "name": "Short-lets",
         "path": "/short-lets/",
-        "oneLine": "For hosts: your licence and certificate dates, with reminder emails before they're due."
+        "oneLine": "For hosts: your licence and certificate dates, with reminder emails before they're due.",
+        "signup": "/short-lets/#/signup",
+        "signin": "/short-lets/#/signin",
+        "plan": {
+          "free": [
+            "Every feature for 14 days, with no property limit.",
+            "Then free for 1 property, with every feature and its reminders."
+          ],
+          "prices": [
+            "£9/month or £79/year for up to 5 properties",
+            "£19/month for up to 20 properties"
+          ]
+        }
       }
     },
     {
@@ -62,7 +86,7 @@
       "name": "UK CBAM threshold tracker",
       "mark": "C",
       "status": "experiment",
-      "stage": "waitlist",
+      "stage": "free",
       "order": 50,
       "url": "/cbam/",
       "market": "UK importers",
@@ -71,7 +95,18 @@
       "app": {
         "name": "CBAM Records",
         "path": "/cbam/",
-        "oneLine": "For importers: a log of your CBAM goods imports and a saved record of each threshold check."
+        "oneLine": "For importers: a log of your CBAM goods imports and a saved record of each threshold check.",
+        "signup": "/cbam/#/signup",
+        "signin": "/cbam/#/signin",
+        "plan": {
+          "free": [
+            "The threshold calculator is free, with no limit and no account.",
+            "CBAM Records is free for the first 45 days."
+          ],
+          "prices": [
+            "CBAM Records: £19/month"
+          ]
+        }
       }
     }
   ]

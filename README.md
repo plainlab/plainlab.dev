@@ -167,15 +167,16 @@ Every product lives in one entry in `src/data/products.json`. The home page list
 | `highlight` | no | A dated fact, shown in bold on a card (not on rows). It needs a `source` |
 | `source` | no | `{ "label": "...", "url": "https://..." }` for that fact (cards only) |
 | `logo` | no | Path under `src/static`, e.g. `/assets/logos/name.svg`. Without one, the card shows the first letter of the name, or `mark` if set |
-| `stage` | no | `waitlist` adds "· waitlist" to the badge |
+| `stage` | no | `free` adds "· free to try" to the badge and needs `app.signup`, `app.signin` and `app.plan`; `waitlist` adds "· waitlist" |
 | `hidden` | no | `true` = not listed anywhere. Its pages are still built but get `noindex` and stay out of the sitemap |
 | `redirectTo` | no | For a retired `/folder/` product: where its old URLs go (default `/`) |
-| `app` | no | `{ "name", "path", "oneLine" }`: a card on the app.plainlab.dev sign-in page linking to that app (apps/app/README.md, Sign-in page) |
+| `app` | no | `{ "name", "path", "oneLine" }`: a card on the app.plainlab.dev sign-in page linking to that app (apps/app/README.md, Sign-in page). For stage `free` also `signup` and `signin` (paths on app.plainlab.dev, e.g. `/cbam/#/signup`) and `plan: { "free": [lines], "prices": [lines] }`, worded as in the product's mvp-spec.md "Paywall rule" |
 
 Common changes, each a one-entry edit followed by `npm run check`:
 
 - **External product:** add an entry with an `https://` URL, plus a logo in `src/static/assets/logos/` if there is one.
 - **New experiment page on plainlab.dev:** add the entry with `url: "/folder/"` and create `src/pages/folder/index.html`. The build fails if the page is missing. For a waitlist, also follow [Adding a project](#adding-a-project).
+- **Open an experiment's app:** set `stage` to `free` with the `app` links and plan above, and put `<!--@start-free {"product": "id"}-->` (Start free and Sign in buttons with a one-line plan) and `<!--@start-free {"product": "id", "section": true}-->` (the band with the free plan and prices, `id="start"`) on its pages. The link check fails if a Start free or Sign in link points at a page or `#/route` the app doesn't have.
 - **Promote an experiment:** change `status` to `live`.
 - **Retire one:** set `status` to `retired`. For a `/folder/` product, its pages are no longer built and `/folder/*` gets a 301 to `redirectTo` in `docs/_redirects`. That works on Cloudflare Pages only; GitHub Pages would show the 404 page. Keep the source folder if you might bring it back. The link check flags any page that still links to it.
 

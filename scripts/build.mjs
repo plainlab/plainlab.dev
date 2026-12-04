@@ -13,6 +13,8 @@
 // as ES modules). The CBAM calculator's modules are built into assets/cbam/ (scripts/cbam-assets.mjs).
 // Each page body is wrapped in one layout (head with canonical and Open Graph tags, header, footer).
 // <!--@waitlist {"project": ..., "heading": ..., "intro": ...}--> in a page becomes the waitlist form.
+// <!--@start-free {"product": ...}--> becomes that app's Start free and Sign in buttons; with "section": true,
+// the band with its free plan and prices (scripts/products.mjs, startFreeHtml).
 // Then sitemap.xml (every indexable page) and robots.txt are written.
 // The build fails on: missing meta, duplicate titles or descriptions, not exactly one <h1>,
 // inline style attributes, inline or third-party scripts, and unknown directives.
@@ -26,7 +28,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import { buildCbamAssets } from "./cbam-assets.mjs";
-import { hiddenPrefixes, loadProducts, productLinks, productsHtml, redirectLines, retiredPrefixes, validateProducts } from "./products.mjs";
+import { hiddenPrefixes, loadProducts, productLinks, productsHtml, redirectLines, retiredPrefixes, startFreeHtml, validateProducts } from "./products.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SITE_URL = (process.env.SITE_URL ?? "https://plainlab.dev").replace(/\/$/, "");
@@ -227,6 +229,7 @@ function render(file, hidden = []) {
     .replace(/<!--@waitlist\s+([\s\S]*?)-->/g, (_, j) => waitlistHtml(JSON.parse(j)))
     .replace(/<!--@rra-regions-->/g, () => regionsHtml())
     .replace(/<!--@products\s+([\s\S]*?)-->/g, (_, j) => productsHtml(PRODUCTS, JSON.parse(j)))
+    .replace(/<!--@start-free\s+([\s\S]*?)-->/g, (_, j) => startFreeHtml(PRODUCTS, JSON.parse(j)))
     .replace(/<!--@product-links-->/g, () => productLinks(PRODUCTS).join("\n      "))
     .replaceAll("{{PUBLISH_DATE}}", PUBLISH);
   const left = [...new Set(body.match(/\{\{[A-Z_]+\}\}/g) ?? [])];
