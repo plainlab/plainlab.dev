@@ -59,7 +59,7 @@ try {
   const meta = await api("/meta");
   ok(meta.data?.councils?.length === 154 && meta.data?.regions?.length === 9, "meta lists 154 councils and 9 regions");
 
-  const signup = await api("/signup", { body: { agency_name: "Smoke Lettings", email: "smoke@example.co.uk", password: "a long password" } });
+  const signup = await api("/signup", { body: { agency_name: "Smoke Lettings", email: "smoke@example.co.uk", password: "a long password", terms: true } });
   const setCookie = signup.res.headers.get("set-cookie") ?? "";
   ok(signup.res.status === 201, `sign-up returns 201 (got ${signup.res.status} ${signup.text})`);
   ok(/HttpOnly/.test(setCookie) && /Secure/.test(setCookie) && /SameSite=Lax/.test(setCookie), "session cookie is HttpOnly, Secure, SameSite=Lax");
@@ -79,10 +79,10 @@ try {
   const st = await api(`/properties/${id}/status`, { body: { status: "property_registered", registered_on: "2026-12-01", property_number: "P-1111-2222" } });
   ok(st.res.status === 200 && st.data?.property?.status === "property_registered", `status change saved (got ${st.res.status} ${st.text})`);
 
-  const imp = await api("/import", { csv: "landlord_name,landlord_email,address,postcode,council\nJo Lee,jo@example.co.uk,3 C Road,NW1 1AA,Camden\n" });
-  ok(imp.res.status === 200 && imp.data?.properties === 1, `CSV import (got ${imp.res.status} ${imp.text})`);
-  const badImp = await api("/import", { csv: "landlord_name,landlord_email,address,postcode,council\nX,bad,1 Road,ZZ,Nowhere\n" });
-  ok(badImp.res.status === 400 && badImp.data?.errors?.[0]?.row === 2, "CSV import row errors");
+  const imp = await api("/import", { csv: "landlord_name,landlord_email,address,postcode,council,let_status\nJo Lee,jo@example.co.uk,3 C Road,NW1 1AA,Camden,let\n" });
+  ok(imp.res.status === 200 && imp.data?.imported === 1, `CSV import (got ${imp.res.status} ${imp.text})`);
+  const badImp = await api("/import", { csv: "landlord_name,landlord_email,address,postcode,council,let_status\nX,bad,1 Road,ZZ,Nowhere,let\n" });
+  ok(badImp.res.status === 200 && badImp.data?.imported === 0 && badImp.data?.errors?.[0]?.row === 2, `CSV import row errors (got ${badImp.res.status} ${badImp.text})`);
 
   const board = await api("/board?as_of=2026-12-20");
   const wm = board.data?.rows?.find((r) => r.id === id);
