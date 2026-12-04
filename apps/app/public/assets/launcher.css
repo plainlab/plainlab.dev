@@ -40,7 +40,9 @@ h2.gate-h { font-size: var(--fs-h3); }
 .step-links { display: flex; flex-wrap: wrap; gap: 0 var(--sp-5); }
 /* Long addresses wrap instead of pushing the card sideways (QA L1). */
 #code-sent, #who-email { overflow-wrap: anywhere; }
-.who-bar .btn-sm { min-height: var(--tap); }
+/* Small buttons keep the small label but a 44px height: Sign out, Try again, and each app's Open and
+   Start free buttons (QA L2, N3). */
+.btn-sm { min-height: var(--tap); }
 .auth h1 { font-size: 1.75rem; margin-bottom: var(--sp-2); }
 .auth .notice { margin: var(--sp-4) 0; }
 .auth > div > p:first-of-type, .auth #code-sent { color: var(--ink-2); }

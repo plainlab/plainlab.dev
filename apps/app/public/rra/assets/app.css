@@ -149,7 +149,8 @@ details > summary:hover { color: var(--teal-800); }
 .chase-props li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); padding: var(--sp-2) 0; }
 .chase-props li:first-child { padding-top: 0; }
 .chase-props li + li { border-top: 1px solid var(--line); }
-.chase-props .table-link { flex: 1 1 100%; }
+/* Here the link is a flex item, so padding would grow each row by 26px: keep it to a 24px target (QA N5). */
+.chase-props .table-link { flex: 1 1 100%; padding-block: 3px; }
 .chase-why { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); }
 .chase-why .cell-sub { display: inline; }
 .chase-act { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
