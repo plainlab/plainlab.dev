@@ -7,7 +7,7 @@ import { EU_EEA_CH, EXCLUSIONS_URL, WORK_OUT_URL, buildGoodsIndex, type GoodsFil
 import { buildCountries } from "../src/cbam/countries.js";
 import {
   INFERRED_7204, SAMPLE_AS_OF, codeCheckView, computeResult, describeRow, makeRecord, money, parseDateText, parseMoney,
-  ORIGIN_ERROR, isOverMaxMoney, needsFullCodeText, runForward, sampleRows, validateForm, type Row,
+  ORIGIN_ERROR, hasFullMonthlyCheck, isOverMaxMoney, needsFullCodeText, runForward, sampleRows, validateForm, type Row,
 } from "../src/cbam/logic.js";
 import { MAX_ROWS, TEMPLATE_CSV, csvCell, parseCsv, readCsv, toCsv } from "../src/cbam/csv.js";
 import { KEYS, cleanRow, createStore } from "../src/cbam/store.js";
@@ -185,6 +185,25 @@ describe("the add-import form", () => {
     expect(needsFullCodeText(computeResult(hmrcRows(), index, "2028-01-01"))).toBeNull();
   });
 
+  it("counts a short-code row only when a full code could make it count (Rigel N-2)", () => {
+    const short = { code: "7202" };
+    const left = [
+      row("2027-02-10", 1, { ...short, origin: "DE" }),          // EU origin
+      row("2027-02-10", 2, { ...short, origin: "ZZ" }),          // unknown origin
+      row("2027-02-10", 4, { ...short, origin: "" }),            // no origin
+      row("2026-06-01", 9_800, short),                           // before 1 January 2027
+      row("2027-02-10", 8, { ...short, procedure: "temporary_or_special" }),
+      row("2027-04-01", 16, short),                              // after the as-of date
+    ];
+    const kept = row("2027-02-11", 300, short);
+    const r = computeResult([...left, kept, row("2027-02-09", 9_800)], index, "2027-03-01");
+    expect(r.needsFullCode).toEqual({ count: 1, pence: 30_000 });
+    expect(needsFullCodeText(r)).toBe("1 import worth £300 is left out because its commodity code needs the full 8 or 10 digits. Edit that row to check it.");
+    expect(computeResult(left, index, "2027-03-01").needsFullCode).toEqual({ count: 0, pence: 0 });
+    // A row dated on the as-of date itself is included.
+    expect(computeResult([row("2027-03-01", 5, short)], index, "2027-03-01").needsFullCode).toEqual({ count: 1, pence: 500 });
+  });
+
   it("says when an amount is over £1bn instead of calling it not above £0", () => {
     expect(isOverMaxMoney("1,000,000,001")).toBe(true);
     expect(isOverMaxMoney("1000000000")).toBe(false);
@@ -352,5 +371,21 @@ describe("browser storage", () => {
     expect(none.blocked()).toBe(true);
     expect(none.saveRows(rows)).toBe(false);
     expect(none.loadRows()).toEqual(rows);
+  });
+});
+
+describe("the records vault offer", () => {
+  const rec = (rows: Row[], asOf: string) => makeRecord(computeResult(rows, index, asOf), null, newId(), new Date("2027-03-01T09:00:00Z"));
+  it("waits until a full monthly check is recorded", () => {
+    expect(hasFullMonthlyCheck([])).toBe(false);
+    expect(hasFullMonthlyCheck(undefined as never)).toBe(false);
+    // Recorded with no imports, or before the monthly checks start: not yet.
+    expect(hasFullMonthlyCheck([rec([], "2027-03-01")])).toBe(false);
+    expect(hasFullMonthlyCheck([rec(hmrcRows(), "2026-12-04")])).toBe(false);
+    // The first recorded monthly check with imports, whether it's below or at £50,000.
+    expect(hasFullMonthlyCheck([rec([row("2027-02-09", 9_800)], "2027-03-01")])).toBe(true);
+    expect(hasFullMonthlyCheck([rec([], "2027-03-01"), rec(hmrcRows(), "2028-01-01")])).toBe(true);
+    // A record whose imports all fail to count still had a full monthly check run.
+    expect(hasFullMonthlyCheck([rec([row("2027-02-09", 9_800, { origin: "DE" })], "2027-03-01")])).toBe(true);
   });
 });
