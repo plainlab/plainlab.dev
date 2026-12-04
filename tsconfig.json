@@ -3,13 +3,28 @@
     "target": "ES2022",
     "module": "ES2022",
     "moduleResolution": "Bundler",
-    "lib": ["ES2022"],
-    "types": ["@cloudflare/workers-types"],
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "@cloudflare/workers-types"
+    ],
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
     "isolatedModules": true,
+    "allowJs": true,
+    "checkJs": true,
     "resolveJsonModule": true
   },
-  "include": ["functions/**/*.ts", "server/**/*.ts", "tests/**/*.ts", "apps/app/functions/**/*.ts", "apps/app/src/**/*.ts", "apps/app/tests/**/*.ts", "apps/app/workers/**/*.ts"]
+  "include": [
+    "functions/**/*.ts",
+    "server/**/*.ts",
+    "tests/**/*.ts",
+    "src/cbam/**/*.js",
+    "apps/app/functions/**/*.ts",
+    "apps/app/src/**/*.ts",
+    "apps/app/tests/**/*.ts",
+    "apps/app/workers/**/*.ts"
+  ]
 }

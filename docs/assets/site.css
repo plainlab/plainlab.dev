@@ -84,6 +84,8 @@ p, ul, ol { margin: 0 0 1em; }
 .btn-line { background: transparent; color: var(--accent); }
 .btn-line:hover { background: var(--accent-soft); color: var(--accent-dark); }
 .btn[disabled] { opacity: 0.7; cursor: progress; }
+/* forms.js hides a waitlist form's fields after a sign-up; .check and .btn set display, so restate hidden. */
+form.js-waitlist [hidden] { display: none; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0; }
 
 /* Project cards */

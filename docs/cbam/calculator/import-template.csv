@@ -1,0 +1,3 @@
+tax_point_date,commodity_code,description,value_gbp,net_kg,origin_country,procedure,notes
+2027-02-09,73181590,Example: hex bolts (fake sample row),9800,1900,IN,normal,Delete this row before importing
+2027-03-22,76042100,Example: aluminium bars (fake sample row),14200,3600,VN,normal,

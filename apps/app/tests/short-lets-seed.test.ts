@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-// @ts-expect-error plain JS build script without types
 import { loadData, seedSql, submitBeforeQuote } from "../scripts/short-lets-seed-sql.mjs";
 import { createD1 } from "./d1-sqlite.mjs";
 

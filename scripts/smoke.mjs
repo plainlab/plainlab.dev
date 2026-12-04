@@ -59,7 +59,7 @@ try {
   // Pages
   const sitemap = await (await fetch(`${BASE}/sitemap.xml`)).text();
   const routes = [...sitemap.matchAll(/<loc>https:\/\/plainlab\.dev([^<]+)<\/loc>/g)].map((m) => m[1]);
-  ok(routes.length === 9, `sitemap lists 9 pages (got ${routes.length})`);
+  ok(routes.length === 10, `sitemap lists 10 pages (got ${routes.length})`);
   for (const r of [...routes, "/thanks/"]) {
     const res = await fetch(BASE + r);
     const html = await res.text();
@@ -86,8 +86,54 @@ try {
     ok(html.includes('id="waitlist-invalid"') && html.includes('id="waitlist-rate"') && !/<form[^>]*novalidate/.test(html), `${page} shows no-JS errors and keeps browser validation`);
   }
 
+  // CBAM calculator: the page, its CSS, every module it imports (with the hashed ?v= the build wrote),
+  // the full goods list, the CSV template and both sign-up forms with their detail tags.
+  {
+    const calc = await fetch(`${BASE}/cbam/calculator/`);
+    const html = await calc.text();
+    ok((calc.headers.get("content-security-policy") ?? "").includes("script-src 'self'"), "CSP header on the calculator");
+    ok(!/<script(?![^>]*\ssrc="\/)/.test(html) && !/\sstyle=/.test(html), "calculator has no inline script or style");
+    ok(/(href|action)="\/cbam\/calculator\/"/.test(await (await fetch(`${BASE}/cbam/`)).text()), "/cbam/ links to the calculator");
+    const css = html.match(/href="(\/assets\/cbam\/calculator\.css\?v=[0-9a-f]+)"/);
+    ok(css && (await fetch(BASE + css[1])).status === 200, "calculator CSS is served");
+    const entry = html.match(/<script type="module" src="(\/assets\/cbam\/calculator\.js\?v=[0-9a-f]+)"/);
+    ok(Boolean(entry), "calculator loads its module");
+    const seen = new Set();
+    const load = async (url) => {
+      if (seen.has(url)) return;
+      seen.add(url);
+      const r = await fetch(BASE + url);
+      ok(r.status === 200 && /javascript/.test(r.headers.get("content-type") ?? ""), `${url} is served as JavaScript (got ${r.status} ${r.headers.get("content-type")})`);
+      const src = await r.text();
+      for (const m of src.matchAll(/(?:\bfrom\s*|\bimport\s*)"\.\/([\w-]+\.js\?v=[0-9a-f]{8})"/g)) await load("/assets/cbam/" + m[1]);
+      ok(!/(?:\bfrom\s*|\bimport\s*)"\.\/[\w-]+\.js"/.test(src), `${url} has no unversioned imports`);
+    };
+    if (entry) await load(entry[1]);
+    ok(seen.size === 8, `calculator loads 8 modules (got ${seen.size})`);
+    const goodsUrl = [...seen].find((u) => u.includes("goods-data.js"));
+    const goodsSrc = goodsUrl ? await (await fetch(BASE + goodsUrl)).text() : "";
+    const goods = goodsSrc ? JSON.parse(goodsSrc.slice(goodsSrc.indexOf("export default ") + 15).trim().replace(/;$/, "")) : null;
+    ok(goods?.goods?.length === 41, `goods data has 41 goods (got ${goods?.goods?.length})`);
+    const tpl = await fetch(`${BASE}/cbam/calculator/import-template.csv`);
+    ok(tpl.status === 200 && (await tpl.text()).startsWith("tax_point_date,commodity_code,"), "CSV template is served");
+    ok(html.includes('name="detail" value="calculator: monthly reminder"') && html.includes('name="detail" value="calculator: vault offer 19 GBP per month"'), "calculator sign-up forms carry their detail tags");
+    ok((html.match(/name="project" value="cbam"/g) ?? []).length === 1 && (html.match(/name="project" value="cbam-vault"/g) ?? []).length === 1, "the reminder form posts to cbam and the vault form to cbam-vault");
+    const vault = html.slice(html.indexOf('id="vault"') - 40, html.indexOf('id="vault-form"'));
+    ok(/<div class="card vault" id="vault"[^>]*\shidden>/.test(vault), "the vault offer is hidden until a check is recorded");
+    ok(vault.includes('href="https://app.plainlab.dev/cbam/">Start the vault free</a>') && vault.includes(">Email me instead</button>") && vault.includes("£19 a month. The first 45 days are free."), "the vault offer has its price, trial and both buttons");
+    ok(!/Not built yet|Reserve the vault/.test(html), "the old reservation card is gone");
+    ok(html.includes("General information, not tax advice.") && !/you are liable/i.test(html), "calculator disclaimer, and no liability claim");
+  }
+
+  // Legal pages: PlainLab only, publish date filled in at build time, no draft banner
+  for (const page of ["/privacy/", "/terms/"]) {
+    const html = await (await fetch(BASE + page)).text();
+    ok(/Last updated: \d{1,2} [A-Z][a-z]+ 20\d\d</.test(html), `${page} shows the publish date`);
+    ok(!/\{\{|Draft|trading name|LEGAL_ENTITY/.test(html), `${page} has no placeholder, draft banner or company line`);
+  }
+
   // One JSON sign-up per project, as forms.js sends it
-  const projects = ["rra", "councils", "short-lets-england", "short-lets-scotland", "cbam"];
+  const projects = ["rra", "councils", "short-lets-england", "short-lets-scotland", "cbam", "cbam-vault"];
   for (const project of projects) {
     const res = await post({
       project, email: `smoke+${project}@example.co.uk`, consent: "yes", name: "Smoke Test", company: "Example Ltd",
@@ -99,6 +145,9 @@ try {
   // Repeat sign-up: same answer, no second row
   let res = await post({ project: "cbam", email: "SMOKE+cbam@example.co.uk", consent: "yes" });
   ok(res.status === 200, `repeat sign-up answers 200 (got ${res.status})`);
+  // A vault reservation from an email already on the cbam list is kept as its own row
+  res = await post({ project: "cbam-vault", email: "smoke+cbam@example.co.uk", consent: "yes", detail: "calculator: vault offer 19 GBP per month" });
+  ok(res.status === 200, `cbam-vault sign-up from a cbam email answers 200 (got ${res.status})`);
 
   // No-JS form post: 303 to the thanks page
   res = await post({ project: "rra", email: "nojs@example.co.uk", consent: "yes", website: "" }, { type: "application/x-www-form-urlencoded" });
@@ -130,8 +179,8 @@ try {
   res = await post(null, { type: "text/plain", raw: "project=rra" });
   ok(res.status === 415, `text/plain gives 415 (got ${res.status})`);
 
-  // Rate limit: 7 accepted posts so far (5 + repeat + no-JS) count against this IP.
-  let used = 7;
+  // Rate limit: 9 accepted posts so far (6 + repeat + vault + no-JS) count against this IP.
+  let used = 9;
   while (used < RATE_LIMIT) {
     res = await post({ project: "cbam", email: "smoke+cbam@example.co.uk", consent: "yes" });
     ok(res.status === 200, `post ${used + 1} within the limit (got ${res.status})`);
@@ -145,8 +194,12 @@ try {
   // Stored rows and per-project counts
   const stats = JSON.parse(execFileSync(process.execPath, [path.join(root, "scripts/stats.mjs"), "--persist-to", state, "--json"], { cwd: root, encoding: "utf8" }));
   const count = Object.fromEntries(stats.projects.map((p) => [p.project, p.signups]));
-  ok(JSON.stringify(count) === JSON.stringify({ rra: 2, councils: 1, "short-lets-england": 1, "short-lets-scotland": 1, cbam: 1 }), `npm run stats per-project counts (got ${JSON.stringify(count)})`);
-  ok(stats.total === 6, `total is 6 (got ${stats.total})`);
+  ok(JSON.stringify(count) === JSON.stringify({ rra: 2, councils: 1, "short-lets-england": 1, "short-lets-scotland": 1, cbam: 1, "cbam-vault": 2 }), `npm run stats per-project counts (got ${JSON.stringify(count)})`);
+  ok(stats.total === 8, `total is 8 (got ${stats.total})`);
+  const both = JSON.parse(execFileSync(wrangler, ["d1", "execute", "plainlab_site", "--local", "--persist-to", state, "--json", "--command",
+    "SELECT project, detail FROM waitlist WHERE email = 'smoke+cbam@example.co.uk' ORDER BY project"], { cwd: root, encoding: "utf8" }))[0].results;
+  ok(JSON.stringify(both) === JSON.stringify([{ project: "cbam", detail: null }, { project: "cbam-vault", detail: "calculator: vault offer 19 GBP per month" }]),
+    `one email on both cbam and cbam-vault keeps both rows (got ${JSON.stringify(both)})`);
   const row = JSON.parse(execFileSync(wrangler, ["d1", "execute", "plainlab_site", "--local", "--persist-to", state, "--json", "--command",
     "SELECT detail, consent_at, referrer_host, utm_source, utm_campaign FROM waitlist WHERE project = 'councils'"], { cwd: root, encoding: "utf8" }))[0].results[0];
   ok(row?.detail === "Medway" && row?.referrer_host === "www.linkedin.com" && row?.utm_campaign === "councils" && /^\d{4}-\d\d-\d\dT/.test(row?.consent_at ?? ""), `stored row has detail, consent time, referrer host and UTM (got ${JSON.stringify(row)})`);

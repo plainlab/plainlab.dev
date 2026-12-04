@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-nocheck: plain JS build script; type-checked JS is limited to src/cbam (tsconfig checkJs).
 // Writes migrations/short-lets/0002_seed.sql from src/data/short-lets/scot-councils.json (Vega's read of
 // the mygov.scot council list and five councils' own pages) and src/data/short-lets/register-updates.json.
 // tests/short-lets-seed.test.ts fails if the SQL and the JSON drift apart. Run: npm run app:shortlets:seed
