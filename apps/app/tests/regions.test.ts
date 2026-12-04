@@ -33,8 +33,17 @@ describe("findCouncil", () => {
     expect(findCouncil("Cardiff Council")).toBeNull();
     expect(findCouncil("Atlantis")).toBeNull();
   });
-  it("does not guess the combined Bournemouth council name (TODO in regions.ts)", () => {
+  it("matches common names the PDF prints differently (QA m-9)", () => {
     expect(findCouncil("Bournemouth")?.name).toBe("Bournemouth");
-    expect(findCouncil("Bournemouth, Christchurch and Poole Council")).toBeNull();
+    expect(findCouncil("Bournemouth, Christchurch and Poole Council")?.name).toBe("Bournemouth");
+    expect(findCouncil("BCP Council")?.region).toBe("South West");
+    expect(findCouncil("Isles of Scilly")?.name).toBe("Council of the Isles of Scilly");
+    expect(findCouncil("Newcastle City Council")?.name).toBe("Newcastle upon Tyne City Council");
+    expect(findCouncil("Richmond upon Thames Council")?.region).toBe("London");
+  });
+  it("stays unmatched for names that could mean councils in different regions", () => {
+    // Newcastle-under-Lyme (West Midlands) and Richmondshire (Yorkshire) are also called this.
+    expect(findCouncil("Newcastle")).toBeNull();
+    expect(findCouncil("Richmond")).toBeNull();
   });
 });

@@ -33,6 +33,30 @@ export const PROPERTY_NUMBER_RE = /^P-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 const POSTCODE_RE = /^([A-Z]{1,2}[0-9][A-Z0-9]?)([0-9][A-Z]{2})$/;
 
 export type Errors = Record<string, string>;
+
+/** Messages shared by the forms and the API (copy from the design's flows.md). */
+export const MSG = {
+  email: "Enter an email address like name@example.com.",
+  phone: "Enter a phone number using digits, spaces and + ( ) -, or leave it blank.",
+  landlordNumber: "Enter the landlord number like L-1234-5678, or leave it blank.",
+  propertyNumber: "Enter the property number like P-1234-5678, or leave it blank.",
+  postcode: "Enter a full UK postcode, like AB1 2CD.",
+  councilUnknown: "We can't find that council. Pick one from the list, or check GOV.UK Find your local council.",
+  letStatus: "Choose whether the property is let, becoming let or not let.",
+  duplicate: "A property with this address and postcode is already on your board.",
+  govukLink: "Don't paste links from GOV.UK here. PlainLab never stores the links GOV.UK sends you.",
+} as const;
+
+/** Anything that looks like a link to a gov.uk page (the agent links GOV.UK sends must not be stored). */
+export const GOVUK_LINK_RE = /(?:https?:\/\/|www\.)\S*gov\.uk|\bgov\.uk\//i;
+
+/** Optional free-text note: up to 2,000 characters, no GOV.UK links. */
+export function validateNote(v: unknown): { ok: true; value: string | null } | { ok: false; error: string } {
+  const s = str(v);
+  if (s.length > 2000) return { ok: false, error: "Use 2,000 characters or fewer." };
+  if (GOVUK_LINK_RE.test(s)) return { ok: false, error: MSG.govukLink };
+  return { ok: true, value: s || null };
+}
 export type Result<T> = { ok: true; value: T } | { ok: false; errors: Errors };
 export type Input = Record<string, unknown>;
 
@@ -68,13 +92,14 @@ export function validateLandlord(input: Input): Result<Landlord> {
   const name = oneLine(input.name);
   if (!name) errors.name = "Enter the landlord's name.";
   else if (name.length > 150) errors.name = "Use 150 characters or fewer.";
+  else if (GOVUK_LINK_RE.test(name)) errors.name = MSG.govukLink;
   const email = str(input.email).toLowerCase();
   if (!email) errors.email = "Enter the landlord's email address.";
-  else if (email.length > 254 || !EMAIL_RE.test(email)) errors.email = "Enter an email address, like name@example.co.uk.";
+  else if (email.length > 254 || !EMAIL_RE.test(email)) errors.email = MSG.email;
   const phone = oneLine(input.phone);
-  if (phone && !/^[0-9+()\- ]{6,30}$/.test(phone)) errors.phone = "Enter a phone number using digits, spaces, + ( ) or -.";
+  if (phone && !/^[0-9+()\- ]{6,30}$/.test(phone)) errors.phone = MSG.phone;
   const landlord_number = normaliseLandlordNumber(input.landlord_number);
-  if (landlord_number === false) errors.landlord_number = "Landlord numbers look like L-XXXX-XXXX.";
+  if (landlord_number === false) errors.landlord_number = MSG.landlordNumber;
   if (Object.keys(errors).length) return { ok: false, errors };
   return { ok: true, value: { name, email, phone: phone || null, landlord_number: landlord_number || null } };
 }
@@ -100,25 +125,25 @@ export function validateStatusFields(input: Input, today: ISODate): Result<Statu
     const raw = str(input[key]);
     if (!raw) return null;
     const d = parseUserDate(raw);
-    if (!d) errors[key] = `Enter the ${label} as YYYY-MM-DD or DD/MM/YYYY.`;
+    if (!d) errors[key] = `Enter the ${label} as a real date, like 15/12/2026.`;
     else if (d > today) errors[key] = `The ${label} can't be in the future.`;
     return d;
   };
   const rank = statusRank(status);
   const atLeast = (s: Status) => rank >= statusRank(s);
-  let registered_on = atLeast("property_registered") ? date("registered_on", "registration date") : null;
+  let registered_on = atLeast("property_registered") ? date("registered_on", "registered date") : null;
   let property_number: string | null = null;
   if (atLeast("property_registered")) {
     const p = normalisePropertyNumber(input.property_number);
-    if (p === false) errors.property_number = "Property numbers look like P-XXXX-XXXX.";
+    if (p === false) errors.property_number = MSG.propertyNumber;
     else property_number = p;
     if (!registered_on && !errors.registered_on) errors.registered_on = "Enter the date the property was registered.";
   }
-  const record_completed_on = atLeast("record_complete") ? date("record_completed_on", "record completion date") : null;
+  const record_completed_on = atLeast("record_complete") ? date("record_completed_on", "completed date") : null;
   if (atLeast("record_complete")) {
-    if (!record_completed_on && !errors.record_completed_on) errors.record_completed_on = "Enter the date the property record was completed.";
+    if (!record_completed_on && !errors.record_completed_on) errors.record_completed_on = "Enter the date the record was completed.";
     else if (record_completed_on && registered_on && record_completed_on < registered_on)
-      errors.record_completed_on = "The record can't be completed before the property was registered.";
+      errors.record_completed_on = "The completed date can't be before the registered date.";
   }
   if (Object.keys(errors).length) return { ok: false, errors };
   return { ok: true, value: { status, registered_on, property_number, record_completed_on } };
@@ -139,20 +164,22 @@ export function validateProperty(input: Input, today: ISODate): Result<Property>
   const address = oneLine(input.address);
   if (!address) errors.address = "Enter the property address.";
   else if (address.length > 300) errors.address = "Use 300 characters or fewer.";
+  else if (GOVUK_LINK_RE.test(address)) errors.address = MSG.govukLink;
   const postcode = normalisePostcode(input.postcode);
-  if (!postcode) errors.postcode = "Enter a UK postcode, like B1 1AA.";
+  if (!str(input.postcode)) errors.postcode = "Enter the postcode.";
+  else if (!postcode) errors.postcode = MSG.postcode;
   const council = findCouncil(str(input.council));
-  if (!council) errors.council = str(input.council) ? "Pick the council from GOV.UK's list." : "Pick the local council.";
-  const letRaw = str(input.let_status).toLowerCase().replace(/[\s-]+/g, "_") || "let";
-  if (!isLetStatus(letRaw)) errors.let_status = "Let status must be let, becoming let or not let.";
-  const notes = str(input.notes);
-  if (notes.length > 2000) errors.notes = "Use 2,000 characters or fewer.";
+  if (!council) errors.council = str(input.council) ? MSG.councilUnknown : "Choose the local council.";
+  const letRaw = str(input.let_status).toLowerCase().replace(/[\s-]+/g, "_");
+  if (!isLetStatus(letRaw)) errors.let_status = MSG.letStatus;
+  const notes = validateNote(input.notes);
+  if (!notes.ok) errors.notes = notes.error;
   const st = validateStatusFields(input, today);
   if (!st.ok) Object.assign(errors, st.errors);
   if (Object.keys(errors).length || !st.ok || !council || !postcode) return { ok: false, errors };
   return {
     ok: true,
-    value: { address, postcode, council: council.name, region: council.region, let_status: letRaw as LetStatus, notes: notes || null, ...st.value },
+    value: { address, postcode, council: council.name, region: council.region, let_status: letRaw as LetStatus, notes: notes.ok ? notes.value : null, ...st.value },
   };
 }
 

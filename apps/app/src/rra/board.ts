@@ -11,10 +11,10 @@
 //   registered your first property."
 // The app shows dates and the statuses the agent entered; it never says a landlord is (non-)compliant.
 
-import { addYears, daysBetween, formatLongDate, type ISODate } from "./dates";
+import { addYears, daysBetween, formatShortDate, type ISODate } from "./dates";
 import { FEE_SOURCE_URL, formatPounds, proRatedFee } from "./fee";
 import { regionWindow } from "./regions";
-import { recordDueDate, statusRank, STATUS_LABELS, type LetStatus, type Status } from "./validate";
+import { recordDueDate, statusRank, type LetStatus, type Status } from "./validate";
 
 export interface PropertyRow {
   id: number;
@@ -124,7 +124,7 @@ export function computeBoard(rows: PropertyRow[], today: ISODate): BoardRow[] {
 export interface BoardFilter {
   region?: string;
   status?: Status;
-  /** Not registered and the window closes in 0–30 days. */
+  /** Let or becoming let, not registered, and the window closes in 0–30 days. */
   due30?: boolean;
   /** Registered, record not complete, and past the 28-day date. */
   overdue28?: boolean;
@@ -135,7 +135,7 @@ export function filterBoard(rows: BoardRow[], f: BoardFilter): BoardRow[] {
     (r) =>
       (!f.region || r.region === f.region) &&
       (!f.status || r.status === f.status) &&
-      (!f.due30 || (!r.registered && r.window_days_left !== null && r.window_days_left >= 0 && r.window_days_left <= CHASE_WINDOW_DAYS)) &&
+      (!f.due30 || (!r.registered && r.let_status !== "not_let" && r.window_days_left !== null && r.window_days_left >= 0 && r.window_days_left <= CHASE_WINDOW_DAYS)) &&
       (!f.overdue28 || r.clock === "overdue"),
   );
 }
@@ -161,46 +161,64 @@ export function sortBoard(rows: BoardRow[], key: SortKey = "window_closes", dir:
 export const totalFeePence = (rows: BoardRow[]) => rows.reduce((n, r) => n + r.fee_estimate_pence, 0);
 
 export interface ChaseRow extends BoardRow {
+  /** "window" (registration window closing or closed) or "clock" (28-day record clock). */
+  group: "window" | "clock";
   message: string;
 }
 
+export interface ChaserAgency {
+  name: string;
+  /** The email landlords give GOV.UK as their agent's; "[agency email]" when not set. */
+  chaser_email?: string | null;
+}
+
 /** Window rows first (closest deadline first), then 28-day clocks (least time first). */
-export function chaseList(rows: BoardRow[], agencyName: string): ChaseRow[] {
-  const urgency = (r: BoardRow) => Math.min(r.chase.includes("record_due") ? (r.record_days_left ?? 0) : Infinity, r.chase.some((c) => c !== "record_due") ? (r.window_days_left ?? 0) : Infinity);
+export function chaseList(rows: BoardRow[], agency: ChaserAgency): ChaseRow[] {
+  const group = (r: BoardRow): ChaseRow["group"] => (r.chase.includes("record_due") ? "clock" : "window");
+  const left = (r: BoardRow) => (group(r) === "clock" ? r.record_days_left : r.window_days_left) ?? 0;
   return rows
     .filter((r) => r.chase.length)
-    .sort((a, b) => urgency(a) - urgency(b) || a.id - b.id)
-    .map((r) => ({ ...r, message: chaserMessage(r, agencyName) }));
+    .sort((a, b) => (group(a) === group(b) ? 0 : group(a) === "window" ? -1 : 1) || left(a) - left(b) || a.id - b.id)
+    .map((r) => ({ ...r, group: group(r), message: chaserMessage(r, agency) }));
 }
 
 const days = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
 
-/** A ready-to-copy message to the landlord. Never sent by the app. */
-export function chaserMessage(r: BoardRow, agencyName: string): string {
-  const firstName = r.landlord_name.split(/\s+/)[0] || r.landlord_name;
-  const lines = [`Hi ${firstName},`, ""];
-  const where = `${r.address}, ${r.postcode}`;
-  if (r.chase.includes("window_closing") && r.window_closes && r.window_days_left !== null) {
-    const left = r.window_days_left === 0 ? "today is the last day" : `${days(r.window_days_left)} left`;
-    lines.push(
-      `${where} is in the ${r.region} registration period for the Register your rental property service, which ends on ${formatLongDate(r.window_closes)} (${left}).`,
-      `Our records show: ${STATUS_LABELS[r.status]}. Please register the property and add us as your agent so we can help complete the property record.`,
-    );
-  } else if (r.chase.includes("window_closed") && r.window_closes) {
-    lines.push(
-      `${where} was in the ${r.region} registration period for the Register your rental property service, which ended on ${formatLongDate(r.window_closes)}.`,
-      `Our records show: ${STATUS_LABELS[r.status]}. Please register the property as soon as you can and add us as your agent.`,
-    );
+/**
+ * A ready-to-copy message to the landlord (templates A–D in the design's flows.md). Never sent by the
+ * app, never says the landlord is compliant or not, never contains a GOV.UK password or agent link.
+ */
+export function chaserMessage(r: BoardRow, agency: ChaserAgency): string {
+  const who = r.landlord_name.trim() || "there";
+  const email = agency.chaser_email?.trim() || "[agency email]";
+  const addr = `${r.address}, ${r.postcode}`;
+  const end = `Source: ${FEE_SOURCE_URL}\n\nThank you,\n${agency.name}`;
+  if (r.chase.includes("record_due") && r.registered_on && r.record_due && r.record_days_left !== null) {
+    const when = r.record_days_left < 0 ? "that date has passed" : r.record_days_left === 0 ? "today" : `${days(r.record_days_left)} left`;
+    return [
+      `Hello ${who},`,
+      `${addr} was registered on ${formatShortDate(r.registered_on)}. GOV.UK says the property record must be completed within 28 days of registering, so the record is due by ${formatShortDate(r.record_due)} (${when}).`,
+      "Please send us anything we still need for the record, or tell us if you have already completed it.",
+      end,
+    ].join("\n\n");
   }
-  if (r.chase.includes("record_due") && r.record_due && r.registered_on && r.record_days_left !== null) {
-    const when = r.record_days_left < 0 ? `that date passed ${days(-r.record_days_left)} ago` : r.record_days_left === 0 ? "that is today" : `${days(r.record_days_left)} left`;
-    lines.push(
-      `${where} was registered on ${formatLongDate(r.registered_on)}. GOV.UK says the property record must be completed within 28 days of registering, so by ${formatLongDate(r.record_due)} (${when}).`,
-      "Please send us anything still missing so the record can be completed.",
-    );
-  }
-  lines.push("", `GOV.UK guidance: ${FEE_SOURCE_URL}`, "", "Thanks,", agencyName);
-  return lines.join("\n");
+  const closes = !r.window_closes || r.window_days_left === null
+    ? "has no published dates yet"
+    : r.window_days_left < 0
+      ? `closed on ${formatShortDate(r.window_closes)}`
+      : `closes on ${formatShortDate(r.window_closes)} (${r.window_days_left === 0 ? "today" : `${days(r.window_days_left)} from now`})`;
+  const ask =
+    r.status === "landlord_registered"
+      ? `Our records show you have registered as a landlord. Please now register this property and give ${email} as the agent's email address, so GOV.UK sends us a link for it.`
+      : r.status === "agent_link_received"
+        ? "We have the link GOV.UK sent us for this property. Please let us know once the property is registered on GOV.UK and we will update our records."
+        : `As the landlord, you start the registration and pay the fee on GOV.UK. When it asks for an agent's email address, please give ${email}. GOV.UK then sends us a link for this property so we can help with the property record.`;
+  return [
+    `Hello ${who},`,
+    `A reminder about ${addr}. It needs to be registered on GOV.UK's Register your rental property service. The registration window for ${r.region} ${closes}.`,
+    ask,
+    end,
+  ].join("\n\n");
 }
 
 export { formatPounds };
