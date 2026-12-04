@@ -330,6 +330,7 @@ describe("dashboard, register and exports", () => {
     expect(ics.text).toContain("SUMMARY:Heather Cottage: Licence date\r\n");
     const csv = await call("/export.csv", { cookie: a.cookie });
     expect(csv.headers.get("content-disposition")).toBe('attachment; filename="plainlab-short-lets-2026-12-04.csv"');
+    expect([ics.headers.get("x-robots-tag"), csv.headers.get("x-robots-tag")]).toEqual(["noindex", "noindex"]);
     const lines = csv.text.replace(/^﻿/, "").trim().split("\r\n");
     expect(lines).toHaveLength(5);
     expect(lines[1]).toBe("Mill House,England,,Gas safety certificate,2026-11-20,-14,Date passed,");

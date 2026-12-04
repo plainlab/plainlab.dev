@@ -12,7 +12,7 @@ import { RESET_EMAIL_LIMIT, RESET_EMAIL_WINDOW_MS, RESET_IP_LIMIT } from "../sha
 import { dailyLimit, mailerFromEnv, sendWithBudget, textToHtml, type MailEnv, type Mailer } from "../shared/mail";
 import type { PolarEnv } from "../shared/polar";
 import { consumeResetToken, createResetToken, FORGOT_MESSAGE, RESET_INVALID_MESSAGE, resetEmail, validateNewPassword } from "../shared/reset";
-import { fail, HttpError, json, readJson, sameOrigin, setCookie, UNSAFE_METHODS } from "../shared/http";
+import { API_HEADERS, fail, HttpError, json, readJson, sameOrigin, setCookie, UNSAFE_METHODS } from "../shared/http";
 import {
   attemptKey, createSession, destroySession, getSession, openSigninGate, pruneAttempts, reserveAttempt, signinSucceeded,
   SESSION_COOKIE, SESSION_TTL_MS, SIGNUP_LIMIT, type Session,
@@ -562,10 +562,7 @@ function download(body: string, type: string, filename: string): Response {
     headers: {
       "content-type": type,
       "content-disposition": `attachment; filename="${filename}"`,
-      "cache-control": "no-store",
-      "x-content-type-options": "nosniff",
-      "referrer-policy": "no-referrer",
-      "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+      ...API_HEADERS,
     },
   });
 }

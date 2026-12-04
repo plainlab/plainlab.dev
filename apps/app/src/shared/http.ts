@@ -2,12 +2,23 @@
 
 import { originAllowed } from "../../../../server/waitlist";
 
-const API_HEADERS = {
+// Every API response carries these. X-Robots-Tag keeps app.plainlab.dev out of search results: static
+// files get it from public/_headers, which Cloudflare Pages doesn't apply to Functions' responses.
+export const API_HEADERS = {
+  "x-robots-tag": "noindex",
   "cache-control": "no-store",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
   "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
 };
+
+/** Adds X-Robots-Tag: noindex to a Functions response that lacks it (used by every functions/ entry point). */
+export function noindex(res: Response): Response {
+  if (res.headers.get("x-robots-tag")) return res;
+  const out = new Response(res.body, res);
+  out.headers.set("x-robots-tag", "noindex");
+  return out;
+}
 
 export class HttpError extends Error {
   constructor(public status: number, public code: string, public details?: Record<string, unknown>) {
