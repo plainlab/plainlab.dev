@@ -92,7 +92,7 @@ export function consoleMailer(local: boolean): Mailer {
 export interface MailEnv {
   RESEND_API_KEY?: string;
   MAIL_FROM?: string;
-  /** Sends allowed per UTC day for this app (default 50: two apps share Resend's free 100/day). */
+  /** Sends allowed per UTC day for each database (default 25: four databases share Resend's free 100/day). */
   MAIL_DAILY_LIMIT?: string;
 }
 
@@ -100,7 +100,7 @@ export function mailerFromEnv(env: MailEnv, local: boolean): Mailer {
   return env.RESEND_API_KEY ? resendMailer(env.RESEND_API_KEY, env.MAIL_FROM || DEFAULT_FROM) : consoleMailer(local);
 }
 
-export const DEFAULT_DAILY_LIMIT = 50;
+export const DEFAULT_DAILY_LIMIT = 25;
 /** Sends kept back each day for password resets; reminders stop this many short of the limit. */
 export const RESET_RESERVE = 10;
 

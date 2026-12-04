@@ -30,8 +30,8 @@ migrations_dir = "../../migrations/cbam"
 [vars]
 APP_URL = "https://app.plainlab.dev"
 MAIL_FROM = "PlainLab <no-reply@mail.plainlab.dev>"
-# Each app's sends per UTC day; Resend's free tier allows 100/day across the account.
-MAIL_DAILY_LIMIT = "50"
+# Sends per UTC day for each database; four databases at 25 fit Resend's free 100/day.
+MAIL_DAILY_LIMIT = "25"
 # RESEND_API_KEY is a secret: `npx wrangler secret put RESEND_API_KEY` in this folder. Never put it here.
 # Short-lets reminders follow each host's plan (free: 1 property). Set POLAR_PRODUCT_SL_5_MONTHLY,
 # POLAR_PRODUCT_SL_5_YEARLY and POLAR_PRODUCT_SL_20_MONTHLY here to the same product IDs as the Pages

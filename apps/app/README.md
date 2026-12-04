@@ -275,7 +275,7 @@ In Polar, add a webhook endpoint at `https://app.plainlab.dev/rra/api/billing/we
 
 - **The key** is the `RESEND_API_KEY` secret (`wrangler pages secret put` / `wrangler secret put`). It is never in the repo or logs.
 - **Fail-safe:** sending never throws and never blocks or changes the response. Failures are logged without the recipient or link.
-- **Cap handling:** Resend's free plan allows 100 emails a day and 3,000 a month ([pricing](https://resend.com/pricing)). Each database keeps its own daily count (`mail_daily`): the accounts DB for sign-in codes and each app's DB for its reminders, each capped at `MAIL_DAILY_LIMIT` (default 50). **Four counts at 50 can add up to 200 a day, more than the free plan's 100**, so on the free plan set `MAIL_DAILY_LIMIT=25` on the Pages project and the Worker (4 Ã— 25 = 100), or move to Pro. Reminders stop 10 short of the limit, so there is always room for sign-in codes. A Resend 429 `daily_quota_exceeded` or `monthly_quota_exceeded` marks the day as capped, so no more calls are made that UTC day; `rate_limit_exceeded` is retried by the next run. Each send has an `Idempotency-Key`.
+- **Cap handling:** Resend's free plan allows 100 emails a day and 3,000 a month ([pricing](https://resend.com/pricing)). Each database keeps its own daily count (`mail_daily`): the accounts DB for sign-in codes and each app's DB for its reminders, each capped at `MAIL_DAILY_LIMIT` (default 25). Four counts at 25 add up to 100 a day, the free plan's limit, so the default fits the free plan; on Pro, raise it on the Pages project and the Worker. Reminders stop 10 short of the limit, so there is always room for sign-in codes. A Resend 429 `daily_quota_exceeded` or `monthly_quota_exceeded` marks the day as capped, so no more calls are made that UTC day; `rate_limit_exceeded` is retried by the next run. Each send has an `Idempotency-Key`.
 - **Sign-in codes:** sent by the launcher (see [Email code](#email-code)), counted in the accounts DB. A failed send is a 503 with a pointer to Google, and the code is never logged in production.
 
 ### DNS for `mail.plainlab.dev` (owner's step; nothing has been changed)
@@ -322,7 +322,7 @@ Set on the Pages project (and the Worker where marked). Secrets via `wrangler â€
 | `ALLOWED_ORIGINS` | no | Pages | Extra origins allowed to make state-changing calls. |
 | `RESEND_API_KEY` | yes | Pages, Worker | Resend sending key. Unset: no email is sent (logged). |
 | `MAIL_FROM` | no | Pages, Worker | Default `PlainLab <no-reply@mail.plainlab.dev>`. |
-| `MAIL_DAILY_LIMIT` | no | Pages, Worker | Sends per UTC day for each of the four databases (default 50; use 25 on Resend's free plan). |
+| `MAIL_DAILY_LIMIT` | no | Pages, Worker | Sends per UTC day for each of the four databases (default 25, which keeps the four within Resend's free 100 a day; raise it on Pro). |
 | `POLAR_ACCESS_TOKEN` | yes | Pages | Polar organisation access token. Unset: plans show as unavailable. |
 | `POLAR_SERVER` | no | Pages | `production` for live; anything else is the sandbox. |
 | `POLAR_WEBHOOK_SECRET_RRA` | yes | Pages | Secret of the RRA webhook endpoint. |

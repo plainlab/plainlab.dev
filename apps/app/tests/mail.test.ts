@@ -50,7 +50,7 @@ describe("sendWithBudget", () => {
     expect((await sendWithBudget(db, mailer, msg, { now: now + 3600_000, limit: 12, priority: "reset" })).ok).toBe(true);
   });
   it("reads MAIL_DAILY_LIMIT with a safe default", () => {
-    expect([dailyLimit({}), dailyLimit({ MAIL_DAILY_LIMIT: "80" }), dailyLimit({ MAIL_DAILY_LIMIT: "-1" })]).toEqual([50, 80, 50]);
+    expect([dailyLimit({}), dailyLimit({ MAIL_DAILY_LIMIT: "80" }), dailyLimit({ MAIL_DAILY_LIMIT: "-1" })]).toEqual([25, 80, 25]);
   });
 });
 
