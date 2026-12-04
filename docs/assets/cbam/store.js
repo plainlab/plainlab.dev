@@ -4,7 +4,7 @@
 // and reports `ok: false` so the page can warn. Everything read back is checked before it's used,
 // because localStorage can be edited by hand or left over from another version.
 import { isISODate } from "./calc.js?v=fd33e5d2";
-import { MAX_VALUE_PENCE } from "./logic.js?v=8c2e6490";
+import { MAX_VALUE_PENCE } from "./logic.js?v=fb9f13a7";
 
 export const KEYS = Object.freeze({ rows: "plainlab.cbam.rows.v1", records: "plainlab.cbam.records.v1" });
 

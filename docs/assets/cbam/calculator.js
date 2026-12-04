@@ -9,11 +9,11 @@ import { buildGoodsIndex } from "./calc.js?v=fd33e5d2";
 import { buildCountries } from "./countries.js?v=d7b90dd7";
 import {
   COLLECTION_URL, GOODS_URL, INFERRED_7204, RECORDS_URL, SAMPLE_AS_OF, THRESHOLD_LABEL, TARIFF_URL,
-  codeCheckView, computeResult, parseProcedure, countFrom, describeRow, forwardDefault, groupCode, kgText, longDate, makeRecord, money,
+  codeCheckView, computeResult, hasFullMonthlyCheck, parseProcedure, countFrom, describeRow, forwardDefault, groupCode, kgText, longDate, makeRecord, money,
   needsFullCodeText, plural, recordResultWords, runForward, sampleRows, shortDate, todayIso, validateForm,
-} from "./logic.js?v=8c2e6490";
-import { MAX_BYTES, readCsv, toCsv } from "./csv.js?v=55b0c911";
-import { createStore } from "./store.js?v=59fd5c45";
+} from "./logic.js?v=fb9f13a7";
+import { MAX_BYTES, readCsv, toCsv } from "./csv.js?v=b2b5537e";
+import { createStore } from "./store.js?v=4043af32";
 import goodsData from "./goods-data.js?v=b23b4a07";
 import countriesData from "./countries-data.js?v=7d035c16";
 
@@ -549,12 +549,16 @@ const stamp = (iso) => {
 const fwdWords = (f) => `${money(f.amountPence)} expected from ${longDate(f.from)}, ${f.reached ? THRESHOLD_LABEL + " or more" : "below " + THRESHOLD_LABEL}`;
 $("record-btn").addEventListener("click", () => {
   const rec = makeRecord(compute(), state.fwd, uid(), new Date());
+  const offerBefore = hasFullMonthlyCheck(records);
   records.unshift(rec);
   const ok = saveRecords();
   state.undo = null;
+  const offerNow = !offerBefore && hasFullMonthlyCheck(records);
   setStatus($("record-status"), ok ? "ok" : "bad", `Recorded: check as of ${longDate(rec.asOf)}, ${recordResultWords(rec)}. ` +
-    (ok ? `Saved in this browser on ${stamp(rec.savedAt)}.` : "We couldn't save it in this browser. Print a summary to keep a copy."));
+    (ok ? `Saved in this browser on ${stamp(rec.savedAt)}.` : "We couldn't save it in this browser. Print a summary to keep a copy.") +
+    (offerNow ? " Below your records: an optional Records vault that keeps them on file for you." : ""));
   renderRecords();
+  renderVault();
   renderData();
   focusStatus($("record-status"));
 });
@@ -582,6 +586,7 @@ function renderRecords() {
           state.undo = { kind: "record", item: r, at };
           setStatus($("record-status"), "info", [`Deleted the record for ${longDate(r.asOf)}. `, h("button", { type: "button", class: "btn btn-line btn-sm", onclick: undo }, "Undo")]);
           renderRecords();
+          renderVault();
           renderData();
           focusStatus($("record-status"));
         },
@@ -613,7 +618,7 @@ function renderPrint(r) {
     box.append(table(["Tax-point date", "Code", "Description", "Origin", "Net kg", "Value", "Counts?"], [...rows].sort((a, b) => -byDateDesc(a, b)).map((row) => {
       const d = describe(row);
       return h("tr", null,
-        h("th", { scope: "row", text: shortDate(row.date) }), h("td", { text: groupCode(row.code) }), h("td", { text: row.desc }),
+        h("th", { scope: "row", class: "nowrap", text: shortDate(row.date) }), h("td", { class: "nowrap", text: groupCode(row.code) }), h("td", { class: "desc", text: row.desc }),
         h("td", { text: countries.name(row.origin) }), h("td", { class: "num", text: row.kg === null ? "" : row.kg.toLocaleString("en-GB") }),
         h("td", { class: "num", text: money(row.valuePence) }), h("td", { text: d.counts ? "Yes" : "No: " + reasonsText(d) }));
     })));
@@ -649,7 +654,7 @@ $("delete-all-btn").addEventListener("click", () => {
     setStatus($("delete-status"), "ok", "There's nothing saved in this browser to delete.");
     return focusStatus($("delete-status"));
   }
-  $("delete-text").textContent = `This removes ${plural(rows.length, "import")} and ${plural(records.length, "recorded check")} from this browser. It can't be undone, so export a CSV first if you want a copy. If you joined the reminder list, we keep that email separately: write to hi@plainlab.dev to have it removed.`;
+  $("delete-text").textContent = `This removes ${plural(rows.length, "import")} and ${plural(records.length, "recorded check")} from this browser. It can't be undone, so export a CSV first if you want a copy. If you joined the reminder list or asked about the Records vault, we keep that email separately: write to hi@plainlab.dev to have it removed.`;
   $("delete-confirm").hidden = false;
   $("delete-all-btn").setAttribute("aria-expanded", "true");
   $("delete-title").focus();
@@ -682,7 +687,17 @@ $("delete-yes").addEventListener("click", () => {
   focusStatus($("delete-status"));
 });
 
-/* ---------- vault reservation ---------- */
+/* ---------- records vault offer ---------- */
+// Offered only once the user has recorded a full monthly check (mvp-spec "Paywall rule"). Before
+// that, nothing about it shows. The calculator itself never gets a limit.
+function renderVault() {
+  const show = hasFullMonthlyCheck(records);
+  $("vault").hidden = !show;
+  if (!show) {
+    $("vault-form").hidden = true;
+    $("vault-btn").setAttribute("aria-expanded", "false");
+  }
+}
 $("vault-btn").addEventListener("click", () => {
   const f = $("vault-form");
   const open = f.hidden;
@@ -700,6 +715,7 @@ function renderAll() {
   renderResult(r);
   renderMonthly(r);
   renderRecords();
+  renderVault();
   renderData();
   if (document.body.classList.contains("view-print")) renderPrint(r);
 }

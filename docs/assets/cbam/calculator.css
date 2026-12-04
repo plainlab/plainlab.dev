@@ -125,10 +125,12 @@ td .small { display: block; }
 .rules li { padding: 12px 0; border-top: 1px solid var(--line); }
 .rules li:first-child { border-top: 0; }
 .rules .src { display: block; margin-top: 2px; }
-.vault { border-width: 2px; border-color: var(--accent); gap: 12px; }
-.vault h2 { margin: 0; }
+.vault { border-width: 2px; border-color: var(--accent); gap: 12px; margin-top: 24px; }
+.vault[hidden] { display: none; }
+.vault h2, .vault h3 { margin: 0; }
+.vault .actions { margin: 0; }
 .vault p, .vault ul { margin: 0; }
-.vault .btn { align-self: flex-start; }
+.vault > .btn, .vault .form .btn { align-self: flex-start; }
 .vault .form { margin-top: 4px; }
 .vault .form[hidden] { display: none; }
 .disclaimer { margin-top: 32px; }
@@ -138,7 +140,12 @@ td .small { display: block; }
 .print-summary h1 { font-size: 1.6rem; }
 .print-summary h2 { font-size: 1.2rem; margin: 1.4em 0 0.4em; }
 .print-summary table { font-size: 0.85rem; }
-.print-summary th, .print-summary td { padding: 4px 6px; overflow-wrap: anywhere; }
+/* Only Description may break inside a word (Rigel N-1): with overflow-wrap:anywhere on every cell, one
+   long unbroken description squeezed the short columns to a letter or two. Other cells wrap at spaces,
+   and dates, codes and amounts never wrap. */
+.print-summary th, .print-summary td { padding: 4px 6px; overflow-wrap: normal; }
+.print-summary td.desc { overflow-wrap: anywhere; word-break: break-word; min-width: 6rem; }
+.print-summary .nowrap, .print-summary .num { white-space: nowrap; }
 .print-summary p, .print-summary li { overflow-wrap: anywhere; }
 .print-summary .scroll { border: 0; overflow: visible; margin: 0; }
 body.view-print .no-print { display: none; }

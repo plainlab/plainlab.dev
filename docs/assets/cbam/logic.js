@@ -339,8 +339,11 @@ export function computeResult(rows, index, asOf, forward = null) {
   const classified = rows.map((r) => classifyRow(r, index));
   const countingCount = classified.filter((c) => c.counts).length;
   const needsFullCode = { count: 0, pence: 0 };
+  // Only rows that a full code could make count: the short code is the sole reason (origin, date and
+  // procedure all pass), and the row is dated on or before the as-of date (Rigel N-2).
   for (const c of classified) {
-    if (!c.excludedBy.includes("code_check_full")) continue;
+    if (c.excludedBy.length !== 1 || c.excludedBy[0] !== "code_check_full") continue;
+    if (!c.date || c.date > asOf) continue;
     needsFullCode.count += 1;
     needsFullCode.pence += c.valuePence ?? 0;
   }
@@ -409,6 +412,15 @@ export function makeRecord(result, fwd, id, now) {
     rowCount: result.rowCount, countingCount: result.countingCount, fwd: fwd ? { ...fwd } : null,
   };
 }
+
+/**
+ * True once the user has recorded a full monthly check: a saved record with imports in it, made on or
+ * after the first monthly check (1 January 2027), so it has a 12-month total. The page offers the
+ * records vault only then (mvp-spec "Paywall rule").
+ * @param {CheckRecord[]} records
+ */
+export const hasFullMonthlyCheck = (records) =>
+  Array.isArray(records) && records.some((r) => Boolean(r && r.checkDate && r.rowCount > 0));
 
 /** "£42,600, below £50,000" or "before the monthly checks start" @param {CheckRecord} r */
 export function recordResultWords(r) {

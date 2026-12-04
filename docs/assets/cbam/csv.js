@@ -1,7 +1,7 @@
 // @ts-check
 // CSV import and export for the CBAM calculator. Runs in the browser (the file is read there and never
 // uploaded) and in Node for tests. Ported from Iris's prototype (design/prototype/assets/calc-core.js).
-import { ORIGIN_ERROR, isOverMaxMoney, parseDateText, parseKg, parseMoney, parseProcedure } from "./logic.js?v=8c2e6490";
+import { ORIGIN_ERROR, isOverMaxMoney, parseDateText, parseKg, parseMoney, parseProcedure } from "./logic.js?v=fb9f13a7";
 
 /**
  * @typedef {import("./countries.js").Countries} Countries
