@@ -528,15 +528,13 @@
       var badge = e.phase === "paid"
         ? (p.status === "past_due" ? '<span class="badge badge-bad">Payment needed</span>'
           : '<span class="badge badge-ok badge-done">Paid' + (p.renews_on ? ", " + (p.cancels_at_period_end ? "ends " : "renews ") + esc(fmtDate(p.renews_on)) : "") + "</span>")
-        : e.phase === "trial" ? '<span class="badge badge-warn">Trial, ' + plural(e.trial_days_left, "day") + " left</span>"
+        : e.phase === "trial" ? '<span class="badge badge-warn">Free trial, ' + plural(e.trial_days_left, "day") + " left</span>"
         : b.can_write ? '<span class="badge badge-ok badge-done">Every feature</span>'
         : '<span class="badge badge-bad">Read and export only</span>';
       var now = e.phase === "paid"
         ? "<p><strong>" + esc(p.name) + "</strong>: every feature." + (p.renews_on ? " " + (p.cancels_at_period_end ? "Ends" : "Renews") + " on " + esc(fmtDate(p.renews_on)) + "." : "") +
           (p.status === "past_due" ? " <strong>The last payment failed.</strong> Update your card in the billing portal." : "") + "</p>"
-        : e.phase === "trial" ? "<p><strong>Free plan</strong>: every feature for " + plural(e.trial_days_left, "more day", "more days") + ".</p>"
-        : b.can_write ? "<p><strong>Plan</strong>: every feature.</p>"
-        : "<p><strong>Read and export only.</strong></p>";
+        : ""; // the badge says it; the note below has the detail
       var html = flashHtml() + '<div class="page-head"><h1>Account</h1></div><div class="ruled">' +
         '<section aria-labelledby="plan-h" id="plan"><h2 id="plan-h">Plan</h2><div id="plan-body"><div class="plan-now">' + badge + now + "</div>" +
         (b.note ? '<p class="small">' + esc(b.note) + "</p>" : "") +
