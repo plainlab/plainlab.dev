@@ -5,12 +5,40 @@ videos are for the owner to review. **Never run `plaintake publish` from this fo
 
 | Demo | Scenario | Length | What it shows |
 | --- | --- | --- | --- |
-| RRA Register Tracker | `rra-tracker.demo.ts` | 88.6 s | sign up, CSV import of 20 properties, board, mark registered, £5.34 fee estimate, chase list and chaser message, fees page, day 15 free plan (5 active), paywall, plans not on sale, editing still works, CSV export |
-| Short-let licence reminders | `short-lets.demo.ts` | 82.9 s | sign up, add a Highland cottage, licence dates, Highland Council's own renewal wording, certificate dates, Due in 90 days, `.ics` export, day 15 free plan (1 property), paywall, plans not on sale, the first property stays usable |
-| CBAM calculator and CBAM Records | `cbam.demo.ts` | 83.7 s | free calculator with fake sample imports, rows that don't count and why, the 12-month check against £50,000, record and export, "Start the vault free", sign up, 45 free days, upload the calculator's CSV, the same check in the vault, record it, saved checks, day 46: recording asks for the £19/month plan (not on sale), the log stays exportable and deleting a row still works |
+| RRA Register Tracker | `rra-tracker.demo.ts` (`rra-tracker-v2`) | 88.9 s | the register's cost (£65 a year, up to £7,000, 24 minutes), sign in with Google at app.plainlab.dev, CSV import of 20 properties, mark registered, £5.34 fee estimate, chase list and chaser, day 15 free plan (5 active), paywall, plans not on sale, £29 against Landlord Logbook's £35 per property |
+| Short-let licence reminders | `short-lets.demo.ts` (`short-lets-v2`) | 87.2 s | the licence's cost (up to £2,500 and a one-year ban, Edinburgh's £653 or £1,053), sign in with Google, add a Highland cottage, licence dates, Highland Council's own renewal wording, certificate dates, `.ics` export, day 15 free plan (1 property), paywall, plans not on sale, £9 against YourCompliance's £29.95 for five |
+| CBAM Records | `cbam.demo.ts` (`cbam-v2`) | 84.7 s | the duty (£50,000 in 12 months, checked monthly from 1 January 2027; £500 for not keeping records; over 80% fall below), sign in with Google, 45 free days, upload the imports CSV, the monthly check, record it, saved checks, day 46 paywall, plans not on sale, £19 against Oremly's £149 a month and Dubrink Starter's £1,990 a year |
 
-All three are 1920×1080 (16:9) with hard subtitles, an English voice (Kokoro `af_heart`), the cursor shown,
-camera zoom, and a 2.5 s teal PlainLab card at the end.
+All three are 1920×1080 (16:9) with hard subtitles, an English voice (Kokoro `af_heart`, speed 1.2), the
+cursor shown, camera zoom, and a 2.5 s teal card at the end with each product's own name. The v1 videos
+(email sign-up, no "why" sections) are in git history.
+
+Each video follows the same order: the problem and its cost (about 15 s, slides), the job end to end
+starting from app.plainlab.dev and "Continue with Google", the free plan and the paywall, then the price
+against the cost (slide), ending on the card.
+
+## Slides and sourced numbers
+
+`slides/*.html` are static pages the stage serves on the app's origin, styled with the app's own CSS. Every
+number on them comes from `research/wtp/<product>.md` section 4 ("On-screen numbers" and the "Honest
+comparison line"), was re-opened at its source on 4 December 2026, and carries a source line under it. The
+price slides keep the "price only, theirs does more" and "arithmetic is ours" caveats on screen. The card
+being read is highlighted with the URL hash (`:target`), because the slides' CSP blocks inline script, and
+slide steps declare no camera target so the whole slide stays in frame.
+
+## Sign-in
+
+The stage binds `FAKE_GOOGLE=1`, so "Continue with Google" opens the app's localhost-only stand-in picker
+("This is the local stand-in for Google sign-in. It only runs on localhost."). The scenarios pick
+"Sam Taylor" and say on screen that it is a stand-in. No Google account is used.
+
+## Pinned dates
+
+The app's test dates move "today" on the server. For CBAM, a saved check's time still comes from the
+server's real clock, so `cbam.demo.ts` fixes the browser clock to the test day (`page.clock.setFixedTime`)
+and rewrites `saved_at` in the API responses the page receives (`page.route`) to 4 Jan 2027, 09:42. That
+is recording-only; the app and its database are unchanged. RRA's property history still shows the real
+server date in one small line.
 
 ## Invented data
 
@@ -18,7 +46,7 @@ Everything typed or imported is made up: the agency "Northgate Lettings", the la
 `assets/rra-portfolio.csv`, `example.com` emails, `07700 900xxx` phone numbers, "Sample Street"-style
 addresses, the licence number and every date. The CBAM rows are the calculator's own "Try fake sample data"
 (every description says "fake sample"); `assets/cbam-imports.csv` is that sample exported with the calculator's
-"Export CSV" button, because a recording's browser can't keep a download for the vault to upload. Billing is not set up locally, so the paywall shows "Plans
+"Export CSV" button, because a recording's browser can't keep a download for the vault to upload. Sam Taylor (`sam@example.co.uk`) is the stand-in Google account. The short-let cottage is "Glen View Cottage". Billing is not set up locally, so the paywall shows "Plans
 aren't available to buy yet" and nothing is charged or faked. The Highland Council quote is the app's own
 verified text from the council's page.
 
@@ -71,18 +99,19 @@ node demos/stage.mjs -- plaintake run demos/rra-tracker.demo.ts --output demos/o
 plaintake warm demos/out/rra-warm
 
 # 3. Final take (same command, final folder), then check it
-node demos/stage.mjs -- plaintake run demos/rra-tracker.demo.ts --output demos/out/rra-tracker --base-url http://localhost:8811 --subtitles hard --speech on --voice af_heart --cursor on --camera zoom --config demos/rra-tracker.config.json
-plaintake verify demos/out/rra-tracker
-node demos/check-pauses.mjs demos/out/rra-tracker/output/rra-tracker.mp4
+node demos/stage.mjs -- plaintake run demos/rra-tracker.demo.ts --output demos/out/rra-v2 --base-url http://localhost:8811 --subtitles hard --speech on --voice af_heart --cursor on --camera zoom --config demos/rra-tracker.config.json
+plaintake verify demos/out/rra-v2
+node demos/check-pauses.mjs demos/out/rra-v2/output/rra-tracker-v2.mp4
 ```
 
-For short-lets, use `short-lets.demo.ts`, `short-lets.config.json` and `demos/out/short-lets`; for CBAM,
-`cbam.demo.ts`, `cbam.config.json` and `demos/out/cbam`.
+For short-lets, use `short-lets.demo.ts`, `short-lets.config.json` and `demos/out/short-lets-v2`; for CBAM,
+`cbam.demo.ts`, `cbam.config.json` and `demos/out/cbam-v2`. The video is named after the scenario id
+(`<id>.mp4`) and its captions are in `captions/captions.srt`.
 
 The warm take matters. If speech synthesis is slower than the time set aside for it, the first take has
 pauses and comes out longer. The final take reads every clip from the cache.
 
-The video is written to `demos/out/<name>/output/<name>.mp4`. `demos/out/` is git-ignored.
+`demos/out/` is git-ignored.
 
 ## Checks before handing a video over
 
@@ -90,6 +119,9 @@ The video is written to `demos/out/<name>/output/<name>.mp4`. `demos/out/` is gi
 - `node demos/check-pauses.mjs <mp4>` lists spans that are both silent and frozen for 1.1 s or more. The
   only one allowed is the branding card in the last 2.5 s; anything else exits 1.
 - Length 60–90 s: `ffprobe -v error -show_entries format=duration -of csv=p=0 <mp4>`.
+- Listen, or transcribe: `ffmpeg -i <mp4> -ar 16000 -ac 1 a.wav && whisper-cli -m ggml-base.en.bin -f a.wav`.
+  Numbers, names and the first line should read back as written. Whisper doesn't know brand names; give
+  them as `--prompt` to tell a bad voice from a bad guess.
 - Look at frames, for example `ffmpeg -ss 44.5 -i <mp4> -frames:v 1 still.png`. The camera eases toward
   each step's target, so a step that clicks a top-right button and then shows a panel needs a second
   `point` step aimed at the panel. That's why RRA has a separate `not-on-sale` step.
@@ -115,6 +147,18 @@ the key is `ics`, not `.ics`. Each mapping below was checked against PlainTake's
 | £50,000, £42,600, £19 (keys without £) | `fifty thousand pounds`, … | The £ sign is dropped otherwise |
 | 1 March 2028 | `the first of March, twenty twenty eight` | Otherwise "one March" |
 | 12-month | `twelve month` | |
+| app.plainlab.dev | `app dot plain lab dot dev` | |
+| £653, £1,053 | `six hundred fifty-three pounds`, `one thousand and fifty-three pounds` | With "and" the first split into "£600 and £53" |
+| £5.99, £29.95 | `five ninety nine`, `twenty nine ninety five` | "five pounds ninety nine" was heard as "5, £99" |
+| £1,990 | `one thousand, nine hundred and ninety pounds` | Without the comma it was heard as "190 pounds" |
+| 80% (key `80`) | `eighty percent` | The % sign is dropped, like £ |
+| Oremly, Dubrink | `Orrem-lee`, `Doo-brink` | |
+| 15 December 2026, 1 January 2027 | `the fifteenth of December, twenty twenty six`, … | |
+
+**Loch.** Kokoro has no Scottish /x/: every respelling of "Loch" tried came out as "lock". The v2 short-lets cottage is "Glen View Cottage" instead, so the word isn't said at all.
+
+**Chapters.** Each `demo.chapter` adds about 1.3 s of silence, so v2 keeps only the first. A step without a
+`target` keeps the previous zoom; target `body` (or `#main`) to zoom out before a full-page screen.
 
 PlainTake's `locale` must be `en-US`. The app's own dates still show in UK format because the app formats
 them itself.
