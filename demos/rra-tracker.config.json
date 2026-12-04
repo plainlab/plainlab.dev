@@ -1,0 +1,18 @@
+{
+  "schema": "plaintake.config/v1",
+  "defaults": {
+    "subtitles": "hard",
+    "baseURL": "http://localhost:8811",
+    "speech": "on"
+  },
+  "branding": {
+    "enabled": true,
+    "lines": [
+      "PlainLab · RRA Register Tracker",
+      "plainlab.dev"
+    ],
+    "backgroundColor": "#0F766E",
+    "textColor": "#FFFFFF",
+    "durationMs": 2500
+  }
+}
