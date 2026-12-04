@@ -6,13 +6,13 @@ import { buildGoodsIndex, LAST_CHECK_DATE, START_DATE, type GoodsFile } from "..
 import { buildCountries, type CountriesFile } from "../../../../src/cbam/countries.js";
 import { readCsv as readLogCsv, toCsv } from "../../../../src/cbam/csv.js";
 import {
-  computeResult, describeRow, makeRecord, money, needsFullCodeText, recordResultWords, sampleRows, validateForm,
+  computeResult, describeRow, makeRecord, money, needsFullCodeText, parseProcedure, recordResultWords, sampleRows, validateForm,
   type Result, type Row,
 } from "../../../../src/cbam/logic.js";
 import goodsData from "../../../../src/cbam/data/cbam-goods.json";
 import countriesData from "../../../../src/cbam/data/countries.json";
 
-export { MAX_BYTES as MAX_CSV_BYTES, MAX_ROWS } from "../../../../src/cbam/csv.js";
+export { MAX_BYTES as MAX_CSV_BYTES, MAX_ROWS, TEMPLATE_CSV } from "../../../../src/cbam/csv.js";
 export { START_DATE, computeResult, makeRecord, money, recordResultWords, sampleRows, toCsv, type Result, type Row };
 
 export const GOODS = buildGoodsIndex(goodsData as unknown as GoodsFile);
@@ -75,7 +75,8 @@ export function validateRowInput(body: Record<string, unknown>): { row: Omit<Row
   const errors: Record<string, string> = {};
   if (v.desc.trim().length > 200) errors.desc = "Use 200 characters or fewer for the description.";
   if (v.notes.trim().length > 300) errors.notes = "Use 300 characters or fewer for the notes.";
-  if (v.procedure.trim() && !["normal", "temporary_or_special"].includes(v.procedure.trim())) errors.procedure = "Choose normal, or temporary admission / special procedure.";
+  // The calculator's form falls back to "normal" for an unknown value; here an unknown value is an error.
+  if (v.procedure.trim() && parseProcedure(v.procedure) === null) errors.procedure = "Choose normal, or temporary admission / special procedure.";
   const res = validateForm(v, COUNTRIES);
   if ("errors" in res) for (const [k, m] of res.errors) errors[k] ??= m;
   if (Object.keys(errors).length || "errors" in res) return { errors };

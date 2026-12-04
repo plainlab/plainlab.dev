@@ -23,7 +23,7 @@ import {
 } from "./auth";
 import {
   AS_OF_MAX, AS_OF_MIN, countryList, describe, goodsListChecked, makeRecord, MAX_CSV_BYTES, MAX_ROWS, parseUpload, recordResultWords,
-  result, resultView, rowView, sampleRows, toCsv, toRow, validateRowInput, type DbRow, type Row,
+  result, resultView, rowView, sampleRows, TEMPLATE_CSV, toCsv, toRow, validateRowInput, type DbRow, type Row,
 } from "./engine";
 import { planBody, vaultPlan, writeRequired, type VaultPlan } from "./plan";
 import { NOT_ADVICE, PRODUCT } from "./reminders";
@@ -147,6 +147,7 @@ function meta(ctx: Ctx): Response {
     max_csv_bytes: MAX_CSV_BYTES,
     as_of: { min: AS_OF_MIN, max: AS_OF_MAX },
     not_advice: NOT_ADVICE,
+    template_csv: TEMPLATE_CSV,
   });
 }
 

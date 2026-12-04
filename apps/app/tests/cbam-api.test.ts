@@ -91,6 +91,8 @@ describe("the import log", () => {
     const edited = await h.call(`/log/rows/${id}`, h.as(a, { method: "PUT", body: { ...ROW, country: "NO" } }));
     expect(edited.data.row).toMatchObject({ origin: "NO", counts: false });
     expect(edited.data.row.reasons.length).toBeGreaterThan(0);
+    const special = await h.call(`/log/rows/${id}`, h.as(a, { method: "PUT", body: { ...ROW, procedure: "special" } }));
+    expect(special.data.row).toMatchObject({ procedure: "temporary_or_special", counts: false });
 
     const b = await h.signup("other@example.com");
     expect((await h.call(`/log/rows/${id}`, h.as(b, { method: "PUT", body: ROW }))).status).toBe(404);
