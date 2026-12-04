@@ -105,6 +105,15 @@ npm run app:shortlets:seed     # regenerate migrations/short-lets/0002_seed.sql 
 npm run check                  # runs everything, including the short-lets smoke
 ```
 
+Safari and other WebKit browsers won't keep a session over `http://localhost`: the session cookie is
+`__Host-sl_sid`, which must be `Secure`, so WebKit drops it on plain http (Chromium and Firefox allow it on
+localhost). Production is HTTPS, so this only affects local testing. To test in Safari, serve over https after
+migrating with `npm run app:shortlets:dev` once:
+
+```sh
+cd apps/app && npx wrangler pages dev public --port 8789 --local-protocol https   # https://localhost:8789/short-lets/
+```
+
 ### What the app does and doesn't do
 
 - The host types every date. The app never works out an expiry or renewal date.
