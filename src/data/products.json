@@ -39,8 +39,8 @@
         "name": "RRA Register Tracker",
         "path": "/rra/",
         "oneLine": "For letting agents: each landlord's registration window, properties and chase list in one place.",
-        "signup": "/rra/signup",
-        "signin": "/rra/",
+        "signup": "/?next=/rra/",
+        "signin": "/?next=/rra/",
         "plan": {
           "free": [
             "Every feature for 14 days, with no property limit.",
@@ -67,8 +67,8 @@
         "name": "Short-lets",
         "path": "/short-lets/",
         "oneLine": "For hosts: your licence and certificate dates, with reminder emails before they're due.",
-        "signup": "/short-lets/#/signup",
-        "signin": "/short-lets/#/signin",
+        "signup": "/?next=/short-lets/",
+        "signin": "/?next=/short-lets/",
         "plan": {
           "free": [
             "Every feature for 14 days, with no property limit.",
@@ -96,8 +96,8 @@
         "name": "CBAM Records",
         "path": "/cbam/",
         "oneLine": "For importers: a log of your CBAM goods imports and a saved record of each threshold check.",
-        "signup": "/cbam/#/signup",
-        "signin": "/cbam/#/signin",
+        "signup": "/?next=/cbam/",
+        "signin": "/?next=/cbam/",
         "plan": {
           "free": [
             "The threshold calculator is free, with no limit and no account.",

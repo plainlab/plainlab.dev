@@ -39,12 +39,12 @@ describe("products.json", () => {
 describe("Start free", () => {
   const products = loadProducts(root);
   const links = {
-    rra: ["https://app.plainlab.dev/rra/signup", "https://app.plainlab.dev/rra/"],
-    "short-lets": ["https://app.plainlab.dev/short-lets/#/signup", "https://app.plainlab.dev/short-lets/#/signin"],
-    cbam: ["https://app.plainlab.dev/cbam/#/signup", "https://app.plainlab.dev/cbam/#/signin"],
+    rra: ["https://app.plainlab.dev/?next=/rra/", "https://app.plainlab.dev/?next=/rra/"],
+    "short-lets": ["https://app.plainlab.dev/?next=/short-lets/", "https://app.plainlab.dev/?next=/short-lets/"],
+    cbam: ["https://app.plainlab.dev/?next=/cbam/", "https://app.plainlab.dev/?next=/cbam/"],
   };
 
-  it.each(Object.entries(links))("%s: Start free goes to its app's sign-up page and Sign in to its sign-in page", (id, [signup, signin]) => {
+  it.each(Object.entries(links))("%s: Start free and Sign in go to the PlainLab sign-in, which then opens the app", (id, [signup, signin]) => {
     for (const section of [false, true]) {
       const html = startFreeHtml(products, { product: id, section });
       expect(html).toContain(`<a class="btn" href="${signup}">Start free</a>`);
@@ -70,7 +70,7 @@ describe("Start free", () => {
     expect(() => startFreeHtml(products, { product: "nope" })).toThrow(/no product/);
     expect(() => startFreeHtml([{ ...base, id: "w", name: "W", status: "experiment", stage: "waitlist", url: "/w/" }], { product: "w" })).toThrow(/not stage "free"/);
     const free = { ...base, id: "f", name: "F", status: "experiment", stage: "free", url: "/f/" };
-    const app = { name: "F", path: "/f/", oneLine: "F.", signup: "/f/signup", signin: "/f/", plan: { free: ["Free."], prices: ["£5/month"] } };
+    const app = { name: "F", path: "/f/", oneLine: "F.", signup: "/?next=/f/", signin: "/?next=/f/", plan: { free: ["Free."], prices: ["£5/month"] } };
     expect(() => validateProducts([{ ...free, app }])).not.toThrow();
     expect(() => validateProducts([{ ...free, app: { ...app, signup: undefined } }])).toThrow(/app\.signup/);
     expect(() => validateProducts([{ ...free, app: { ...app, signin: "https://evil.example/" } }])).toThrow(/app\.signin/);

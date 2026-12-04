@@ -43,3 +43,28 @@ h1 { font-family: var(--font-brand); font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.
   .app-mark { width: 44px; height: 44px; }
   .app-go { grid-column: auto; justify-self: end; }
 }
+/* Sign-in and the app list (kept plain: the redesign replaces this). */
+[hidden] { display: none !important; }
+h2 { font-family: var(--font-brand); font-size: 1.2rem; margin: 28px 0 8px; }
+.btn { display: inline-block; background: var(--accent); color: #fff; font: inherit; font-weight: 700; border: 2px solid var(--accent); border-radius: var(--radius); padding: 10px 18px; text-decoration: none; cursor: pointer; }
+.btn:hover { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; }
+.btn-line { background: var(--paper); color: var(--accent); }
+.btn-line:hover { background: var(--accent-soft); color: var(--accent-dark); }
+.btn:disabled { opacity: 0.6; cursor: wait; }
+.link { background: none; border: 0; padding: 10px 4px; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
+.field { display: flex; flex-direction: column; gap: 4px; max-width: 360px; }
+.field label { font-weight: 600; }
+.field input { font: inherit; padding: 10px 12px; border: 1px solid var(--muted); border-radius: 8px; background: var(--paper); }
+.field input[aria-invalid="true"] { border-color: #b91c1c; }
+.err { color: #b91c1c; font-weight: 600; }
+.err:empty { display: none; }
+.notice { background: #fef2f2; border: 1px solid #fca5a5; border-radius: var(--radius); padding: 12px 14px; margin: 0 0 16px; }
+li.app { display: block; }
+li.app .app-name { margin: 0 0 4px; font-size: 1.15rem; }
+li.app .app-name a { color: var(--accent); text-decoration: none; }
+li.app p { margin: 4px 0; }
+.app-status { font-weight: 600; }
+.app-status:empty { display: none; }
+.fake-google { max-width: 480px; margin: 40px auto; padding: 0 20px; }
+.fake-google form { margin: 12px 0; }
+.fake-google button span { display: block; font-weight: 400; }

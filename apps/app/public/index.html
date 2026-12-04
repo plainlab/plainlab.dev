@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Sign in · PlainLab</title>
-<meta name="description" content="Sign in to your PlainLab app.">
+<meta name="description" content="Sign in to PlainLab: one account for every PlainLab app.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/outfit-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/launcher.css">
+<script src="/assets/launcher.js" defer></script>
 </head>
 <body>
 <header class="top">
@@ -18,12 +19,35 @@
   </div>
 </header>
 <main class="wrap" id="main">
-  <h1>Sign in to PlainLab</h1>
-  <p class="lede">Each app has its own account. Choose the one you use.</p>
-  <ul class="apps">
+  <section id="signin" aria-labelledby="signin-h">
+    <h1 id="signin-h">Sign in to PlainLab</h1>
+    <p class="lede">One account for every PlainLab app. New here? Signing in creates your account.</p>
+    <div id="signin-error" class="notice" role="alert" hidden></div>
+    <p><a class="btn" id="google" href="/auth/google/start">Continue with Google</a></p>
+    <h2>Or get a code by email</h2>
+    <form id="email-form" novalidate>
+      <p class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" inputmode="email" spellcheck="false" maxlength="254" required aria-describedby="email-err"><span class="err" id="email-err"></span></p>
+      <button class="btn btn-line" type="submit">Email me a code</button>
+    </form>
+    <form id="code-form" novalidate hidden>
+      <p id="code-sent" role="status"></p>
+      <p class="field"><label for="code">Six-digit code</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="9" required aria-describedby="code-err"><span class="err" id="code-err"></span></p>
+      <button class="btn" type="submit">Sign in</button>
+      <button class="link" type="button" id="code-back">Use a different email</button>
+    </form>
+    <noscript><p>The email code needs JavaScript. Continue with Google works without it.</p></noscript>
+    <p class="small">We never see your Google password. See the <a href="https://plainlab.dev/privacy/">privacy notice</a>.</p>
+  </section>
+  <section id="home" aria-labelledby="home-h" hidden>
+    <h1 id="home-h">Your apps</h1>
+    <p class="lede">Signed in as <strong id="who"></strong>.</p>
+    <div id="home-error" class="notice" role="alert" hidden></div>
+    <ul class="apps">
     <!--@apps-->
-  </ul>
-  <p class="small">New here? Each app's sign-in page has a link to create an account.</p>
+    </ul>
+    <p class="small">Starting an app means you agree to its terms and privacy notice, linked on each app.</p>
+    <p><button class="btn btn-line" type="button" id="signout">Sign out</button> <button class="link" type="button" id="signout-all">Sign out on every device</button></p>
+  </section>
 </main>
 <footer class="foot">
   <div class="wrap"><a href="https://plainlab.dev/">plainlab.dev</a><a href="https://plainlab.dev/privacy/">Privacy</a><a href="mailto:hi@plainlab.dev">Contact</a></div>

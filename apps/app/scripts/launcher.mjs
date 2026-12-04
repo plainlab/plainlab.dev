@@ -1,4 +1,4 @@
-// The app.plainlab.dev/ sign-in page: one card per signed-in app, built from the products in
+// The app.plainlab.dev/ launcher: one list item per app, built from the products in
 // src/data/products.json that have an "app" entry ({ name, path, oneLine }), in their `order`.
 // public/index.html holds the page; its <!--@apps--> becomes the cards (see scripts/build.mjs).
 import fs from "node:fs";
@@ -27,14 +27,16 @@ export function appsFrom(products) {
   return apps;
 }
 
+/** One item per app. Signed out, the list is hidden; launcher.js fills in the plan and shows Open or Start. */
 export function appCards(apps) {
   return apps
     .map(
-      (a) => `<li><a class="app" href="${esc(a.path)}">
-      <span class="app-mark" aria-hidden="true">${esc(a.name[0])}</span>
-      <span class="app-text"><span class="app-name">${esc(a.name)}</span><span class="app-line">${esc(a.oneLine)}</span></span>
-      <span class="app-go">Sign in<span aria-hidden="true"> →</span></span>
-    </a></li>`,
+      (a) => `<li class="app" data-app="${esc(a.id)}" data-path="${esc(a.path)}">
+      <h2 class="app-name"><a href="${esc(a.path)}">${esc(a.name)}</a></h2>
+      <p class="app-line">${esc(a.oneLine)}</p>
+      <p class="app-status" data-status></p>
+      <p class="app-actions"><a class="btn" data-open href="${esc(a.path)}" hidden>Open</a><button class="btn" type="button" data-start hidden>Start ${esc(a.name)}</button></p>
+    </li>`,
     )
     .join("\n    ");
 }

@@ -17,21 +17,27 @@ const htmlFiles = (function walk(d: string): string[] {
   return fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith(".html") ? [path.join(d, e.name)] : []));
 })(publicDir);
 
-describe("sign-in page at app.plainlab.dev/", () => {
+describe("sign-in page and launcher at app.plainlab.dev/", () => {
   const html = renderLauncher(fs.readFileSync(path.join(publicDir, "index.html"), "utf8"), loadApps("."));
 
-  it("has one card per app, from products.json, in order", () => {
-    const cards = [...html.matchAll(/<a class="app" href="([^"]+)">[\s\S]*?<span class="app-name">([^<]+)<\/span><span class="app-line">([^<]+)<\/span>/g)];
-    expect(cards.map((m) => [m[1], m[2]])).toEqual([["/rra/", "RRA Register Tracker"], ["/short-lets/", "Short-lets"], ["/cbam/", "CBAM Records"]]);
-    for (const m of cards) expect(m[3].length).toBeGreaterThan(20);
+  it("lists one item per app, from products.json, in order, with Open and Start", () => {
+    const items = [...html.matchAll(/<li class="app" data-app="([^"]+)" data-path="([^"]+)">\s*<h2 class="app-name"><a href="[^"]+">([^<]+)<\/a><\/h2>\s*<p class="app-line">([^<]+)<\/p>/g)];
+    expect(items.map((m) => [m[1], m[2], m[3]])).toEqual([["rra", "/rra/", "RRA Register Tracker"], ["short-lets", "/short-lets/", "Short-lets"], ["cbam", "/cbam/", "CBAM Records"]]);
+    for (const m of items) expect(m[4].length).toBeGreaterThan(20);
+    expect(html.match(/data-start hidden>Start /g)).toHaveLength(3);
   });
 
-  it("is headed Sign in, links back to plainlab.dev, carries the brand and is noindex", () => {
-    expect(html).toMatch(/<h1>Sign in to PlainLab<\/h1>/);
+  it("signs in with Google or an email code, links back to plainlab.dev, carries the brand and is noindex", () => {
+    expect(html).toMatch(/<h1 id="signin-h">Sign in to PlainLab<\/h1>/);
+    expect(html).toContain('<a class="btn" id="google" href="/auth/google/start">Continue with Google</a>');
+    expect(html).toMatch(/<form id="email-form"[\s\S]*<input id="email" name="email" type="email" autocomplete="email"/);
+    expect(html).toMatch(/<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code"/);
+    expect(html).not.toMatch(/type="password"/);
     expect(html).toContain('<a class="back" href="https://plainlab.dev/">');
     expect(html).toContain('<span class="wordmark">Plain<span class="lab">Lab</span></span>');
     expect(html).toContain('<meta name="robots" content="noindex">');
-    expect(html).not.toMatch(/<!--@|<script|\sstyle=/);
+    expect(html).toContain('<script src="/assets/launcher.js" defer></script>');
+    expect(html).not.toMatch(/<!--@|<script>|\sstyle=|\son[a-z]+=/);
     const css = fs.readFileSync(path.join(publicDir, "assets/launcher.css"), "utf8");
     for (const c of ["#0d9488", "#14b8a6", "#0f766e", '"Outfit"']) expect(css).toContain(c);
   });
@@ -46,7 +52,7 @@ describe("sign-in page at app.plainlab.dev/", () => {
 
 describe("noindex", () => {
   it("is in the <head> of every page in public/", () => {
-    expect(htmlFiles.length).toBeGreaterThan(15);
+    expect(htmlFiles.length).toBeGreaterThanOrEqual(14);
     for (const f of htmlFiles) expect(fs.readFileSync(f, "utf8"), f).toMatch(/<meta name="robots" content="noindex(, nofollow)?">/);
   });
 

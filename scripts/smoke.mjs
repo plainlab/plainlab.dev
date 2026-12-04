@@ -89,9 +89,9 @@ try {
   // Tool pages open their app: Start free to its sign-up page, Sign in to its sign-in page, the plan and prices,
   // and no waitlist form or wording. The councils page keeps its "alert me when my council's page is live" form.
   const APPS = {
-    rra: ["https://app.plainlab.dev/rra/signup", "https://app.plainlab.dev/rra/", "£29/month for up to 150 properties"],
-    "short-lets": ["https://app.plainlab.dev/short-lets/#/signup", "https://app.plainlab.dev/short-lets/#/signin", "£9/month or £79/year for up to 5 properties"],
-    cbam: ["https://app.plainlab.dev/cbam/#/signup", "https://app.plainlab.dev/cbam/#/signin", "CBAM Records: £19/month"],
+    rra: ["https://app.plainlab.dev/?next=/rra/", "https://app.plainlab.dev/?next=/rra/", "£29/month for up to 150 properties"],
+    "short-lets": ["https://app.plainlab.dev/?next=/short-lets/", "https://app.plainlab.dev/?next=/short-lets/", "£9/month or £79/year for up to 5 properties"],
+    cbam: ["https://app.plainlab.dev/?next=/cbam/", "https://app.plainlab.dev/?next=/cbam/", "CBAM Records: £19/month"],
   };
   for (const [page, app] of [["/rra/", "rra"], ["/rra/register-deadlines-by-region/", "rra"], ["/short-lets/", "short-lets"], ["/short-lets/scotland/", "short-lets"], ["/cbam/", "cbam"]]) {
     const html = await (await fetch(BASE + page)).text();
@@ -141,7 +141,7 @@ try {
     ok(!html.includes('name="project" value="cbam"') && (html.match(/name="project" value="cbam-vault"/g) ?? []).length === 1 && !/Reminders aren't sent yet|collecting sign-ups/.test(html), "the vault form posts to cbam-vault, with no reminder waitlist wording");
     const vault = html.slice(html.indexOf('id="vault"') - 40, html.indexOf('id="vault-form"'));
     ok(/<div class="card vault" id="vault"[^>]*\shidden>/.test(vault), "the vault offer is hidden until a check is recorded");
-    ok(vault.includes('href="https://app.plainlab.dev/cbam/#/signup">Start the vault free</a>') && vault.includes(">Email me instead</button>") && vault.includes("£19 a month. The first 45 days are free."), "the vault offer has its price, trial and both buttons");
+    ok(vault.includes('href="https://app.plainlab.dev/?next=/cbam/">Start the vault free</a>') && vault.includes(">Email me instead</button>") && vault.includes("£19 a month. The first 45 days are free."), "the vault offer has its price, trial and both buttons");
     ok(!/Not built yet|Reserve the vault/.test(html), "the old reservation card is gone");
     ok(html.includes("General information, not tax advice.") && !/you are liable/i.test(html), "calculator disclaimer, and no liability claim");
   }

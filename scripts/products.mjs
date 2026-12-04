@@ -54,7 +54,7 @@ export function validateProducts(list, { routes, staticDir } = {}) {
     if (p.stage === "free") {
       const a = p.app ?? {};
       for (const k of ["signup", "signin"])
-        if (typeof a[k] !== "string" || !/^\/[a-z0-9-]+\/(#\/[a-z]+|[a-z]+)?$/.test(a[k])) throw new Error(`${where}: stage "free" needs app.${k}, a path on ${APP_ORIGIN} like /app/signup or /app/#/signup`);
+        if (typeof a[k] !== "string" || a[k] !== `/?next=${a.path}`) throw new Error(`${where}: stage "free" needs app.${k}: "/?next=${a.path ?? "/app/"}", the PlainLab sign-in on ${APP_ORIGIN}, which then opens the app`);
       const plan = a.plan ?? {};
       for (const k of ["free", "prices"])
         if (!Array.isArray(plan[k]) || !plan[k].length || plan[k].some((l) => typeof l !== "string" || !l.trim())) throw new Error(`${where}: stage "free" needs app.plan.${k}, a list of lines`);
