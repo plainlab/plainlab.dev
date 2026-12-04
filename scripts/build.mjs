@@ -50,7 +50,8 @@ export const WAITLISTS = {
 export function publishDate(env = process.env, now = new Date()) {
   const set = env.PUBLISH_DATE?.trim();
   if (set) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(set) || Number.isNaN(Date.parse(`${set}T00:00:00Z`)))
+    const d = new Date(`${set}T00:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(set) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== set)
       throw new Error(`PUBLISH_DATE must be YYYY-MM-DD, got "${set}"`);
     return longDate(set);
   }

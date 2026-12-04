@@ -17,6 +17,8 @@ describe("legal pages", () => {
     expect(publishDate({}, now)).toBe("4 December 2026");
     expect(publishDate({ PUBLISH_DATE: "2027-01-15" }, now)).toBe("15 January 2027");
     expect(() => publishDate({ PUBLISH_DATE: "15/01/2027" }, now)).toThrow(/YYYY-MM-DD/);
+    expect(() => publishDate({ PUBLISH_DATE: "2027-02-31" }, now)).toThrow(/YYYY-MM-DD/);
+    expect(publishDate({ PUBLISH_DATE: "2028-02-29" }, now)).toBe("29 February 2028");
   });
 
   it.each(pages)("%s names PlainLab only, with no other placeholder or draft banner", (_, src) => {
