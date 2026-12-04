@@ -280,10 +280,16 @@ async function drive(cdp) {
   await evaluate(`document.querySelector("#terms").click(); document.querySelector("#start-form").requestSubmit()`);
   await waitFor(`location.hash === "#/log" && ${h1Is("Import log")}`, "the import log after Start");
   ok(await evaluate(`(document.querySelector(".flash")?.innerText ?? "").includes("Upload the calculator's CSV or add your imports to start your log.") && !document.getElementById("nav").hidden`), "after Start: the log with the welcome flash and the app nav");
+  ok(await evaluate(`document.querySelector('#nav a[data-nav="log"]').getAttribute("aria-current") === "page" && !document.querySelector('#nav a[data-nav="checks"]').hasAttribute("aria-current") && document.querySelector("#res-h")?.textContent === "No imports yet" && document.querySelectorAll("#main .empty .btn:not(.btn-line):not(.btn-quiet)").length === 1`), "empty log: the Import log tab is current, \"No imports yet\" with one primary action");
+  // The key figure: the fake sample data has reached £50,000. The bar is labelled with its share of the threshold (marked over only when the check itself is over), and the badge says it in words.
+  await evaluate(`document.querySelector('[data-action="sample"]').click()`);
+  await waitFor(`!!document.querySelector("#main .key progress.key-bar")`, "the key figure after the sample data");
+  ok(await evaluate(`(() => { const bar = document.querySelector(".key-bar"), label = document.getElementById(bar.getAttribute("aria-labelledby")); const pct = Number((label.textContent.match(/^(\\d+)% of the £50,000 threshold\\. /) || [])[1]), badge = document.querySelector(".key .badge"); return Number(bar.max) === 50000 && bar.classList.contains("is-over") === (pct >= 100) && (pct >= 100 ? Number(bar.value) === 50000 : Math.floor(Number(bar.value) / 500) === pct) && badge.classList.contains("badge-bad") && /^(Threshold reached|Reached on \\d{1,2} [A-Z][a-z]+ \\d{4})$/.test(badge.textContent) && document.activeElement?.id === "res-h" && !!document.querySelector('.scroll[role="region"][tabindex="0"] table td.num'); })()`), "sample data: the key figure leads, a labelled bar that matches its words, a reached badge, and the records table in a scroll region");
 
   // Account: no password; the PlainLab account line; sign out.
   await evaluate(`location.hash = "#/account"`);
   await waitFor(h1Is("Account"), "the account screen");
+  ok(await evaluate(`document.getElementById("nav-account").getAttribute("aria-current") === "page" && ![...document.querySelectorAll("#nav a")].some((a) => a.hasAttribute("aria-current")) && document.activeElement === document.querySelector("#main h1")`), "Account: marked current in the app bar, no tab current, focus on the h1");
   const acct = await text();
   ok(acct.includes(`You sign in with your PlainLab account (${SAM}).`) && !/password/i.test(acct) && await evaluate(`!!document.querySelector('#main [data-action="signout"]') && !!document.querySelector('#main [data-action="signout-all"]')`), "Account: PlainLab account line, Sign out and Sign out on every device, no password panel");
   await evaluate(`document.querySelector('#main [data-action="signout"]').click()`);
@@ -339,7 +345,11 @@ try {
   ok(page.ok && html.includes('src="app.js"') && html.includes("CBAM Records"), "/cbam/ serves the app page");
   const csp = page.headers.get("content-security-policy") ?? "";
   ok(/default-src 'self'/.test(csp) && !/unsafe-inline/.test(csp), `/cbam/ has a self-only CSP (got ${csp})`);
-  for (const a of ["app.js", "app.css", "favicon.svg"]) ok((await fetch(`${BASE}/cbam/${a}`)).ok, `/cbam/${a} is served`);
+  for (const a of ["app.js", "app.css"]) ok((await fetch(`${BASE}/cbam/${a}`)).ok, `/cbam/${a} is served`);
+  // The favicon, the Outfit font and the design system are the shared ones, linked from /assets/ (shared CSS before the app's).
+  for (const a of ["/favicon.svg", "/assets/plainlab-ui.css", "/assets/fonts/outfit-latin-wght.woff2"]) ok(html.includes(`"${a}"`) && (await fetch(`${BASE}${a}`)).ok, `/cbam/ links ${a} and it is served`);
+  ok(html.indexOf("/assets/plainlab-ui.css") < html.indexOf('href="app.css"'), "/cbam/ loads plainlab-ui.css before app.css");
+  ok(!/<style|\sstyle=|\son[a-z]+=|<script>/.test(html), "/cbam/ has no inline style, script or handler");
 
   // 2. Meta with the pinned day; signed out; sign in to the PlainLab account by email code; Start.
   const meta = await api("/meta");
