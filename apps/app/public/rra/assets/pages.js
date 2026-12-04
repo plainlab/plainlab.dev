@@ -16,8 +16,8 @@
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
   /** The id in ?id=, or null if it is missing or not a number. */
   function idParam() { var v = q.get("id"); return v && /^\d{1,12}$/.test(v) ? v : null; }
-  /** Only ever return to a page inside the tracker after signing in. */
-  function nextUrl() { var n = q.get("next") || ""; return /^\/rra\/[a-z-]*(\?[A-Za-z0-9=&%._-]*)?$/.test(n) ? n : B + "board"; }
+  /** Only ever go on to a page inside the tracker (never back to the Start page) after starting. */
+  function nextUrl() { var n = q.get("next") || ""; return /^\/rra\/[a-z-]+(\?[A-Za-z0-9=&%._-]*)?$/.test(n) ? n : B + "board"; }
   var metaCache = null;
   function meta() { if (!metaCache) { metaCache = R.api("/meta"); } return metaCache; }
   function councilMap(m) { var o = {}; (m.councils || []).forEach(function (c) { o[c.name.toLowerCase()] = c; }); return o; }
@@ -27,52 +27,34 @@
   /** A 402 from the API: the free plan (or the current plan) is full. Shows the plans with checkout. */
   function paywall(r) { if (r.status !== 402) { return false; } R.showPaywall($("#flash"), r.data); return true; }
 
-  /* ================= SIGN IN / SIGN UP ================= */
-  function pwToggle() {
-    var b = $("#pw-toggle"); if (!b) { return; }
-    b.addEventListener("click", function () { var i = $("#password"), show = i.type === "password"; i.type = show ? "text" : "password"; b.textContent = show ? "Hide" : "Show"; b.setAttribute("aria-pressed", String(show)); b.setAttribute("aria-label", show ? "Hide password" : "Show password"); });
-  }
+  /* ================= START (signed in to PlainLab, RRA not started yet) ================= */
   function authLogo() { var slot = $("#logo-slot"); if (slot) { slot.innerHTML = R.logoHtml(B); } }
-  function signInPage() {
-    authLogo(); pwToggle(); showFlash();
-    var f = $("#signin");
-    if (q.get("next")) { $("#flash").insertAdjacentHTML("beforeend", R.noteHtml("info", "info", "<p>Sign in to carry on.</p>")); }
-    R.api("/session", { allow401: true }).then(function (r) { if (r.status === 200 && r.data.signed_in) { window.location.replace(nextUrl()); } });
-    f.addEventListener("submit", function (e) {
-      e.preventDefault();
-      var errs = [], em = $("#email").value.trim(), pw = $("#password").value, btn = $("button[type=submit]", f);
-      if (!em) { errs.push({ id: "email", msg: "Enter your email address." }); }
-      if (!pw) { errs.push({ id: "password", msg: "Enter your password." }); }
-      if (!R.showErrors(f, errs)) { return; }
-      busy(btn, true);
-      R.api("/signin", { body: { email: em, password: pw }, allow401: true }).then(function (r) {
-        busy(btn, false);
-        if (r.status === 200) { window.location.href = nextUrl(); return; }
-        if (r.status === 401) { R.showErrors(f, [{ id: "password", msg: "Email or password is not right. Check them and try again, or reset your password." }]); return; }
-        if (r.status === 429) { R.clearErrors(f); $("#flash").innerHTML = R.noteHtml("bad", "err", "<p><strong>Too many attempts.</strong> Wait 15 minutes and try again.</p>", "alert"); return; }
-        if (r.status === 400 && r.data.errors) { R.showErrors(f, R.apiErrors(r.data.errors)); return; }
-        R.formProblem(f, r.status);
-      });
+  function startPage() {
+    authLogo(); showFlash();
+    var f = $("#start"), wait = $("#start-wait");
+    R.api("/session", { allow401: true }).then(function (r) {
+      if (r.status !== 200) { wait.hidden = true; $("#flash").innerHTML = R.errorState("your account"); return; }
+      if (!r.data.signed_in) { window.location.replace(R.signInUrl()); return; }
+      if (r.data.started) { window.location.replace(nextUrl()); return; }
+      R.setCsrf(r.data.csrf);
+      var u = r.data.user || {};
+      $("#start-who").textContent = "Signed in as " + (u.email || "") + ".";
+      $("#agency").placeholder = u.name || u.email || "";
+      wait.hidden = true; f.hidden = false;
     });
-  }
-  function signUpPage() {
-    authLogo(); pwToggle();
-    var f = $("#signup");
-    R.api("/session", { allow401: true }).then(function (r) { if (r.status === 200 && r.data.signed_in) { window.location.replace(B + "board"); } });
     f.addEventListener("submit", function (e) {
       e.preventDefault();
-      var errs = [], name = $("#agency").value.trim(), em = $("#email").value.trim(), pw = $("#password").value, btn = $("button[type=submit]", f);
-      if (!name) { errs.push({ id: "agency", msg: "Enter your agency name." }); }
-      if (!em) { errs.push({ id: "email", msg: "Enter an email address." }); }
-      if (pw.length < 10) { errs.push({ id: "password", msg: "Password must be at least 10 characters." }); }
+      var errs = [], name = $("#agency").value.trim(), btn = $("button[type=submit]", f);
+      if (name.length > 150) { errs.push({ id: "agency", msg: "Use 150 characters or fewer." }); }
       if (!$("#terms").checked) { errs.push({ id: "terms", msg: "Tick the box to agree to the terms and privacy notice." }); }
       if (!R.showErrors(f, errs)) { return; }
       busy(btn, true);
-      R.api("/signup", { body: { agency_name: name, email: em, password: pw, terms: true }, allow401: true }).then(function (r) {
+      var body = { terms: true }; if (name) { body.agency_name = name; }
+      R.api("/start", { body: body, allow401: true }).then(function (r) {
         busy(btn, false);
-        if (r.status === 201) { R.setFlash("Account created. Add your first property, or import a CSV."); window.location.href = B + "board"; return; }
-        if ((r.status === 400 || r.status === 409) && r.data.errors) { R.showErrors(f, R.apiErrors(r.data.errors, { agency_name: "agency" })); return; }
-        if (r.status === 429) { R.formProblem(f, 429); return; }
+        if (r.status === 201 || r.status === 200) { R.setFlash("Your agency is set up. Add your first property, or import a CSV."); window.location.href = nextUrl(); return; }
+        if (r.status === 401) { window.location.replace(R.signInUrl()); return; }
+        if (r.status === 400 && r.data.errors) { R.showErrors(f, R.apiErrors(r.data.errors, { agency_name: "agency" })); return; }
         R.formProblem(f, r.status);
       });
     });
@@ -639,24 +621,35 @@
 
   /* ================= ACCOUNT ================= */
   function accountPage() {
-    var root = $("#root");
-    R.start("account").then(function (s) { return s ? R.api("/account") : null; }).then(function (r) {
+    var root = $("#root"), csrf = "";
+    R.start("account").then(function (s) { if (s) { csrf = s.csrf; } return s ? R.api("/account") : null; }).then(function (r) {
       if (!r) { return; }
       if (r.status !== 200) { fail(root, "your account"); return; }
       showFlash();
       if (q.get("checkout") === "done") { $("#flash").innerHTML = R.flashBox("Thanks. Your plan starts as soon as Polar confirms the payment, usually within a minute. Reload this page to see it."); }
       var a = r.data.agency, u = r.data.user;
       root.innerHTML = '<div class="page-head"><h1>Account</h1></div><div class="panel narrow"><form id="acct" novalidate>' +
-        R.field({ id: "agency", label: "Agency name", value: a.name, auto: "organization" }) + R.field({ id: "login", label: "Sign-in email", value: u.email, readonly: true, hint: "One shared login for your agency." }) +
+        R.field({ id: "agency", label: "Agency name", value: a.name, auto: "organization" }) +
         R.field({ id: "msg", label: "Email to quote in chaser messages", type: "email", value: a.chaser_email || "", inputmode: "email", hint: "The email landlords give GOV.UK when they register a property. " + R.srcLink("B", "landlords giving the agency's email") }) +
         '<div class="actions"><button class="btn" type="submit">Save</button></div></form></div>' +
         '<section class="panel narrow" id="plan" aria-labelledby="plan-h"><h2 id="plan-h">Plan</h2><div id="plan-body"><p>Loading…</p></div></section>' +
         '<section class="panel narrow" aria-labelledby="rem-h"><h2 id="rem-h">Reminder emails</h2><form id="rem" novalidate><div class="choice"><input type="checkbox" id="reminders"' + (r.data.reminders ? " checked" : "") + ' aria-describedby="rem-hint"><label for="reminders">Email me when a registration window is closing</label></div>' +
         '<p class="hint" id="rem-hint">One email a day at most, to ' + esc(u.email) + ", 30, 7 and 1 day before a let property's window closes while it is still unregistered.</p>" +
         '<div class="actions"><button class="btn btn-line" type="submit">Save reminder setting</button></div></form></section>' +
-        '<section class="panel narrow" aria-labelledby="pw-h2"><h2 id="pw-h2">Password</h2><p>To change your password, we email you a link that works once, for one hour.</p><div class="actions"><a class="btn btn-line" href="' + B + "forgot?email=" + encodeURIComponent(u.email) + '">Reset password by email</a></div></section>' +
+        '<section class="panel narrow" aria-labelledby="pl-h"><h2 id="pl-h">Sign-in</h2><p>You sign in with your PlainLab account (' + esc(u.email) + ').</p><p class="small">One account for every PlainLab app. <a href="/">All PlainLab apps</a></p>' +
+        '<div class="actions"><button type="button" class="btn btn-line" id="acct-signout">Sign out</button><button type="button" class="btn btn-quiet" id="acct-signout-all">Sign out on every device</button></div><div id="signout-msg"></div></section>' +
         '<div class="panel narrow">' + R.neverNote() + '<p><a href="' + B + 'terms">Terms and privacy</a></p></div>';
       drawPlan();
+      function signOut(everywhere, btn) {
+        busy(btn, true);
+        fetch("/api/auth/signout", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "content-type": "application/json", "x-csrf-token": csrf }, body: JSON.stringify(everywhere ? { everywhere: true } : {}) }).then(function (res) {
+          if (res.status === 200 || res.status === 401) { window.location.href = "/"; return; }
+          busy(btn, false);
+          $("#signout-msg").innerHTML = R.noteHtml("bad", "err", "<p>We could not sign you out. Check your connection and try again.</p>", "alert");
+        }, function () { busy(btn, false); $("#signout-msg").innerHTML = R.noteHtml("bad", "err", "<p>We could not sign you out. Check your connection and try again.</p>", "alert"); });
+      }
+      $("#acct-signout").addEventListener("click", function (e) { signOut(false, e.currentTarget); });
+      $("#acct-signout-all").addEventListener("click", function (e) { signOut(true, e.currentTarget); });
       $("#rem").addEventListener("submit", function (e) {
         e.preventDefault();
         var btn = $("button[type=submit]", e.currentTarget), on = $("#reminders").checked; busy(btn, true);
@@ -709,46 +702,7 @@
     });
   }
 
-  /* ================= PASSWORD RESET, UNSUBSCRIBE (public) ================= */
-  function forgotPage() {
-    authLogo();
-    var f = $("#forgot");
-    if (q.get("email")) { $("#email").value = q.get("email"); }
-    f.addEventListener("submit", function (e) {
-      e.preventDefault();
-      var em = $("#email").value.trim(), btn = $("button[type=submit]", f);
-      if (!R.showErrors(f, em ? [] : [{ id: "email", msg: "Enter your email address." }])) { return; }
-      busy(btn, true);
-      R.api("/password/forgot", { body: { email: em }, allow401: true }).then(function (r) {
-        busy(btn, false);
-        if (r.status === 200) { $("#root-forgot").innerHTML = R.noteHtml("ok", "check", '<p id="sent" tabindex="-1">' + esc(r.data.message) + "</p>", "status") + '<p><a href="' + B + '">Back to sign in</a></p>'; $("#sent").focus(); return; }
-        if (r.status === 429) { R.clearErrors(f); $("#flash").innerHTML = R.noteHtml("bad", "err", "<p><strong>Too many requests.</strong> Wait a while and try again.</p>", "alert"); return; }
-        if (r.status === 400 && r.data.errors) { R.showErrors(f, R.apiErrors(r.data.errors)); return; }
-        R.formProblem(f, r.status);
-      });
-    });
-  }
-  function resetPage() {
-    authLogo(); pwToggle();
-    var f = $("#reset"), token = (window.location.hash.match(/token=([A-Za-z0-9_-]+)/) || [])[1] || "";
-    /* The token stays in the fragment (never sent in a URL to the server); drop it from the address bar. */
-    if (window.history.replaceState) { window.history.replaceState(null, "", window.location.pathname); }
-    if (!token) { $("#flash").innerHTML = R.noteHtml("bad", "err", '<p>This link is incomplete. <a href="' + B + 'forgot">Ask for a new reset link</a>.</p>', "alert"); f.hidden = true; return; }
-    f.addEventListener("submit", function (e) {
-      e.preventDefault();
-      var pw = $("#password").value, btn = $("button[type=submit]", f), errs = [];
-      if (pw.length < 10) { errs.push({ id: "password", msg: "Use at least 10 characters." }); }
-      if (!R.showErrors(f, errs)) { return; }
-      busy(btn, true);
-      R.api("/password/reset", { body: { token: token, password: pw }, allow401: true }).then(function (r) {
-        busy(btn, false);
-        if (r.status === 200) { R.setFlash("Password changed. You are signed in, and any other devices were signed out."); window.location.href = B + "board"; return; }
-        if (r.status === 400 && r.data.errors && r.data.errors.password) { R.showErrors(f, [{ id: "password", msg: r.data.errors.password }]); return; }
-        if (r.status === 400) { R.clearErrors(f); f.hidden = true; $("#flash").innerHTML = R.noteHtml("bad", "err", "<p>" + esc(r.data.message || "This reset link has expired or was already used.") + ' <a href="' + B + 'forgot">Get a new link</a>.</p>', "alert"); return; }
-        R.formProblem(f, r.status);
-      });
-    });
-  }
+  /* ================= UNSUBSCRIBE (public) ================= */
   function unsubscribePage() {
     authLogo();
     var t = q.get("t") || "", btn = $("#unsub");
@@ -767,6 +721,6 @@
   function termsPage() { authLogo(); }
 
   /* ---------- boot ---------- */
-  var pages = { signin: signInPage, signup: signUpPage, board: boardPage, property: propertyPage, "property-new": propertyNewPage, landlords: landlordsPage, landlord: landlordPage, chase: chasePage, fees: feesPage, import: importPage, account: accountPage, terms: termsPage, forgot: forgotPage, reset: resetPage, unsubscribe: unsubscribePage };
+  var pages = { start: startPage, board: boardPage, property: propertyPage, "property-new": propertyNewPage, landlords: landlordsPage, landlord: landlordPage, chase: chasePage, fees: feesPage, import: importPage, account: accountPage, terms: termsPage, unsubscribe: unsubscribePage };
   if (pages[page]) { pages[page](); }
 })();

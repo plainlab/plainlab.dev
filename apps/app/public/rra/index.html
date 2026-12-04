@@ -4,25 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Sign in · PlainLab RRA Register Tracker</title>
+<title>Start · PlainLab RRA Register Tracker</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/rra/assets/app.css">
 </head>
-<body class="auth" data-page="signin">
+<body class="auth" data-page="start">
 <a class="skip" href="#main">Skip to main content</a>
 <header><div id="logo-slot"></div></header>
 <main id="main" class="auth-main" tabindex="-1">
 <div class="panel">
-<h1>Sign in</h1>
+<h1>Start RRA Register Tracker</h1>
 <p class="muted">Track which landlords still have to register each property, and by when.</p>
 <div id="flash"></div>
-<form id="signin" novalidate>
-<div class="field" data-field="email"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" inputmode="email"></div>
-<div class="field" data-field="password"><label for="password">Password</label><div class="pw"><input id="password" name="password" type="password" autocomplete="current-password" aria-describedby="pw-help"><button class="btn btn-line" type="button" id="pw-toggle" aria-pressed="false" aria-label="Show password">Show</button></div></div>
-<p class="small" id="pw-help"><a href="/rra/forgot">Forgot your password?</a></p>
-<div class="actions"><button class="btn" type="submit">Sign in</button></div>
+<p id="start-wait" role="status">Checking your PlainLab account…</p>
+<form id="start" novalidate hidden>
+<p id="start-who" class="small"></p>
+<div class="field" data-field="agency"><label for="agency">Agency name <span class="opt">(optional)</span></label><p class="hint" id="agency-h">Shown on your account and in reminder emails. Leave it blank to use your name.</p><input id="agency" name="agency" type="text" autocomplete="organization" maxlength="150" aria-describedby="agency-h"></div>
+<div class="field" data-field="terms"><div class="choice"><input type="checkbox" id="terms" name="terms"><label for="terms">I agree to the <a href="/rra/terms" target="_blank" rel="noopener">terms and privacy notice<span class="sr"> (opens in a new tab)</span></a>.</label></div></div>
+<p class="never small"><strong>PlainLab never stores your GOV.UK password or the links GOV.UK sends you.</strong> Keep those in your own password manager. Only record the status and dates here.</p>
+<div class="actions"><button class="btn" type="submit">Start RRA Register Tracker</button></div>
 </form>
-<p class="mt16">New here? <a href="/rra/signup">Create an agency account</a></p>
+<p class="mt16"><a href="/">All PlainLab apps</a></p>
 <p class="small"><a href="/rra/terms">Terms and privacy</a></p>
 </div>
 </main>

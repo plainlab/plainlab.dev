@@ -1,15 +1,22 @@
 #!/usr/bin/env node
 // End-to-end check of PlainLab Short-lets under `wrangler pages dev` with a throwaway local D1: applies
-// both apps' migrations, then signs up, adds a Scottish property (Highland, a verified council), saves a
-// licence and a certificate, reads the property page and dashboard, downloads the .ics and CSV, checks
-// account scoping, CSRF and origin rejection, deletes the property, signs out and back in, resets a
-// password by email (locally the email is printed to the server log), and checks the terms and privacy
-// pages. "Today" is pinned with the localhost-only SHORTLETS_TEST_TODAY binding: day 1 of the 14-day
-// trial (no limit), then the server restarts on day 15 (free plan: 1 property; adding a 2nd shows the
-// paywall, while data over the line stays readable, editable and exportable). Then stops the server. Then, in headless Chrome, checks keyboard focus on first load (the skip link is the first Tab
-// stop) and that a failed session check shows "We couldn't reach PlainLab" with Try again, never the
-// sign-in form. Leaves nothing running or on disk. SHORTLETS_SMOKE_BROWSER=0 skips the Chrome part;
-// CHROME_PATH picks the browser (default: Google Chrome, Chromium or Playwright's Chromium).
+// the accounts' and both apps' migrations, then signs in to the shared PlainLab account with an email
+// code (locally the email is printed to the server log), starts Short-lets, adds a Scottish property
+// (Highland, a verified council), saves a licence and a certificate, reads the property page and
+// dashboard, downloads the .ics and CSV, checks account scoping (a second account signed in through the
+// localhost-only fake Google, FAKE_GOOGLE=1), CSRF and origin rejection, deletes the property, signs out
+// and back in with Google (same email, same data). "Today" is pinned with the localhost-only
+// SHORTLETS_TEST_TODAY binding: day 1 of the 14-day trial (no limit), then the server restarts on day 15
+// (free plan: 1 property; adding a 2nd shows the paywall, while data over the line stays readable,
+// editable and exportable). Then, in headless Chrome: signed out, the app sends the browser to the
+// launcher with ?next=; terms, privacy and unsubscribe work signed out; a failed session check shows
+// "We couldn't reach PlainLab" with Try again, never the launcher; sign-in by email code on the launcher
+// comes back to #/start, then the dashboard; keyboard focus on first load (the skip link is the first Tab
+// stop); sign-in again through the fake Google picker; the free plan's note, paywall and account; sign
+// out on every device. Stops the server and leaves nothing running or on disk. SHORTLETS_SMOKE_BROWSER=0
+// skips the Chrome part; CHROME_PATH picks the browser (default: Google Chrome, Chromium or
+// Playwright's Chromium). Sign-in codes are limited to 5 per network address per 15 minutes, so this
+// asks for 4 (3 here, 1 in Chrome) and signs the other accounts in with the fake Google.
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -27,15 +34,15 @@ const ok = (cond, msg) => { if (cond) passes++; else { failures++; console.error
 const port = await new Promise((res) => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => res(p)); }); });
 const BASE = `http://localhost:${port}`;
 
-// Sign-up day is day 1 of the 14-day trial; day 15 is the first day on the free plan.
+// Start day is day 1 of the 14-day trial; day 15 is the first day on the free plan.
 const DAY_1 = "2027-01-04";
 const DAY_15 = "2027-01-18";
 
-for (const db of ["rra_app", "shortlets_app"]) execFileSync(wrangler, ["d1", "migrations", "apply", db, "--local", "--persist-to", state], { cwd: app, stdio: "ignore" });
+for (const db of ["plainlab_accounts", "rra_app", "shortlets_app"]) execFileSync(wrangler, ["d1", "migrations", "apply", db, "--local", "--persist-to", state], { cwd: app, stdio: "ignore" });
 let server = null;
 let log = "";
 function startServer(today) {
-  server = spawn(wrangler, ["pages", "dev", "dist", "--port", String(port), "--persist-to", state, "--binding", `SHORTLETS_TEST_TODAY=${today}`], { cwd: app, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+  server = spawn(wrangler, ["pages", "dev", "dist", "--port", String(port), "--persist-to", state, "--binding", `SHORTLETS_TEST_TODAY=${today}`, "--binding", "FAKE_GOOGLE=1"], { cwd: app, detached: true, stdio: ["ignore", "pipe", "pipe"] });
   server.stdout.on("data", (d) => (log += d));
   server.stderr.on("data", (d) => (log += d));
 }
@@ -68,24 +75,70 @@ async function ready() {
 }
 
 const jar = { cookie: "", csrf: "" };
-async function api(p, { method, body, origin = BASE, as = jar, token } = {}) {
+// free@ is signed in by the API part and used again by the Chrome part (sign out on every device).
+const free = { cookie: "", csrf: "" };
+/** Any same-origin request: `p` is a path from the site root. */
+async function req(p, { method, body, origin = BASE, as = jar, token } = {}) {
   const headers = { origin };
   if (as.cookie) headers.cookie = as.cookie;
   const t = token ?? as.csrf;
   if (t) headers["x-csrf-token"] = t;
   if (body !== undefined) headers["content-type"] = "application/json";
-  const res = await fetch(`${BASE}/short-lets/api${p}`, { method: method ?? (body ? "POST" : "GET"), headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(`${BASE}${p}`, { method: method ?? (body ? "POST" : "GET"), headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: "manual" });
   const text = await res.text();
   let data = null;
   try { data = JSON.parse(text); } catch {}
   return { res, data, text };
 }
-async function signUp(email, as) {
-  const r = await api("/signup", { body: { email, password: "a long password" }, as });
-  as.cookie = (r.res.headers.get("set-cookie") ?? "").split(";")[0];
+const api = (p, opts) => req(`/short-lets/api${p}`, opts);
+const sidFrom = (res) => res.headers.getSetCookie().map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-plainlab_sid=")) ?? "";
+const escRe = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The latest sign-in code the local console mailer printed for `email` after log offset `from`. */
+async function codeFor(email, from) {
+  const re = new RegExp(`\\[mail:signin_code\\] to ${escRe(email)}: (\\d{6}) is your PlainLab sign-in code`, "g");
+  for (let i = 0; i < 40; i++) {
+    const all = [...log.slice(from).matchAll(re)];
+    if (all.length) return all.at(-1)[1];
+    await sleep(250);
+  }
+  return null;
+}
+/** Signs `as` in to the PlainLab account with an email code (one of the 5 codes per 15 minutes). */
+async function emailSignIn(email, as) {
+  const from = log.length;
+  const start = await req("/api/auth/email/start", { body: { email }, as: {} });
+  if (start.res.status !== 200) throw new Error(`email/start for ${email}: ${start.res.status} ${start.text}`);
+  const code = await codeFor(email, from);
+  if (!code) throw new Error(`no sign-in code for ${email} in the server log`);
+  const r = await req("/api/auth/email/verify", { body: { email, code }, as: {} });
+  as.cookie = sidFrom(r.res);
   as.csrf = r.data?.csrf ?? "";
   return r;
 }
+/** Signs `as` in through the fake Google: Sam Taylor, or "Use another account" with `email`. */
+async function googleSignIn(as, { email, name = "", verified = true } = {}) {
+  const startRes = await fetch(`${BASE}/auth/google/start?next=${encodeURIComponent("/short-lets/")}`, { redirect: "manual" });
+  const flow = startRes.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  const authorize = new URL(startRes.headers.get("location") ?? "", BASE);
+  if (authorize.pathname !== "/auth/fake-google/authorize") throw new Error(`Google start went to ${authorize}`);
+  const page = await (await fetch(authorize)).text();
+  const form = new URLSearchParams();
+  const unesc = (v) => v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  const seen = new Set();
+  for (const m of page.matchAll(/<input type="hidden" name="([a-z_]+)" value="([^"]*)">/g)) if (m[1] !== "account" && !seen.has(m[1])) { seen.add(m[1]); form.set(m[1], unesc(m[2])); }
+  if (email) { form.set("account", "custom"); form.set("name", name); form.set("email", email); if (verified) form.set("verified", "1"); }
+  else form.set("account", "sam");
+  const picked = await fetch(authorize, { method: "POST", headers: { origin: BASE, "content-type": "application/x-www-form-urlencoded" }, body: form.toString(), redirect: "manual" });
+  const callback = new URL(picked.headers.get("location") ?? "", BASE);
+  const back = await fetch(callback, { headers: { cookie: flow }, redirect: "manual" });
+  as.cookie = sidFrom(back);
+  const me = await req("/api/me", { as });
+  as.csrf = me.data?.csrf ?? "";
+  return { res: back, location: back.headers.get("location") ?? "", me: me.data };
+}
+/** Starts Short-lets for a signed-in account (agrees to the terms). */
+const startApp = (as) => api("/start", { body: { terms: true }, as });
 
 // ---------------------------------------------------------------- browser (Chrome DevTools protocol)
 
@@ -201,19 +254,37 @@ async function drive(cdp) {
     await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
   };
 
-  // QA M1: on first load nothing grabs focus, so the first Tab lands on the skip link.
-  await load(`${BASE}/short-lets/`);
-  await waitFor(h1Is("Sign in"), "the sign-in screen");
-  ok(await evaluate(`document.activeElement === document.body`), `first load leaves focus on the page (got ${await evaluate(active)})`);
-  await tab();
-  ok(await evaluate(`document.activeElement?.classList.contains("skip")`), `first Tab stop is the skip link (got ${await evaluate(active)})`);
-  // Later route changes still move focus to the new screen's h1.
-  await evaluate(`location.hash = "#/signup"`);
-  await waitFor(h1Is("Create your account"), "the sign-up screen");
-  ok(await evaluate(`document.activeElement === document.querySelector("#main h1")`), `route change focuses the h1 (got ${await evaluate(active)})`);
+  const onLauncher = (hash) => `location.pathname === "/" && new URLSearchParams(location.search).get("next") === ${JSON.stringify("/short-lets/" + hash)}`;
+  const clickText = (sel, text) => evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.textContent.includes(${JSON.stringify(text)})); if (!b) return false; b.click(); return true; })()`);
 
-  // QA M2: only 200 or 401 from the session check is an answer. A 500 or a network failure shows the
-  // "couldn't reach" state with Try again, never the sign-in form.
+  // Signed out, the app sends the browser to the launcher, which will bring it back to the same screen.
+  await load(`${BASE}/short-lets/#/property/1`);
+  await waitFor(onLauncher("#/property/1"), "the launcher with ?next=/short-lets/#/property/1");
+  ok(true, "signed out: /short-lets/#/property/1 → /?next=/short-lets/#/property/1");
+  for (const old of ["#/signin", "#/signup", "#/forgot", "#/reset/abc"]) {
+    await load(`${BASE}/short-lets/${old}`);
+    await waitFor(onLauncher(old), `the launcher for the old ${old}`);
+  }
+  ok(true, "signed out: the old sign-in, sign-up, forgot and reset screens go to the launcher");
+
+  // Terms and privacy work signed out: published date, no draft banner or placeholders, the right text.
+  await load(`${BASE}/short-lets/#/terms`);
+  for (const [hash, h1, must] of [
+    ["#/terms", "Terms", ["It is not legal or tax advice.", "£9 a month or £79 a year", "stays readable, editable and exportable", "sign-in codes you ask for"]],
+    ["#/privacy", "Privacy notice", ["Resend delivers our emails", "Polar takes payments", "It is not legal or tax advice.", "Your PlainLab account: your email address and name", "Google account ID", "We never get your Google password", "each app keeps its own data"]],
+  ]) {
+    await evaluate(`location.hash = ${JSON.stringify(hash)}`);
+    await waitFor(h1Is(h1), `the ${h1} page`);
+    const body = await evaluate(`document.body.innerText`);
+    ok(/Published \d{1,2} [A-Z][a-z]+ \d{4}\./.test(body) && !/draft|not yet reviewed|\{\{|password reset|hashed password/i.test(body) && must.every((m) => body.includes(m)), `${h1} (signed out): published date, no draft text, placeholders or passwords, says ${must.join(" / ")}`);
+    ok(await evaluate(`location.pathname === "/short-lets/" && !!document.querySelector('#main .crumbs a[href^="/?next="]')`), `${h1} (signed out): stays put, with a sign-in link to the launcher`);
+  }
+  await evaluate(`location.hash = "#/unsubscribe/${"0".repeat(32)}"`);
+  await waitFor(h1Is("Reminder emails are off"), "the unsubscribe screen");
+  ok(await evaluate(`location.pathname === "/short-lets/"`), "unsubscribe link page answers signed out");
+
+  // QA M2: only a 200 from the session check is an answer. A 500 or a network failure shows the
+  // "couldn't reach" state with Try again, and never sends the browser off to the launcher.
   let mode = "pass";
   cdp.on((method, p) => {
     if (method !== "Fetch.requestPaused") return;
@@ -225,44 +296,90 @@ async function drive(cdp) {
   await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*/short-lets/api/session*", requestStage: "Request" }] });
   for (const [m, label] of [["500", "a 500"], ["fail", "a network failure"]]) {
     mode = m;
-    await load(`${BASE}/short-lets/?check=${m}#/signin`);
+    await load(`${BASE}/short-lets/?check=${m}#/account`);
     await waitFor(h1Is("We couldn't reach PlainLab"), `the couldn't-reach screen after ${label}`);
-    ok(await evaluate(`!document.querySelector("#main input, #main form") && !!document.querySelector('#main [role="alert"] button[data-action="recheck"]')`), `${label} from the session check: couldn't-reach state with Try again, no sign-in form`);
+    ok(await evaluate(`location.pathname === "/short-lets/" && !document.querySelector("#main input, #main form") && !!document.querySelector('#main [role="alert"] button[data-action="recheck"]')`), `${label} from the session check: couldn't-reach state with Try again, still on /short-lets/`);
   }
   // Try again while the session check still fails stays on the error, focused on its heading.
   mode = "500";
   await evaluate(`document.querySelector('[data-action="recheck"]').click()`);
   await waitFor(`!!document.querySelector('[data-action="recheck"]') && !document.querySelector('[data-action="recheck"]').disabled && document.activeElement === document.querySelector("#main h1")`, "the error again after a failed retry");
   ok(await evaluate(h1Is("We couldn't reach PlainLab")), "Try again with the API still failing keeps the couldn't-reach state");
-  // Once the API answers, Try again shows the sign-in screen and moves focus to its h1.
+  // Once the API answers (signed out), Try again goes to the launcher.
   mode = "pass";
   await evaluate(`document.querySelector('[data-action="recheck"]').click()`);
-  await waitFor(h1Is("Sign in"), "the sign-in screen after Try again");
-  ok(await evaluate(`document.activeElement === document.querySelector("#main h1")`), `Try again then focuses the new h1 (got ${await evaluate(active)})`);
+  await waitFor(onLauncher("#/account"), "the launcher after Try again");
+  ok(true, "Try again with the API back and signed out → the launcher with ?next=/short-lets/#/account");
   await cdp.send("Fetch.disable");
 
-  // Terms and privacy: published date, no draft banner or placeholders, Polar/Resend named.
-  for (const [hash, h1, must] of [["#/terms", "Terms", ["It is not legal or tax advice.", "£9 a month or £79 a year", "stays readable, editable and exportable"]], ["#/privacy", "Privacy notice", ["Resend delivers our emails", "Polar takes payments", "It is not legal or tax advice."]]]) {
-    await evaluate(`location.hash = ${JSON.stringify(hash)}`);
-    await waitFor(h1Is(h1), `the ${h1} page`);
-    const body = await evaluate(`document.body.innerText`);
-    ok(/Published \d{1,2} [A-Z][a-z]+ \d{4}\./.test(body) && !/draft|not yet reviewed|\{\{/i.test(body) && must.every((m) => body.includes(m)), `${h1}: published date, no draft text or placeholders, says ${must.join(" / ")}`);
-  }
-
-  // A reset link with a bad token, and the unsubscribe page.
-  await evaluate(`location.hash = "#/reset/not-a-token"`);
-  await waitFor(h1Is("This link has expired or was already used"), "the bad reset link screen");
-  ok(await evaluate(`location.hash === "#/reset"`), "the reset token is dropped from the address bar");
-  await evaluate(`location.hash = "#/unsubscribe/${"0".repeat(32)}"`);
-  await waitFor(h1Is("Reminder emails are off"), "the unsubscribe screen");
-  ok(true, "unsubscribe link page answers");
+  // Sign in on the launcher with an email code: back to /short-lets/, which asks to start the app.
+  const newEmail = "new@example.co.uk";
+  await waitFor(`!!document.querySelector("#email-form") && !document.querySelector("#signin").hidden`, "the launcher's email form");
+  const from = log.length;
+  await evaluate(`(() => { document.querySelector("#email").value = ${JSON.stringify(newEmail)}; document.querySelector("#email-form").requestSubmit(); return true; })()`);
+  await waitFor(`!document.querySelector("#code-form").hidden`, "the code form");
+  const code = await codeFor(newEmail, from);
+  ok(!!code, "the launcher's code email is in the server log");
+  await evaluate(`(() => { document.querySelector("#code").value = ${JSON.stringify(code ?? "")}; document.querySelector("#code-form").requestSubmit(); return true; })()`);
+  await waitFor(`location.pathname === "/short-lets/" && location.hash === "#/start" && ${h1Is("Start Short-lets")}`, "#/start after the email code");
+  ok(true, "email code on the launcher → back to /short-lets/ → #/start (not started yet)");
+  // QA M1: on first load nothing grabs focus, so the first Tab lands on the skip link.
+  ok(await evaluate(`document.activeElement === document.body`), `first load leaves focus on the page (got ${await evaluate(active)})`);
+  await tab();
+  ok(await evaluate(`document.activeElement?.classList.contains("skip")`), `first Tab stop is the skip link (got ${await evaluate(active)})`);
+  ok(await evaluate(`document.querySelector('#main a[href="#/terms"]') !== null && document.querySelector('#main a[href="#/privacy"]') !== null && document.querySelector("#nav").hidden && document.querySelector("#who-email").textContent === ${JSON.stringify(newEmail)}`), "#/start links the terms and privacy notice, hides the app nav and shows who is signed in");
+  // A data screen while not started goes back to #/start.
+  await evaluate(`location.hash = "#/export"`);
+  await waitFor(`location.hash === "#/start" && ${h1Is("Start Short-lets")}`, "#/start again");
+  ok(true, "not started: #/export → #/start");
+  // Without the box ticked: the error summary takes focus.
+  await evaluate(`document.querySelector("#start-form").requestSubmit()`);
+  await waitFor(`!!document.querySelector("#errsum")`, "the terms error");
+  ok(await evaluate(`document.activeElement?.id === "errsum" && document.querySelector("#terms-err")?.innerText.includes("Tick the box to agree to the terms and privacy notice.") && document.querySelector("#terms").getAttribute("aria-invalid") === "true"`), "start without the box: error summary focused, field error on the checkbox");
+  await evaluate(`(() => { document.querySelector("#terms").click(); document.querySelector("#start-form").requestSubmit(); return true; })()`);
+  await waitFor(h1Is("Your properties"), "the dashboard after Start");
+  ok(await evaluate(`location.hash === "#/dashboard" && document.querySelector(".flash")?.innerText.includes("Add your first property.") && !document.querySelector("#nav").hidden`), "Start Short-lets → dashboard with \"Add your first property.\" and the nav");
+  ok(await evaluate(`document.activeElement === document.querySelector("#main h1")`), `route change focuses the h1 (got ${await evaluate(active)})`);
+  // Started: the old screens and #/start go to the dashboard.
   await evaluate(`location.hash = "#/signin"`);
-  await waitFor(h1Is("Sign in"), "sign-in");
-  ok(await evaluate(`document.querySelector('#main a[href="#/forgot"]') !== null && !document.body.innerText.includes("isn't available yet")`), "sign-in links to password reset by email");
+  await waitFor(`location.hash === "#/dashboard" && ${h1Is("Your properties")}`, "the dashboard for the old #/signin");
+  await evaluate(`location.hash = "#/start"`);
+  await waitFor(`location.hash === "#/dashboard" && ${h1Is("Your properties")}`, "the dashboard for #/start once started");
+  ok(true, "started: #/signin and #/start → #/dashboard");
 
-  // Day 15 as free@ (1 property, the free plan's limit): note, paywall on the 2nd, account.
-  await evaluate(`(() => { const f = document.querySelector("#auth-form"); f.email.value = "free@example.co.uk"; f.password.value = "a long password"; f.requestSubmit(); return true; })()`);
-  await waitFor(h1Is("Your properties"), "the dashboard after sign-in");
+  // Account: signed in with the PlainLab account, no password panel. Sign out → the launcher.
+  await evaluate(`location.hash = "#/account"`);
+  await waitFor(h1Is("Account"), "the account screen");
+  const acct = await evaluate(`document.querySelector("#main").innerText`);
+  ok(acct.includes(`You sign in with your PlainLab account (${newEmail}).`) && !/password/i.test(acct) && !(await evaluate(`!!document.querySelector('a[href="#/forgot"]')`)), "account: says which PlainLab account, no password panel");
+  ok(await evaluate(`!!document.querySelector('#main [data-action="signout"]') && !!document.querySelector('#main [data-action="signout-all"]')`), "account: Sign out and Sign out on every device");
+  await evaluate(`document.querySelector('#main [data-action="signout"]').click()`);
+  await waitFor(`location.pathname === "/" && !document.querySelector("#signin").hidden`, "the launcher's sign-in after Sign out");
+  ok(await evaluate(`fetch("/short-lets/api/session").then((r) => r.json()).then((d) => d.signed_in === false)`), "Sign out ends the PlainLab session");
+
+  // Sign in again through the fake Google picker. Sam Taylor is another account, not started yet.
+  await load(`${BASE}/short-lets/#/dashboard`);
+  await waitFor(onLauncher("#/dashboard"), "the launcher");
+  await waitFor(`!!document.querySelector("#google") && document.querySelector("#google").getAttribute("href").includes("next=")`, "Continue with Google");
+  await evaluate(`document.querySelector("#google").click()`);
+  await waitFor(`location.pathname === "/auth/fake-google/authorize"`, "the fake Google picker");
+  ok(await clickText("button", "Sam Taylor"), "the fake Google picker offers Sam Taylor");
+  await waitFor(`location.pathname === "/short-lets/" && location.hash === "#/start" && ${h1Is("Start Short-lets")}`, "#/start for Sam");
+  ok(await evaluate(`document.querySelector("#who-email").textContent === "sam@example.co.uk"`), "Google as Sam Taylor → back to /short-lets/ → #/start (a new account)");
+  await evaluate(`document.querySelector('#who [data-action="signout"]').click()`);
+  await waitFor(`location.pathname === "/" && !document.querySelector("#signin").hidden`, "the launcher after Sam signs out");
+
+  // Day 15 as free@ (1 property, the free plan's limit), signed in through "Use another account" with the
+  // same email: the same account and data. Then the note, the paywall on the 2nd property, and account.
+  await load(`${BASE}/short-lets/#/dashboard`);
+  await waitFor(onLauncher("#/dashboard"), "the launcher");
+  await waitFor(`!!document.querySelector("#google") && document.querySelector("#google").getAttribute("href").includes("next=")`, "Continue with Google");
+  await evaluate(`document.querySelector("#google").click()`);
+  await waitFor(`location.pathname === "/auth/fake-google/authorize" && !!document.querySelector("#email")`, "the fake Google picker");
+  ok(await evaluate(`document.querySelector('input[name="verified"]').checked`), "fake Google: verified is ticked by default");
+  await evaluate(`(() => { document.querySelector("#name").value = "Free Host"; document.querySelector("#email").value = "free@example.co.uk"; document.querySelector("#email").form.requestSubmit(); return true; })()`);
+  await waitFor(h1Is("Your properties"), "the dashboard after Google sign-in as free@");
+  ok(await evaluate(`location.hash === "#/dashboard" && document.querySelector("#who-email").textContent === "free@example.co.uk"`), "Google with the same email → straight to the dashboard of the started account");
   const note = await evaluate(`document.querySelector("#plan-note")?.innerText ?? ""`);
   ok(note.includes("You're on the free plan: 1 of 1 property used. Adding more needs a plan."), `day 15: dashboard shows the free-plan note (got ${note})`);
   await evaluate(`location.hash = "#/add"`);
@@ -285,6 +402,12 @@ async function drive(cdp) {
   await evaluate(`document.querySelector("#reminders").click()`);
   await waitFor(`document.querySelector("#live").textContent.includes("Reminder emails are off")`, "reminders turned off");
   ok(true, "reminders can be turned off from Account");
+
+  // Sign out on every device: ends this browser's session and the one the API part made for free@.
+  ok((await api("/session", { as: free })).data?.signed_in === true, "free@'s other session is signed in before");
+  await evaluate(`document.querySelector('#main [data-action="signout-all"]').click()`);
+  await waitFor(`location.pathname === "/" && !document.querySelector("#signin").hidden`, "the launcher after Sign out on every device");
+  ok((await api("/session", { as: free })).data?.signed_in === false, "Sign out on every device ends free@'s other sessions too");
 }
 
 try {
@@ -303,13 +426,26 @@ try {
   const meta = await api("/meta");
   ok(meta.data?.councils?.length === 32 && meta.data.councils.find((c) => c.name === "Highland Council")?.verified === true, "meta lists 32 councils, Highland verified");
 
-  // 1. Sign up
-  const signup = await signUp("host@example.co.uk", jar);
-  const setCookie = signup.res.headers.get("set-cookie") ?? "";
-  ok(signup.res.status === 201, `sign-up returns 201 (got ${signup.res.status} ${signup.text})`);
-  ok(/^__Host-sl_sid=/.test(setCookie) && /HttpOnly/.test(setCookie) && /Secure/.test(setCookie) && /SameSite=Lax/.test(setCookie), "session cookie is __Host-, HttpOnly, Secure, SameSite=Lax");
-  const dup = await api("/signup", { body: { email: "host@example.co.uk", password: "another password" }, as: {} });
-  ok(dup.res.status === 409 && /couldn't create an account/.test(dup.data?.errors?.email ?? ""), "duplicate email gets the generic refusal");
+  // 1. Sign in to the PlainLab account with an email code, then start Short-lets
+  ok((await api("/session", { as: {} })).data?.signed_in === false, "signed out: /session says signed_in false");
+  ok((await api("/dashboard", { as: {} })).res.status === 401, "signed out: data routes → 401");
+  const wrongCode = await req("/api/auth/email/verify", { body: { email: "host@example.co.uk", code: "000000" }, as: {} });
+  ok(wrongCode.res.status === 400 && wrongCode.data?.error === "code_invalid", `a code that was never sent is refused (got ${wrongCode.res.status} ${wrongCode.text})`);
+  const signin = await emailSignIn("host@example.co.uk", jar);
+  const setCookie = signin.res.headers.getSetCookie().find((c) => c.startsWith("__Host-plainlab_sid=")) ?? "";
+  ok(signin.res.status === 200 && !!jar.cookie && !!jar.csrf, `email code signs in (got ${signin.res.status} ${signin.text})`);
+  ok(/HttpOnly/.test(setCookie) && /Secure/.test(setCookie) && /SameSite=Lax/.test(setCookie) && /Path=\//.test(setCookie) && !/Domain=/i.test(setCookie), "session cookie is __Host-plainlab_sid, HttpOnly, Secure, SameSite=Lax, host-only");
+  const before = await api("/session");
+  ok(before.data?.signed_in === true && before.data.started === false && before.data.user?.email === "host@example.co.uk" && before.data.csrf === jar.csrf, `signed in, not started (got ${before.text})`);
+  const notStarted = await api("/dashboard");
+  ok(notStarted.res.status === 409 && notStarted.data?.error === "not_started", `not started: data routes → 409 not_started (got ${notStarted.res.status})`);
+  const noTerms = await api("/start", { body: { terms: false } });
+  ok(noTerms.res.status === 400 && noTerms.data?.errors?.terms === "Tick the box to agree to the terms and privacy notice.", `start without the terms box → 400 (got ${noTerms.res.status} ${noTerms.text})`);
+  ok((await api("/start", { body: { terms: true }, token: "-" })).res.status === 403, "start with a wrong CSRF token → 403");
+  const started = await startApp(jar);
+  ok(started.res.status === 201 && started.data?.started === true, `start → 201 the first time (got ${started.res.status} ${started.text})`);
+  ok((await startApp(jar)).res.status === 200, "start again → 200");
+  ok((await api("/session")).data?.started === true, "/session says started");
 
   const empty = await api("/dashboard");
   ok(empty.data?.counts?.total === 0, "new account has no properties");
@@ -340,7 +476,9 @@ try {
 
   // Another account can't see it
   const other = { cookie: "", csrf: "" };
-  await signUp("other@example.co.uk", other);
+  const otherIn = await googleSignIn(other, { email: "other@example.co.uk", name: "Other Host" });
+  ok(otherIn.res.status === 302 && otherIn.location === "/short-lets/" && !!other.cookie && otherIn.me?.user?.email === "other@example.co.uk", `fake Google "another account" signs in and goes back to next (got ${otherIn.res.status} ${otherIn.location})`);
+  await startApp(other);
   ok((await api(`/properties/${id}`, { as: other })).res.status === 404, "another account gets 404 for the property");
   ok((await api(`/properties/${id}`, { method: "DELETE", as: other })).res.status === 404, "another account can't delete it");
 
@@ -361,20 +499,23 @@ try {
   ok((await api(`/properties/${id}`)).res.status === 404, "deleted property → 404");
   ok((await api("/dashboard")).data?.counts?.total === 0, "dashboard empty after delete");
 
-  // 8. Sign out and back in
+  // 8. Sign out (every app), then back in with Google for the same email: same account, same data
+  const oldCookie = jar.cookie;
   ok((await api("/signout", { method: "POST" })).res.status === 200, "sign-out");
-  ok((await api("/dashboard")).res.status === 401, "signed out → 401");
-  const wrong = await api("/signin", { body: { email: "host@example.co.uk", password: "wrong password" }, as: {} });
-  ok(wrong.res.status === 401, "wrong password → 401");
-  const back = await api("/signin", { body: { email: "host@example.co.uk", password: "a long password" }, as: {} });
-  ok(back.res.status === 200, "sign-in again");
+  ok((await api("/dashboard")).res.status === 401 && (await req("/api/me")).data?.signed_in === false, "signed out → 401 here and signed out on the launcher too");
+  const googleBack = await googleSignIn(jar, { email: "host@example.co.uk", name: "Host" });
+  ok(googleBack.res.status === 302 && !!jar.cookie && jar.cookie !== oldCookie, "signed in again with Google");
+  const backSession = await api("/session");
+  ok(backSession.data?.started === true && backSession.data.user?.email === "host@example.co.uk", `same email through Google → the same started account (got ${backSession.text})`);
+  ok((await api("/register")).data?.alerts === true, "the account's data is still there (register alert flag)");
 
   // 9. Day 1 of the trial: no limit. trial@ adds 2 properties; free@ adds 1.
   const PROP = (name) => ({ name, nation: "scotland", address1: "1 Shore Road", town: "Ullapool", postcode: "IV99 9ZZ", council: "Highland Council", max_guests: "4", let_type: "secondary_letting" });
   const trial = { cookie: "", csrf: "" };
-  const free = { cookie: "", csrf: "" };
-  await signUp("trial@example.co.uk", trial);
-  await signUp("free@example.co.uk", free);
+  await emailSignIn("trial@example.co.uk", trial);
+  await emailSignIn("free@example.co.uk", free);
+  await startApp(trial);
+  await startApp(free);
   const b1 = await api("/billing", { as: trial });
   ok(b1.data?.entitlement?.phase === "trial" && b1.data.entitlement.limit === null && b1.data.entitlement.trial_ends_on === DAY_15, `day 1: trial, no limit, ends on day 15 (got ${JSON.stringify(b1.data?.entitlement)})`);
   ok(/Every feature is unlocked, with no limit/.test(b1.data?.note ?? "") && /free plan keeps 1 property,/.test(b1.data.note), `day 1: trial note (got ${b1.data?.note})`);
@@ -384,33 +525,9 @@ try {
   ok([t1, t2, f1].every((r) => r.res.status === 201), `day 1: adding during the trial → 201 (got ${[t1, t2, f1].map((r) => r.res.status)})`);
   ok((await api("/session", { as: trial })).data?.today === DAY_1, "the API uses the pinned day on localhost");
 
-  // 10. Password reset by email (no RESEND_API_KEY locally: printed to the server log).
-  const logStart = log.length;
-  const forgot = await api("/password/forgot", { body: { email: "host@example.co.uk" }, as: {} });
-  const forgotNone = await api("/password/forgot", { body: { email: "nobody@example.co.uk" }, as: {} });
-  ok(forgot.res.status === 200 && forgotNone.res.status === 200 && forgot.data?.message === forgotNone.data?.message, "forgot password: same answer for a known and an unknown email");
-  let token = null;
-  for (let i = 0; i < 40 && !token; i++) { token = /http:\/\/localhost:\d+\/short-lets\/#\/reset\/([A-Za-z0-9_-]{43})/.exec(log.slice(logStart))?.[1] ?? null; if (!token) await sleep(250); }
-  ok(!!token, "reset email (local console mailer) has a /short-lets/#/reset/<token> link");
-  ok(!log.slice(logStart).includes("nobody@example.co.uk"), "no email for an unknown address");
-  const short = await api("/password/reset", { body: { token, password: "short" }, as: {} });
-  ok(short.res.status === 400 && /at least 8/.test(short.data?.errors?.password ?? ""), "reset: a short password is refused, the token is kept");
-  const reset = await api("/password/reset", { body: { token, password: "a new long password" }, as: {} });
-  ok(reset.res.status === 200 && typeof reset.data?.csrf === "string" && /^__Host-sl_sid=/.test(reset.res.headers.get("set-cookie") ?? ""), `reset: new password set and signed in (got ${reset.res.status} ${reset.text})`);
-  const again = await api("/password/reset", { body: { token, password: "a third long password" }, as: {} });
-  ok(again.res.status === 400 && again.data?.error === "invalid_token", "reset: the link works once");
-  ok((await api("/signin", { body: { email: "host@example.co.uk", password: "a new long password" }, as: {} })).res.status === 200, "sign in with the new password");
+  // 10. One-click unsubscribe from a reminder email works from any origin.
   ok((await api("/unsubscribe?t=" + "0".repeat(32), { method: "POST", origin: "https://mail.example" })).res.status === 200, "unsubscribe answers any origin (one-click from mail apps)");
-
-  // 11. Rate limit holds under concurrency: 30 parallel wrong passwords for one email → 5×401, 25×429
-  const burst = await Promise.all(
-    Array.from({ length: 30 }, (_, i) => api("/signin", { body: { email: "host@example.co.uk", password: `wrong password ${i}` }, as: {} })),
-  );
-  const counts = {};
-  for (const r of burst) counts[r.res.status] = (counts[r.res.status] ?? 0) + 1;
-  ok(counts[401] === 5 && counts[429] === 25 && burst.length === 30, `30 concurrent wrong passwords → 5×401 + 25×429 (got ${JSON.stringify(counts)})`);
-  const locked = await api("/signin", { body: { email: "host@example.co.uk", password: "a long password" }, as: {} });
-  ok(locked.res.status === 429 && locked.res.headers.get("retry-after") === "900", "right password while locked → 429 with Retry-After");
+  ok((await req("/api/auth/email/start", { body: { email: "x@example.co.uk" }, origin: "https://evil.example", as: {} })).res.status === 403, "launcher: email code from a foreign origin → 403");
 
   // 12. Day 15: the trial is over; the free plan keeps 1 property.
   await restartServer(DAY_15);

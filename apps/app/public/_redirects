@@ -1,0 +1,3 @@
+/rra/signup /?next=/rra/ 302
+/rra/forgot /?next=/rra/ 302
+/rra/reset /?next=/rra/ 302

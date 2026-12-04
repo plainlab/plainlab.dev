@@ -1,8 +1,10 @@
 /* PlainLab Short-lets front end. Plain JS, no build step, no external requests.
    The server works out every status, label and council card; this file only renders what the API
    returns and sends what the host types. No inline styles or scripts (CSP: same-origin only).
-   Screens: #/signin, #/signup, #/forgot, #/reset/:token, #/dashboard, #/add, #/edit/:id, #/property/:id,
-   #/register, #/export, #/account, #/unsubscribe/:token, #/terms, #/privacy.
+   Sign-in belongs to the shared PlainLab account: signed out (or any 401), this page sends the browser to the
+   launcher at / with ?next= so it comes back to the same screen.
+   Screens: #/start, #/dashboard, #/add, #/edit/:id, #/property/:id, #/register, #/export, #/account,
+   #/unsubscribe/:token, #/terms, #/privacy.
    Plans: the API enforces every limit (402 plan_required); this file only shows the note and the paywall. */
 (function () {
   "use strict";
@@ -48,16 +50,23 @@
         return r.json().catch(function () { return {}; }).then(function (data) {
           data = data || {};
           data.status = r.status;
-          if (r.status === 401 && data.error === "signed_out") {
+          if (r.status === 401) {
             state.session = null;
-            state.flash = { text: "You were signed out. Sign in again to carry on.", bad: true };
-            go("#/signin");
+            toLauncher();
+            throw new Error("signed_out");
+          }
+          if (r.status === 409 && data.error === "not_started") {
+            if (state.session) state.session.started = false;
+            go("#/start");
             throw new Error("signed_out");
           }
           return data;
         });
       });
   }
+  // Sign-in happens on the PlainLab launcher, which sends the browser back here afterwards.
+  function launcherUrl() { return "/?next=" + encodeURIComponent("/short-lets/" + location.hash); }
+  function toLauncher() { location.replace(launcherUrl()); }
   function loadMeta() {
     if (state.meta) return Promise.resolve(state.meta);
     return api("GET", "/meta").then(function (m) { if (m.ok) state.meta = m; return m; });
@@ -102,10 +111,7 @@
   function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 
   var VIEWS = {
-    signin: { auth: false, fn: viewSignin },
-    signup: { auth: false, fn: viewSignup },
-    forgot: { auth: null, fn: viewForgot },
-    reset: { auth: null, fn: viewReset },
+    start: { auth: "start", fn: viewStart },
     unsubscribe: { auth: null, fn: viewUnsubscribe },
     account: { auth: true, fn: viewAccount },
     dashboard: { auth: true, fn: viewDashboard },
@@ -126,9 +132,12 @@
     opts = opts || {};
     var r = route();
     var v = VIEWS[r.name];
-    if (!v) { go(state.session ? "#/dashboard" : "#/signin"); return; }
-    if (v.auth === true && !state.session) { go("#/signin"); return; }
-    if (v.auth === false && state.session) { go("#/dashboard"); return; }
+    // auth: true = signed in and started; "start" = signed in, not started yet; null = open to everyone.
+    if (!v || v.auth !== null) {
+      if (!state.session) { toLauncher(); return; }
+      if (!state.session.started) { if (r.name !== "start") { go("#/start"); return; } }
+      else if (!v || v.auth === "start") { go("#/dashboard"); return; }
+    }
     var seq = ++renderSeq;
     shell(r.name);
     if (!opts.keep) main.innerHTML = '<div class="skel-card" role="status"><span class="sr">Loading…</span><div class="skel w60"></div><div class="skel"></div><div class="skel w40"></div></div>';
@@ -154,59 +163,48 @@
     });
   }
   function shell(name) {
-    var signedIn = !!state.session;
-    who.hidden = !signedIn;
+    var signedIn = !!(state.session && state.session.started);
+    who.hidden = !state.session;
     nav.hidden = !signedIn;
     document.body.classList.toggle("has-nav", signedIn);
-    document.getElementById("who-email").textContent = signedIn ? state.session.email : "";
+    document.getElementById("who-email").textContent = state.session ? state.session.email : "";
     var section = name === "add" || name === "edit" || name === "property" ? "dashboard" : name;
     Array.prototype.forEach.call(nav.querySelectorAll("a"), function (a) {
       if (a.getAttribute("data-nav") === section) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
   }
 
-  // ---------- sign in / sign up ----------
-  var AUTH_IDS = { email: "email", password: "password" };
-  function viewSignin(r, o) { return authView("signin", o); }
-  function viewSignup(r, o) { return authView("signup", o); }
-  function authView(mode, o) {
-    var up = mode === "signup";
-    var errors = o.errors || {}, vals = o.vals || {};
-    var html = '<div class="auth-wrap">' + flashHtml() + "<h1>" + (up ? "Create your account" : "Sign in") + "</h1>" +
-      '<p class="muted">' + (up ? "Keep every licence and certificate date for your holiday lets in one place." : "Welcome back. Sign in to see which dates are coming up.") + "</p>" +
-      errSummary(errors, AUTH_IDS, o.message) +
-      '<form class="panel" id="auth-form" data-mode="' + mode + '" novalidate>' +
-      '<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" inputmode="email" spellcheck="false" maxlength="254" value="' + esc(vals.email) + '"' + ariaFor(errors, "email") + ">" + fieldErr(errors, "email") + "</div>" +
-      '<div class="field"><label for="password">Password</label>' + (up ? '<span class="hint" id="pw-hint">At least 8 characters.</span>' : "") +
-      '<div class="pw"><input id="password" name="password" type="password" maxlength="256" autocomplete="' + (up ? "new-password" : "current-password") + '"' + ariaFor(errors, "password", up ? "pw-hint" : "") + '><button type="button" class="btn btn-line" data-action="togglepw" aria-controls="password" aria-pressed="false">Show</button></div>' + fieldErr(errors, "password") + "</div>" +
-      '<button class="btn btn-full" type="submit">' + (up ? "Create account" : "Sign in") + "</button>" +
-      (up ? '<p class="small actions">By creating an account you agree to the <a href="#/terms">terms</a> and the <a href="#/privacy">privacy notice</a>.</p>' : "") +
-      "</form>" +
-      (up ? '<p>Already have an account? <a href="#/signin">Sign in</a></p>'
-          : '<p><a href="#/forgot">Forgot your password?</a></p><p>New here? <a href="#/signup">Create an account</a></p>') +
-      "</div>";
-    return { title: up ? "Create account" : "Sign in", html: html };
+  // ---------- start ----------
+  // A signed-in PlainLab account that hasn't started Short-lets yet agrees to the terms here once.
+  function viewStart(r, o) {
+    var errors = o.errors || {};
+    var html = '<div class="auth-wrap">' + flashHtml() + "<h1>Start Short-lets</h1>" +
+      '<p class="muted">Keep every licence and certificate date for your holiday lets in one place.</p>' +
+      errSummary(errors, { terms: "terms" }, o.message) +
+      '<form class="panel" id="start-form" novalidate>' +
+      '<div class="field"><div class="choice choice-plain"><input id="terms" name="terms" type="checkbox" value="1" required' + ariaFor(errors, "terms") + '>' +
+      '<label for="terms">I agree to the <a href="#/terms">terms</a> and <a href="#/privacy">privacy notice</a></label></div>' + fieldErr(errors, "terms") + "</div>" +
+      '<button class="btn btn-full" type="submit">Start Short-lets</button>' +
+      "</form></div>";
+    return { title: "Start Short-lets", html: html };
   }
-  function submitAuth(form) {
-    var mode = form.getAttribute("data-mode");
-    var vals = { email: form.email.value.trim(), password: form.password.value };
-    var errors = {};
-    if (!vals.email) errors.email = "Enter your email address.";
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(vals.email)) errors.email = "Enter an email address like name@example.com.";
-    if (!vals.password) errors.password = mode === "signup" ? "Enter a password." : "Enter your password.";
-    else if (mode === "signup" && vals.password.length < 8) errors.password = "Use at least 8 characters for your password.";
-    if (Object.keys(errors).length) { render({ errors: errors, vals: { email: vals.email } }); return; }
+  function submitStart(form) {
+    if (!form.terms.checked) { render({ errors: { terms: "Tick the box to agree to the terms and privacy notice." } }); return; }
     busy(form, true);
-    api("POST", "/" + mode, vals).then(function (d) {
+    api("POST", "/start", { terms: true }).then(function (d) {
       if (d.ok) {
-        state.session = { csrf: d.csrf, email: d.user.email };
-        if (mode === "signup") state.flash = { text: "Account created. Add your first property." };
+        state.session.started = true;
+        state.flash = { text: "Add your first property." };
         go("#/dashboard");
         return;
       }
       busy(form, false);
-      render({ errors: d.errors || {}, message: d.errors ? null : d.message || "Something went wrong. Try again.", vals: { email: vals.email } });
-    }).catch(function () { busy(form, false); render({ message: "We couldn't reach PlainLab. Check your connection and try again.", vals: { email: vals.email } }); });
+      render({ errors: d.errors || {}, message: d.errors ? null : d.message || "Something went wrong. Try again." });
+    }).catch(function (e) {
+      if (e && e.message === "signed_out") return;
+      busy(form, false);
+      render({ message: "We couldn't reach PlainLab. Check your connection and try again." });
+    });
   }
   function busy(form, on) {
     var b = form.querySelector('button[type="submit"]');
@@ -616,76 +614,17 @@
         '<div class="choice choice-plain"><input type="checkbox" id="reminders" data-action="reminders"' + (a.reminders ? " checked" : "") + ' aria-describedby="rem-hint"><label for="reminders">Email me before a licence or certificate date</label></div>' +
         '<p class="hint" id="rem-hint">At most one email a day, to ' + esc(a.user.email) + ", 90, 30 and 7 days before each licence expiry and certificate date you have entered." +
         (e.phase === "free" ? " On the free plan this covers your first property." : "") + " A licence with a renewal submitted gets no expiry reminder.</p></section>" +
-        '<section class="panel narrow" aria-labelledby="pwd-h"><h2 id="pwd-h">Password</h2><p>To change your password, we email you a link that works once, for one hour.</p><div class="actions"><a class="btn btn-line" href="#/forgot">Reset password by email</a></div></section>' +
+        '<section class="panel narrow" aria-labelledby="acct-h"><h2 id="acct-h">Signing in</h2><p>You sign in with your PlainLab account (' + esc(a.user.email) + ").</p>" +
+        '<div class="actions"><button type="button" class="btn btn-line" data-action="signout">Sign out</button><button type="button" class="btn btn-line" data-action="signout-all">Sign out on every device</button></div><div class="signout-msg"></div></section>' +
         '<p class="small"><a href="#/terms">Terms</a> · <a href="#/privacy">Privacy notice</a> · To close your account, email <a href="mailto:' + CONTACT + '">' + CONTACT + "</a>.</p>";
       return { title: "Account", html: html };
     });
   }
 
-  // ---------- password reset ----------
-  function simpleForm(id, label, inputHtml, button) {
-    return '<form class="panel" id="' + id + '" novalidate>' + inputHtml + '<button class="btn btn-full" type="submit">' + button + "</button></form>";
-  }
-  function viewForgot(r, o) {
-    var errors = o.errors || {};
-    var email = o.vals ? o.vals.email : state.session ? state.session.email : "";
-    if (o.done) {
-      return { title: "Check your email", html: '<div class="auth-wrap"><h1>Check your email</h1><div class="notice notice-info" role="status">' + ICONS.info + "<div><p>" + esc(o.done) + '</p></div></div><p><a href="#/signin">Back to sign in</a></p></div>' };
-    }
-    var html = '<div class="auth-wrap">' + flashHtml() + "<h1>Reset your password</h1>" +
-      '<p class="muted">Enter the email you sign in with. If it has an account, we\'ll email you a link to set a new password. The link works once, for one hour.</p>' +
-      errSummary(errors, { email: "email" }, o.message) +
-      simpleForm("forgot-form", "", '<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" inputmode="email" spellcheck="false" maxlength="254" value="' + esc(email) + '"' + ariaFor(errors, "email") + ">" + fieldErr(errors, "email") + "</div>", "Email me a reset link") +
-      '<p><a href="' + (state.session ? "#/account" : "#/signin") + '">' + (state.session ? "Back to account" : "Back to sign in") + "</a></p></div>";
-    return { title: "Reset your password", html: html };
-  }
-  function submitForgot(form) {
-    var email = form.email.value.trim();
-    if (!email) { render({ errors: { email: "Enter your email address." }, vals: { email: email } }); return; }
-    busy(form, true);
-    api("POST", "/password/forgot", { email: email }).then(function (d) {
-      if (d.ok) { render({ done: d.message }); return; }
-      busy(form, false);
-      render({ errors: d.errors || {}, message: d.errors ? null : d.message || "Something went wrong. Try again.", vals: { email: email } });
-    }).catch(function () { busy(form, false); render({ message: "We couldn't reach PlainLab. Check your connection and try again.", vals: { email: email } }); });
-  }
-  // The token leaves the address bar (and history) as soon as the page opens; it is kept here instead.
-  var resetToken = "";
-  function viewReset(r, o) {
-    var errors = o.errors || {};
-    if (r.token) { resetToken = r.token; history.replaceState(null, "", "#/reset"); }
-    if (!/^[A-Za-z0-9_-]{43}$/.test(resetToken) || o.invalid) {
-      return { title: "Reset link not valid", html: '<div class="auth-wrap"><h1>This link has expired or was already used</h1><p>Reset links work once, for one hour. Ask for a new one.</p><div class="actions"><a class="btn" href="#/forgot">Email me a new link</a></div></div>' };
-    }
-    var html = '<div class="auth-wrap"><h1>Choose a new password</h1>' + errSummary(errors, { password: "password" }, o.message) +
-      '<form class="panel" id="reset-form" novalidate><div class="field"><label for="password">New password</label><span class="hint" id="pw-hint">At least 8 characters. Signing in elsewhere will stop working.</span>' +
-      '<div class="pw"><input id="password" name="password" type="password" maxlength="256" autocomplete="new-password"' + ariaFor(errors, "password", "pw-hint") + '><button type="button" class="btn btn-line" data-action="togglepw" aria-controls="password" aria-pressed="false">Show</button></div>' + fieldErr(errors, "password") + "</div>" +
-      '<button class="btn btn-full" type="submit">Save new password</button></form></div>';
-    return { title: "Choose a new password", html: html };
-  }
-  function submitReset(form) {
-    var pw = form.password.value;
-    if (pw.length < 8) { render({ errors: { password: "Use at least 8 characters for your password." } }); return; }
-    busy(form, true);
-    api("POST", "/password/reset", { token: resetToken, password: pw }).then(function (d) {
-      if (d.ok) {
-        state.session = { csrf: d.csrf, email: d.user.email };
-        resetToken = "";
-        state.flash = { text: "Password changed. You're signed in, and other devices have been signed out." };
-        history.replaceState(null, "", "#/dashboard");
-        render();
-        return;
-      }
-      busy(form, false);
-      if (d.error === "invalid_token") { render({ invalid: true }); return; }
-      render({ errors: d.errors || {}, message: d.errors ? null : "Something went wrong. Try again." });
-    }).catch(function () { busy(form, false); render({ message: "We couldn't reach PlainLab. Check your connection and try again." }); });
-  }
-
   // ---------- unsubscribe (link in reminder emails) ----------
   function viewUnsubscribe(r) {
     var t = /^[0-9a-f]{32}$/.test(r.token) ? r.token : "";
-    var done = '<div class="auth-wrap"><h1>Reminder emails are off</h1><p>We won\'t email you about licence or certificate dates. You can turn reminders back on from Account.</p><p><a href="' + (state.session ? "#/account" : "#/signin") + '">' + (state.session ? "Go to Account" : "Sign in") + "</a></p></div>";
+    var done = '<div class="auth-wrap"><h1>Reminder emails are off</h1><p>We won\'t email you about licence or certificate dates. You can turn reminders back on from Account.</p><p><a href="' + (state.session ? "#/account" : "/?next=" + encodeURIComponent("/short-lets/#/account")) + '">' + (state.session ? "Go to Account" : "Sign in") + "</a></p></div>";
     if (!t) return { title: "Unsubscribe", html: '<div class="auth-wrap"><h1>This unsubscribe link isn\'t complete</h1><p>Copy the whole link from the email, or sign in and turn reminders off in Account.</p></div>' };
     return api("POST", "/unsubscribe?t=" + t, {}).then(function (d) {
       if (!d.ok) throw new Error("load");
@@ -697,7 +636,8 @@
   // PUBLISHED is set by scripts/build.mjs when the app is built.
   var PUBLISHED = "{{PUBLISHED}}";
   function legalPage(title, body) {
-    var back = state.session ? '<a href="#/dashboard">‹ Your properties</a>' : '<a href="#/signin">‹ Sign in</a>';
+    var back = state.session && state.session.started ? '<a href="#/dashboard">‹ Your properties</a>'
+      : state.session ? '<a href="#/start">‹ Start Short-lets</a>' : '<a href="/?next=' + encodeURIComponent("/short-lets/") + '">‹ Sign in</a>';
     return { title: title, html: '<p class="crumbs">' + back + "</p><h1>" + title + '</h1><p class="muted">PlainLab Short-lets. Published ' + esc(PUBLISHED) + ".</p>" +
       '<section class="panel measure doc">' + body + '<h2>Questions</h2><p>Email <a href="mailto:' + CONTACT + '">' + CONTACT + "</a>.</p></section>" };
   }
@@ -705,29 +645,27 @@
     return legalPage("Terms",
       "<h2>What PlainLab Short-lets does</h2><p>It keeps the licence and certificate dates you type in for your short-term lets, shows what is due next, and can email you before those dates. It shows the dates you enter. PlainLab never works out an expiry date for you, and it doesn't tell you whether a property needs a licence or a registration. It is not legal or tax advice.</p>" +
       "<p>You are responsible for the dates you enter and for checking your council's and GOV.UK's own pages.</p>" +
-      "<h2>Plans and payment</h2><p>Every feature is unlocked, with no limit, for 14 days from sign-up. After that the free plan keeps 1 property, with reminder emails for it. Paid plans are £9 a month or £79 a year for up to 5 properties, and £19 a month for up to 20.</p>" +
+      "<h2>Plans and payment</h2><p>Every feature is unlocked, with no limit, for 14 days from the day you start Short-lets. After that the free plan keeps 1 property, with reminder emails for it. Paid plans are £9 a month or £79 a year for up to 5 properties, and £19 a month for up to 20.</p>" +
       "<p>If you have more properties than your plan allows, everything you have added stays readable, editable and exportable. Only adding more properties needs a plan, and reminder emails cover the properties your plan allows (the ones you added first).</p>" +
       "<p>Payments are handled by Polar on its own checkout page. PlainLab never sees your card details. You can change or cancel your plan at any time from Account.</p>" +
-      "<h2>Emails</h2><p>We email you only for password resets you ask for and, unless you turn them off, reminders before your licence and certificate dates. Every reminder has a link to turn them off.</p>");
+      "<h2>Emails</h2><p>We email you only for sign-in codes you ask for and, unless you turn them off, reminders before your licence and certificate dates. Every reminder has a link to turn them off.</p>");
   }
   function viewPrivacy() {
     return legalPage("Privacy notice",
-      "<h2>What we store</h2><ul><li>Your email address and a hashed password (we cannot read your password).</li><li>The property details, licence details, certificate dates and notes you enter.</li><li>Whether reminder emails are on, and which reminders we have sent.</li><li>If you take a plan: which plan, its status and renewal date, and Polar's reference for you as a customer.</li></ul>" +
+      "<h2>What we store</h2><ul><li>Your PlainLab account: your email address and name. One account signs you in to every PlainLab app, and each app keeps its own data.</li><li>If you sign in with Google: your Google account ID and that Google has verified your email address. We never get your Google password, and we don't store your Google picture.</li><li>The property details, licence details, certificate dates and notes you enter.</li><li>Whether reminder emails are on, and which reminders we have sent.</li><li>If you take a plan: which plan, its status and renewal date, and Polar's reference for you as a customer.</li></ul>" +
       "<p>We use this only to run PlainLab Short-lets. It shows the dates you enter. It is not legal or tax advice.</p>" +
-      "<h2>Cookies</h2><p>One cookie keeps you signed in. It is not used for tracking or advertising. There are no analytics or third-party scripts, and the app loads nothing from other websites.</p>" +
-      "<h2>Who else handles your data</h2><ul><li>Cloudflare runs the app and its database.</li><li>Resend delivers our emails, so it sees your email address and the email's content.</li><li>Polar takes payments, so it sees your email address and the details you give at checkout.</li></ul><p>We don't sell or share your data with anyone else.</p>" +
+      "<h2>Cookies</h2><p>One cookie keeps you signed in to your PlainLab account. It is not used for tracking or advertising. There are no analytics or third-party scripts, and the app loads nothing from other websites.</p>" +
+      "<h2>Who else handles your data</h2><ul><li>Cloudflare runs the app and its database.</li><li>If you sign in with Google, Google confirms who you are.</li><li>Resend delivers our emails, so it sees your email address and the email's content.</li><li>Polar takes payments, so it sees your email address and the details you give at checkout.</li></ul><p>We don't sell or share your data with anyone else.</p>" +
       "<h2>Deleting your data</h2><p>Deleting a property deletes its details and dates. To delete your whole account and everything in it, email us.</p>");
   }
 
   // ---------- events ----------
   document.addEventListener("submit", function (e) {
     var f = e.target;
-    if (f.id === "auth-form") { e.preventDefault(); submitAuth(f); }
+    if (f.id === "start-form") { e.preventDefault(); submitStart(f); }
     else if (f.id === "prop-form") { e.preventDefault(); submitProperty(f); }
     else if (f.id === "lic-form") { e.preventDefault(); submitLicence(f); }
     else if (f.hasAttribute("data-cert")) { e.preventDefault(); submitCert(f); }
-    else if (f.id === "forgot-form") { e.preventDefault(); submitForgot(f); }
-    else if (f.id === "reset-form") { e.preventDefault(); submitReset(f); }
   });
 
   document.addEventListener("change", function (e) {
@@ -767,15 +705,25 @@
     var b = e.target.closest("[data-action]");
     if (!b || b.tagName === "INPUT") return;
     var a = b.getAttribute("data-action");
-    if (a === "togglepw") {
-      var pw = document.getElementById("password");
-      var show = pw.type === "password";
-      pw.type = show ? "text" : "password";
-      b.textContent = show ? "Hide" : "Show";
-      b.setAttribute("aria-pressed", String(show));
-    } else if (a === "signout") {
-      api("POST", "/signout", {}).catch(function () { return null; }).then(function () {
-        state.session = null; state.flash = { text: "You're signed out." }; go("#/signin");
+    if (a === "signout") {
+      // Ends the PlainLab account session, so this browser is signed out of every app.
+      b.disabled = true;
+      api("POST", "/signout", {}).catch(function () { return null; }).then(function () { location.assign("/"); });
+    } else if (a === "signout-all") {
+      // The launcher's own API ends every session of the account, on every device.
+      b.disabled = true;
+      fetch("/api/auth/signout", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { accept: "application/json", "content-type": "application/json", "x-csrf-token": state.session ? state.session.csrf : "" },
+        body: JSON.stringify({ everywhere: true })
+      }).then(function (r) {
+        if (r.ok || r.status === 401) { location.assign("/"); return; }
+        throw new Error("signout");
+      }).catch(function () {
+        b.disabled = false;
+        var m = document.querySelector(".signout-msg");
+        if (m) m.innerHTML = '<p class="err" role="alert">' + ICONS.err + "<span>We couldn't sign you out on every device. Try again.</span></p>";
       });
     } else if (a === "checkout") {
       startCheckout(b);
@@ -838,7 +786,7 @@
     render();
   });
 
-  // ---------- start ----------
+  // ---------- boot ----------
   // Only a 200 (signed in or not) or a 401 (signed out) is an answer. Anything else, like a 500 or a network
   // failure, must not look like "signed out", or a signed-in host would think their account is gone.
   function unreachable(retry) {
@@ -849,12 +797,12 @@
   }
   function checkSession(retry) {
     api("GET", "/session").then(function (d) {
-      if (d.status === 401) { state.session = null; render(); return; }
       if (d.status !== 200 || d.ok !== true) { unreachable(retry); return; }
-      state.session = d.signed_in ? { csrf: d.csrf, email: d.user.email } : null;
+      // Signed out: render() sends the browser to the launcher, except on the screens open to everyone.
+      state.session = d.signed_in ? { csrf: d.csrf, email: d.user.email, started: !!d.started } : null;
       render();
     }).catch(function (e) {
-      if (e && e.message === "signed_out") return; // api() already sent the host to sign in
+      if (e && e.message === "signed_out") return; // api() already sent the host to the launcher
       unreachable(retry);
     });
   }

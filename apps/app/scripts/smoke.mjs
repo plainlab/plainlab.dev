@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // End-to-end check of the app under `wrangler pages dev` with a throwaway local D1.
-//  1. API: applies the migrations, signs up, adds a landlord and property, reads the board and CSV,
-//     checks CSRF and origin rejection, signs out.
+//  1. API: applies the migrations, signs in to a PlainLab account with an email code (read from the
+//     local console mailer's output), starts RRA, adds a landlord and property, reads the board and
+//     CSV, checks CSRF and origin rejection, signs out.
 //  2. Browser: drives the real pages in headless Chrome (over the DevTools protocol, no extra
-//     dependencies) at 360px wide: sign up, add a landlord, add a property, set "Property registered",
-//     chase list, fee, CSV import, CSV export, archive and undo, password reset by email (the link is
-//     read from the local console mailer's output), unsubscribe. Every page is checked for console or
-//     CSP errors and for sideways scroll.
+//     dependencies) at 360px wide: signed out → the PlainLab sign-in page, sign in with the fake Google
+//     picker (FAKE_GOOGLE=1, localhost only), start RRA, add a landlord, add a property, set "Property
+//     registered", chase list, fee, CSV import, CSV export, archive and undo, sign out and back in with an
+//     email code, unsubscribe. Every page is checked for console or CSP errors and for sideways scroll.
 //  3. Day 15: restarts the server on the same local D1 with "today" 14 days later, so the trial is
 //     over: the free-plan note, adding up to 5 active properties, then the paywall on the 6th, while
 //     existing properties stay editable and exportable.
@@ -43,11 +44,11 @@ const TEST_TODAY = "2027-03-18";
 // Sign-up day is day 1 of the 14-day trial; day 15 is the first day on the free plan.
 const DAY_15 = "2027-04-01";
 
-execFileSync(wrangler, ["d1", "migrations", "apply", "rra_app", "--local", "--persist-to", state], { cwd: app, stdio: "ignore" });
+for (const db of ["plainlab_accounts", "rra_app"]) execFileSync(wrangler, ["d1", "migrations", "apply", db, "--local", "--persist-to", state], { cwd: app, stdio: "ignore" });
 let server = null;
 let log = "";
 function startServer(today) {
-  server = spawn(wrangler, ["pages", "dev", "dist", "--port", String(port), "--persist-to", state, "--binding", `RRA_TEST_TODAY=${today}`], { cwd: app, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+  server = spawn(wrangler, ["pages", "dev", "dist", "--port", String(port), "--persist-to", state, "--binding", `RRA_TEST_TODAY=${today}`, "--binding", "FAKE_GOOGLE=1"], { cwd: app, detached: true, stdio: ["ignore", "pipe", "pipe"] });
   server.stdout.on("data", (d) => (log += d));
   server.stderr.on("data", (d) => (log += d));
 }
@@ -94,6 +95,35 @@ async function api(p, { method, body, csv, origin = BASE, token = csrf } = {}) {
   return { res, data, text };
 }
 
+/** The newest sign-in code the local console mailer printed for `to` after log offset `from`. */
+async function codeFromLog(to, from) {
+  const re = new RegExp(`\\[mail:signin_code\\] to ${to.replace(/[.+]/g, "\\$&")}: (\\d{6}) is your PlainLab sign-in code`, "g");
+  for (let i = 0; i < 40; i++) {
+    const all = [...log.slice(from).matchAll(re)];
+    if (all.length) return all[all.length - 1][1];
+    await sleep(250);
+  }
+  return null;
+}
+/** Signs in to the PlainLab account by email code, as the launcher does. Sets `cookie` and `csrf`. */
+async function emailSignIn(email) {
+  const from = log.length;
+  const post = (p, body) => fetch(BASE + p, { method: "POST", headers: { origin: BASE, "content-type": "application/json" }, body: JSON.stringify(body) });
+  const sent = await post("/api/auth/email/start", { email });
+  ok(sent.status === 200, `email code sent (got ${sent.status})`);
+  const code = await codeFromLog(email, from);
+  ok(!!code, "sign-in code is in the local mailer's output");
+  const wrong = await post("/api/auth/email/verify", { email, code: code === "000000" ? "111111" : "000000" });
+  ok(wrong.status === 400, `wrong code → 400 (got ${wrong.status})`);
+  const res = await post("/api/auth/email/verify", { email, code, next: "/rra/" });
+  const data = await res.json().catch(() => null);
+  const setCookie = res.headers.get("set-cookie") ?? "";
+  ok(res.status === 200 && data?.next === "/rra/", `email code signs in (got ${res.status} ${JSON.stringify(data)})`);
+  cookie = setCookie.split(";")[0];
+  csrf = data?.csrf ?? "";
+  return setCookie;
+}
+
 async function apiChecks() {
   const page = await fetch(`${BASE}/rra/`);
   ok(page.status === 200 && (await page.text()).includes("RRA Register Tracker"), "/rra/ page is served");
@@ -102,14 +132,23 @@ async function apiChecks() {
   const meta = await api("/meta");
   ok(meta.data?.councils?.length === 154 && meta.data?.regions?.length === 9, "meta lists 154 councils and 9 regions");
 
-  const noTerms = await api("/signup", { body: { agency_name: "Smoke Lettings", email: "smoke@example.co.uk", password: "a long password" } });
-  ok(noTerms.res.status === 400 && noTerms.data?.errors?.terms, `sign-up without agreeing to the terms → 400 (got ${noTerms.res.status})`);
-  const signup = await api("/signup", { body: { agency_name: "Smoke Lettings", email: "smoke@example.co.uk", password: "a long password", terms: true } });
-  const setCookie = signup.res.headers.get("set-cookie") ?? "";
-  ok(signup.res.status === 201, `sign-up returns 201 (got ${signup.res.status} ${signup.text})`);
-  ok(/HttpOnly/.test(setCookie) && /Secure/.test(setCookie) && /SameSite=Lax/.test(setCookie), "session cookie is HttpOnly, Secure, SameSite=Lax");
-  cookie = setCookie.split(";")[0];
-  csrf = signup.data?.csrf ?? "";
+  const anon = await api("/session");
+  ok(anon.res.status === 200 && anon.data?.signed_in === false, `signed out: session says signed_in false (got ${anon.text})`);
+  ok((await api("/landlords")).res.status === 401, "signed out: data routes → 401");
+
+  const setCookie = await emailSignIn("smoke@example.co.uk");
+  ok(/^__Host-plainlab_sid=/.test(setCookie) && /HttpOnly/.test(setCookie) && /Secure/.test(setCookie) && /SameSite=Lax/.test(setCookie) && /Path=\//.test(setCookie) && !/Domain=/i.test(setCookie), "PlainLab session cookie is __Host-, HttpOnly, Secure, SameSite=Lax, Path=/, no Domain");
+  const notStarted = await api("/session");
+  ok(notStarted.data?.signed_in === true && notStarted.data?.started === false && notStarted.data?.user?.email === "smoke@example.co.uk", `signed in, not started (got ${notStarted.text})`);
+  ok((await api("/landlords")).res.status === 409, "not started: data routes → 409");
+  const noTerms = await api("/start", { body: { agency_name: "Smoke Lettings" } });
+  ok(noTerms.res.status === 400 && noTerms.data?.errors?.terms === "Tick the box to agree to the terms and privacy notice.", `start without agreeing to the terms → 400 (got ${noTerms.res.status} ${noTerms.text})`);
+  const startNoCsrf = await api("/start", { body: { agency_name: "Smoke Lettings", terms: true }, token: "" });
+  ok(startNoCsrf.res.status === 403, `start without the CSRF token → 403 (got ${startNoCsrf.res.status})`);
+  const started = await api("/start", { body: { agency_name: "Smoke Lettings", terms: true } });
+  ok(started.res.status === 201 && started.data?.started === true, `start returns 201 (got ${started.res.status} ${started.text})`);
+  const again = await api("/start", { body: { terms: true } });
+  ok(again.res.status === 200, `starting again → 200 (got ${again.res.status})`);
 
   const noCsrf = await api("/landlords", { body: { name: "Sam", email: "sam@example.co.uk" }, token: "" });
   ok(noCsrf.res.status === 403, `missing CSRF token → 403 (got ${noCsrf.res.status})`);
@@ -143,8 +182,9 @@ async function apiChecks() {
   const out = await api("/signout", { body: {} });
   ok(out.res.status === 200, "sign-out");
   ok((await api("/landlords")).res.status === 401, "signed out → 401");
-  const back = await api("/signin", { body: { email: "smoke@example.co.uk", password: "a long password" } });
-  ok(back.res.status === 200, "sign-in again");
+  await emailSignIn("smoke@example.co.uk");
+  const back = await api("/session");
+  ok(back.data?.started === true && back.data?.agency?.name === "Smoke Lettings", `signed in again, same agency (got ${back.text})`);
 }
 
 // ---------------------------------------------------------------- browser (Chrome DevTools protocol)
@@ -247,7 +287,7 @@ async function drive(cdp, tmp) {
     if (method === "Runtime.consoleAPICalled" && (p.type === "error" || p.type === "assert")) problems.push(`console.${p.type}: ${p.args?.map((a) => a.value ?? a.description).join(" ")}`);
     if (method === "Log.entryAdded" && (p.entry.level === "error" || p.entry.source === "security")) {
       // Expected API answers (400 for a form error and so on) are not page problems; anything else is.
-      if (p.entry.source === "network" && /\/rra\/api\//.test(p.entry.url ?? "")) return;
+      if (p.entry.source === "network" && /^https?:\/\/[^/]+\/(rra\/)?api\//.test(p.entry.url ?? "")) return;
       problems.push(`${p.entry.source}: ${p.entry.text} ${p.entry.url ?? ""}`);
     }
   });
@@ -312,27 +352,40 @@ async function drive(cdp, tmp) {
   const today = TEST_TODAY;
   const minus = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) - n * 864e5).toISOString().slice(0, 10);
   const registered = minus(today, 25); // 28-day clock has 3 days left, so it is on the chase list
-  const email = "browser@example.co.uk";
+  const email = "sam@example.co.uk"; // the fake Google picker's "Sam Taylor"
 
-  // Signed out: an app page sends you to sign in and comes back after.
-  await goto("/rra/board", "signin (redirect)", `location.pathname === "/rra/" && location.search.includes("next=")`);
   await goto("/rra/terms", "terms", has("main", "Terms and privacy"));
   ok(await evaluate(`!/\\bcompliant\\b/i.test(document.body.innerText)`), "terms page makes no compliance claim");
   ok(await evaluate(`/Published \\d{1,2} [A-Z][a-z]+ \\d{4}\\./.test(document.body.innerText) && !document.body.innerText.includes("{{") && !/draft/i.test(document.body.innerText)`), "terms page has a publish date and no draft banner or placeholders");
   ok(await evaluate(`document.body.innerText.includes("not legal or tax advice") && document.body.innerText.includes("PlainLab") && !/LEGAL_ENTITY|ADDRESS|Ltd\\b|Limited\\b/.test(document.body.innerText)`), "terms page names PlainLab only and keeps the not-advice line");
+  ok(await evaluate(`document.body.innerText.includes("Your PlainLab account") && document.body.innerText.includes("We never get your Google password") && !/hashed password|password reset/i.test(document.body.innerText)`), "terms page describes the shared PlainLab account, not passwords");
 
-  // 1. Sign up.
-  await goto("/rra/signup", "signup", "!!document.querySelector('#signup')");
-  await click("#signup button[type=submit]");
-  await waitFor(has(".errsum", "problems"), "sign-up error summary");
-  ok(await evaluate(`document.querySelector("#terms").getAttribute("aria-invalid") === "true"`), "sign-up: unticked terms is flagged");
+  // Signed out: an app page sends you to the PlainLab sign-in page, which comes back after.
+  // (Not checkPage: the launcher has its own tests, and keeps a second, hidden h1 for the signed-in view.)
+  step("signed out → PlainLab sign-in");
+  await cdp.send("Page.navigate", { url: BASE + "/rra/board" });
+  await waitFor(`location.pathname === "/" && new URLSearchParams(location.search).get("next") === "/rra/board" && (document.querySelector("#google")?.getAttribute("href") ?? "").includes("next=")`, "PlainLab sign-in with next=/rra/board");
+  ok(await evaluate(`document.querySelector("#google").getAttribute("href") === "/auth/google/start?next=" + encodeURIComponent("/rra/board")`), "Continue with Google carries next");
+
+  // 1. Sign in with (fake) Google, then start RRA.
+  problems.length = 0;
+  await click("#google");
+  await waitFor(`location.pathname === "/auth/fake-google/authorize" && [...document.querySelectorAll("button")].some((b) => b.textContent.includes("Sam Taylor"))`, "fake Google account picker");
+  await evaluate(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes("Sam Taylor")).click()`);
+  await waitFor(`location.pathname === "/rra/" && !document.querySelector("#start").hidden`, "RRA Start page after signing in");
+  ok(await evaluate(`new URLSearchParams(location.search).get("next") === "/rra/board"`), "Start page keeps the page you asked for");
+  ok(await evaluate(`${text("#start-who")}.includes(${JSON.stringify(email)}) && document.querySelector("#agency").placeholder === "Sam Taylor"`), "Start page shows who is signed in and the default agency name");
+  await checkPage("start");
+  await click("#start button[type=submit]");
+  await waitFor(has(".errsum", "problem"), "start error summary");
+  ok(await evaluate(`document.querySelector("#terms").getAttribute("aria-invalid") === "true"`), "start: unticked terms is flagged");
+  ok(await evaluate(`document.querySelector('label[for="terms"] a')?.getAttribute("href") === "/rra/terms"`), "start: the terms box links to the terms");
   await fill("#agency", "Browser Lettings");
-  await fill("#email", email);
-  await fill("#password", "a long password");
   await check("#terms");
-  await click("#signup button[type=submit]");
-  await waitFor(`${at("/rra/board")} && ${has("#root", "Add your first property")}`, "empty board after sign-up");
-  ok(await evaluate(flash("Account created")), "sign-up shows a confirmation");
+  await click("#start button[type=submit]");
+  await waitFor(`${at("/rra/board")} && ${has("#root", "Add your first property")}`, "empty board after starting");
+  ok(await evaluate(flash("Your agency is set up")), "starting shows a confirmation");
+  await goto("/rra/", "start (already started)", at("/rra/board"));
   ok(await evaluate(`${text("#plan-note")}.includes("Every feature is unlocked, with no limit, until the end of 31 Mar 2027 (14 days left)")`), `day 1: board shows the trial note (got ${await evaluate(text("#plan-note"))})`);
   ok(await evaluate(`${text(".foot")}.includes("never stores your GOV.UK password")`), "footer shows the never-stores note");
   await checkPage("board (empty)");
@@ -525,46 +578,29 @@ async function drive(cdp, tmp) {
   await goto("/rra/property?id=999999", "property (not found)", has("#root", "can't find that property"));
   await goto("/rra/property?id=abc", "property (bad id)", has("#root", "can't find that property"));
 
-  // Sign out, then sign in again with a wrong and a right password.
+  // Sign out (of every PlainLab app), then sign in again with an email code on the PlainLab sign-in page.
+  // Sam signed up with Google; the same verified email links to the same account.
   await click("#signout");
-  await waitFor(`location.pathname === "/rra/" && ${flash("signed out")}`, "signed out");
-  await checkPage("signin");
+  await waitFor(`location.pathname === "/" && !!document.querySelector("#email-form") && !document.querySelector("#signin").hidden`, "signed out to the PlainLab sign-in page");
+  ok((await evaluate(`fetch("/rra/api/session").then((r) => r.json()).then((d) => d.signed_in)`)) === false, "signing out of RRA ends the PlainLab session");
+  await cdp.send("Page.navigate", { url: BASE + "/rra/chase" });
+  await waitFor(`location.pathname === "/" && new URLSearchParams(location.search).get("next") === "/rra/chase" && !!document.querySelector("#email-form")`, "sign-in page with next=/rra/chase");
+  const codeFrom = log.length;
   await fill("#email", email);
-  await fill("#password", "wrong password!");
-  await click("#signin button[type=submit]");
-  await waitFor(has(".errsum", "Email or password is not right"), "wrong password message");
-  ok(await evaluate(`document.querySelector("#pw-help a")?.getAttribute("href") === "/rra/forgot" && !${text("#pw-help")}.includes("hi@plainlab.dev")`), "password help links to reset by email");
+  await evaluate(`document.querySelector("#email-form").requestSubmit()`);
+  await waitFor(`!document.querySelector("#code-form").hidden`, "code form");
+  const code = await codeFromLog(email, codeFrom);
+  ok(!!code, "browser sign-in code is in the local mailer's output");
   problems.length = 0;
-  await fill("#password", "a long password");
-  await click("#signin button[type=submit]");
-  await waitFor(`${at("/rra/board")} && !!document.querySelector("#count")`, "signed in again");
-  await checkPage("board (signed in)");
+  await fill("#code", code ?? "");
+  await evaluate(`document.querySelector("#code-form").requestSubmit()`);
+  await waitFor(`${at("/rra/chase")} && !!document.querySelector("#root .state, #root .chase-item")`, "signed in again, back on the chase list");
+  await checkPage("chase (signed in again)");
 
-  // 10. Password reset by email. Locally, with no RESEND_API_KEY, the email is printed to the server log.
-  await click("#signout");
-  await waitFor(`location.pathname === "/rra/"`, "signed out for reset");
-  await click("#pw-help a");
-  await waitFor(`location.pathname === "/rra/forgot" && !!document.querySelector("#forgot")`, "forgot page");
-  await checkPage("forgot");
-  const logStart = log.length;
-  await fill("#email", email);
-  await click("#forgot button[type=submit]");
-  await waitFor(has("#root-forgot", "If an account uses that email"), "forgot answer");
-  let link = null;
-  for (let i = 0; i < 40 && !link; i++) { link = /http:\/\/localhost:\d+(\/rra\/reset#token=[A-Za-z0-9_-]{43})/.exec(log.slice(logStart))?.[1] ?? null; if (!link) await sleep(250); }
-  ok(!!link, "reset email (local console mailer) has a /rra/reset#token= link");
-  if (link) {
-    await goto(link, "reset", "!!document.querySelector('#reset')");
-    ok(await evaluate(`location.hash === ""`), "reset page drops the token from the address bar");
-    await fill("#password", "a new long password");
-    await click("#reset button[type=submit]");
-    await waitFor(`${at("/rra/board")} && ${flash("Password changed")}`, "signed in after reset");
-    await goto(link, "reset (used link)", "!!document.querySelector('#reset')");
-    await fill("#password", "another long password");
-    await click("#reset button[type=submit]");
-    await waitFor(has("#flash", "expired or was already used"), "used reset link is refused");
-    ok(true, "a reset link works once");
-  }
+  // Account: the PlainLab account, with sign out and sign out on every device.
+  await goto("/rra/account", "account (sign-in)", "!!document.querySelector('#acct-signout-all')");
+  ok(await evaluate(`${text("#main")}.includes("You sign in with your PlainLab account (" + ${JSON.stringify(email)} + ").") && !/reset password|change your password/i.test(${text("#root")}) && !document.querySelector('#root a[href*="forgot"]')`), "account names the PlainLab account and has no password section");
+
   await goto("/rra/unsubscribe?t=" + "0".repeat(32), "unsubscribe", "!!document.querySelector('#unsub')");
   await click("#unsub");
   await waitFor(has("#flash", "Reminder emails are off"), "unsubscribe answer");
@@ -604,7 +640,7 @@ async function drive(cdp, tmp) {
   await waitFor(`${text("#live")}.includes("Reminder emails are off")`, "reminders turned off");
   ok((await evaluate(`RRA.api("/account").then((r) => r.data.reminders)`)) === false, "turning reminders off is saved");
 
-  const expected = ["signin", "terms", "signup", "board", "landlord", "property-new", "property", "account", "chase", "fees", "import", "landlords", "forgot", "reset", "unsubscribe"];
+  const expected = ["start", "terms", "board", "landlord", "property-new", "property", "account", "chase", "fees", "import", "landlords", "unsubscribe"];
   ok(expected.every((p) => pagesChecked.has(p)), `every page was checked (missing ${expected.filter((p) => !pagesChecked.has(p)).join(", ")})`);
 }
 
@@ -613,11 +649,11 @@ async function drive(cdp, tmp) {
 async function launcherAndNoindexChecks() {
   const home = await fetch(`${BASE}/`);
   const html = await home.text();
-  ok(home.status === 200 && html.includes("<h1>Sign in to PlainLab</h1>"), `sign-in page at / (got ${home.status})`);
-  const cards = [...html.matchAll(/<a class="app" href="([^"]+)">/g)].map((m) => m[1]);
+  ok(home.status === 200 && html.includes('<h1 id="signin-h">Sign in to PlainLab</h1>'), `sign-in page at / (got ${home.status})`);
+  const cards = [...html.matchAll(/<li class="app" data-app="[^"]+" data-path="([^"]+)">/g)].map((m) => m[1]);
   ok(JSON.stringify(cards) === JSON.stringify(["/rra/", "/short-lets/", "/cbam/"]), `sign-in page has a card for each app (got ${cards.join(", ")})`);
   ok(html.includes('href="https://plainlab.dev/"') && html.includes('<span class="lab">Lab</span>'), "sign-in page links back to plainlab.dev and shows the wordmark");
-  for (const [url, page] of [["/", true], ["/rra/", true], ["/short-lets/", true], ["/cbam/", true], ["/assets/launcher.css", false], ["/favicon.svg", false], ["/assets/fonts/outfit-latin-wght.woff2", false], ["/rra/api/meta", false], ["/short-lets/api/meta", false], ["/cbam/api/meta", false], ["/cbam/api/me", false]]) {
+  for (const [url, page] of [["/", true], ["/rra/", true], ["/short-lets/", true], ["/cbam/", true], ["/assets/launcher.css", false], ["/assets/launcher.js", false], ["/favicon.svg", false], ["/assets/fonts/outfit-latin-wght.woff2", false], ["/rra/api/meta", false], ["/short-lets/api/meta", false], ["/cbam/api/meta", false], ["/cbam/api/me", false], ["/api/me", false]]) {
     const res = await fetch(BASE + url);
     const body = await res.text();
     ok(res.headers.get("x-robots-tag") === "noindex", `X-Robots-Tag: noindex on ${url} (${res.status}, got ${res.headers.get("x-robots-tag")})`);

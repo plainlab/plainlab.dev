@@ -52,8 +52,12 @@
 
   /* ---------- API ---------- */
   var csrf = "";
-  function signInUrl() { return BASE + "?next=" + encodeURIComponent(w.location.pathname + w.location.search); }
-  /** Returns { status, data }. status 0 means the network failed. A 401 sends the user to sign in. */
+  /** The PlainLab sign-in page (shared by every app), coming back here afterwards. */
+  function signInUrl() { return "/?next=" + encodeURIComponent(w.location.pathname + w.location.search + w.location.hash); }
+  /** The Start page, going on to this page once RRA is started. */
+  function startUrl() { return BASE + "?next=" + encodeURIComponent(w.location.pathname + w.location.search); }
+  /** Returns { status, data }. status 0 means the network failed. A 401 sends the user to sign in; a 409
+   *  not_started (signed in, but RRA not started for this account) sends them to the Start page. */
   function api(path, o) {
     o = o || {};
     var headers = {}, body;
@@ -64,6 +68,7 @@
     return fetch("/rra/api" + path, { method: method, headers: headers, body: body, credentials: "same-origin", cache: "no-store" }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (res.status === 401 && !o.allow401) { w.location.replace(signInUrl()); }
+        else if (res.status === 409 && data && data.error === "not_started" && !o.allow401) { w.location.replace(startUrl()); }
         return { status: res.status, data: data || {} };
       });
     }, function () { return { status: 0, data: {} }; });
@@ -165,7 +170,7 @@
     var main = $("main"); if (main) { main.insertAdjacentHTML("afterend", foot + '<div class="live" id="live" role="status" aria-live="polite"></div>'); }
     $("#signout").addEventListener("click", function () {
       api("/signout", { body: {} }).then(function (r) {
-        if (r.status === 200) { setFlash("You have signed out."); w.location.href = BASE; }
+        if (r.status === 200) { w.location.href = "/"; }
         else { announce("We could not sign you out. Check your connection and try again."); }
       });
     });
@@ -194,6 +199,7 @@
     return api("/session").then(function (r) {
       if (r.status !== 200) { if (root) { root.innerHTML = errorState("this page"); } return null; }
       if (!r.data.signed_in) { w.location.replace(signInUrl()); return null; }
+      if (!r.data.started) { w.location.replace(startUrl()); return null; }
       setCsrf(r.data.csrf);
       shell(active, r.data);
       return r.data;
@@ -323,7 +329,7 @@
   w.RRA = {
     BASE: BASE, SRC: SRC, STATUSES: STATUSES, LET: LET, ICON: ICON, NEVER: NEVER, CONTACT: CONTACT,
     fmt: fmt, diff: diff, addDays: addDays, days: days, gbp: gbp, esc: esc, $: $, $$: $$,
-    api: api, setCsrf: setCsrf, info: info, statusOf: statusOf, STEP: STEP,
+    api: api, setCsrf: setCsrf, signInUrl: signInUrl, info: info, statusOf: statusOf, STEP: STEP,
     pill: pill, flag: flag, winText: winText, clockText: clockText, srcLink: srcLink, noteHtml: noteHtml, neverNote: neverNote, neverHtml: neverHtml, logoHtml: logoHtml,
     setFlash: setFlash, takeFlash: takeFlash, flashBox: flashBox, announce: announce,
     start: start, skeleton: skeleton, errorState: errorState, notFoundHtml: notFoundHtml,
