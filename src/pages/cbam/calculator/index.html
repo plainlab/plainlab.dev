@@ -24,7 +24,6 @@
         <li><a href="#imports">1 Add imports</a></li>
         <li><a href="#result">2 See your result</a></li>
         <li><a href="#records">3 Record the check</a></li>
-        <li><a href="#reminder">Monthly reminder</a></li>
         <li><a href="#rules">How the checks work</a></li>
       </ol>
     </nav>
@@ -238,33 +237,7 @@
   </div>
 </section>
 
-<section class="band band-alt" id="reminder" aria-labelledby="reminder-title">
-  <div class="wrap signup">
-    <div>
-      <p class="kicker">Monthly reminder</p>
-      <h2 id="reminder-title">Remind me on the 1st of each month</h2>
-      <p class="lede">HMRC says to run the check on the first day of each month. Leave your email and we'll remind you.</p>
-      <p class="small"><strong>Reminders aren't sent yet.</strong> We're collecting sign-ups first and will email you when they start. Only the email address you type here is sent to us. Your import rows never leave this browser. See the <a href="/privacy/#cbam-calculator">privacy notice</a>.</p>
-    </div>
-    <form class="form js-waitlist" method="post" data-ok="Thanks, you're on the reminder list. Reminders aren't sent yet: we'll email you when they start. You can unsubscribe at any time." action="/api/waitlist" aria-labelledby="reminder-title">
-      <input type="hidden" name="project" value="cbam">
-      <input type="hidden" name="detail" value="calculator: monthly reminder">
-      <div class="field">
-        <label for="rm-email">Email</label>
-        <input type="email" id="rm-email" name="email" autocomplete="email" required maxlength="254">
-      </div>
-      <div class="hp" aria-hidden="true"><label for="rm-website">Leave this empty</label><input type="text" id="rm-website" name="website" tabindex="-1" autocomplete="off"></div>
-      <div class="check">
-        <input type="checkbox" id="rm-consent" name="consent" value="yes" required>
-        <label for="rm-consent">Email me monthly CBAM threshold reminders and news about this tool. I can unsubscribe at any time, and I've read the <a href="/privacy/#waitlist">privacy notice</a>.</label>
-      </div>
-      <button type="submit" class="btn">Remind me on the 1st of each month</button>
-      <div class="status" role="status" aria-live="polite" hidden></div>
-    </form>
-  </div>
-</section>
-
-<section class="band" id="rules" aria-labelledby="rules-title">
+<section class="band band-alt" id="rules" aria-labelledby="rules-title">
   <div class="wrap col">
     <h2 id="rules-title">How the checks work</h2>
     <p>Each rule below comes from HMRC's guidance, last checked on 4 December 2026. Guidance can change, so read the HMRC page before you rely on a result.</p>
@@ -284,7 +257,7 @@
   </div>
 </section>
 
-<section class="band band-alt" id="your-data" aria-labelledby="data-title">
+<section class="band" id="your-data" aria-labelledby="data-title">
   <div class="wrap col">
     <h2 id="data-title">Your data in this browser</h2>
     <p id="data-summary">You have no imports or recorded checks saved in this browser.</p>

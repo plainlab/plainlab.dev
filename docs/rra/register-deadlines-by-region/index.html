@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/outfit-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/site.css?v=5caf533c">
+<link rel="stylesheet" href="/assets/site.css?v=37992704">
 <script src="/assets/forms.js?v=82e39e86" defer></script>
 </head>
 <body>
@@ -51,41 +51,34 @@
 </table>
 </div>
 <p class="src">Source: GOV.UK, <a href="https://www.gov.uk/guidance/register-your-rental-property-service-guidance-for-landlords" rel="noopener">Register your rental property service: guidance for landlords</a> (published 29 October 2026), “Table: region registration periods”. Checked 3 December 2026. Dates can change, so confirm on GOV.UK.</p>
-    <p>Letting agent with landlords in several regions? <a href="/rra/">The RRA Register Tracker</a> will put every window in one list.</p>
+    <p>Letting agent with landlords in several regions? <a href="/rra/">The RRA Register Tracker</a> puts every window in one list, with reminders before each one closes.</p>
   </div>
 </section>
-<section class="band band-alt" id="waitlist" aria-labelledby="waitlist-title">
-  <div class="wrap signup">
-    <div>
-      <p class="kicker">Early access waitlist</p>
-      <h2 id="waitlist-title">Get reminded before each window closes</h2>
-      <p class="lede">Join the RRA Register Tracker waitlist and we'll email you when it's ready to try.</p>
-      <p class="small">We only use your details to email you about the RRA Register Tracker. Unsubscribe at any time. See the <a href="/privacy/#waitlist">privacy notice</a>.</p>
+<section class="band band-alt" id="start" aria-labelledby="start-title">
+  <div class="wrap narrow">
+    <h2 id="start-title">Track every window with the RRA Register Tracker</h2>
+    <div class="plan">
+      <div>
+        <h3>Free plan</h3>
+        <ul class="list-plain">
+          <li>Every feature for 14 days, with no property limit.</li>
+          <li>Then free for up to 5 active properties.</li>
+          <li>No card to start.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Paid plans</h3>
+        <ul class="list-plain">
+          <li>£29/month for up to 150 properties</li>
+          <li>£49/month for up to 600 properties</li>
+        </ul>
+      </div>
     </div>
-    <form class="form js-waitlist" method="post" action="/api/waitlist" aria-labelledby="waitlist-title">
-      <input type="hidden" name="project" value="rra">
-      <p class="status bad nojs-msg" id="waitlist-invalid" tabindex="-1">Your details weren't sent. Please enter a valid email address and tick the consent box, then try again.</p>
-      <p class="status bad nojs-msg" id="waitlist-rate" tabindex="-1">Too many sign-ups from your connection. Please wait 10 minutes and try again.</p>
-      <div class="field">
-        <label for="wl-email">Email</label>
-        <input type="email" id="wl-email" name="email" autocomplete="email" required maxlength="254">
-      </div>
-      <div class="field">
-        <label for="wl-name">Name <span class="opt">(optional)</span></label>
-        <input type="text" id="wl-name" name="name" autocomplete="name" maxlength="100">
-      </div>
-      <div class="field">
-        <label for="wl-company">Agency <span class="opt">(optional)</span></label>
-        <input type="text" id="wl-company" name="company" autocomplete="organization" maxlength="150">
-      </div>
-      <div class="hp" aria-hidden="true"><label for="wl-website">Leave this empty</label><input type="text" id="wl-website" name="website" tabindex="-1" autocomplete="off"></div>
-      <div class="check">
-        <input type="checkbox" id="wl-consent" name="consent" value="yes" required>
-        <label for="wl-consent">Email me about the RRA Register Tracker: launch news and early access. I can unsubscribe at any time, and I've read the <a href="/privacy/#waitlist">privacy notice</a>.</label>
-      </div>
-      <button type="submit" class="btn">Join the waitlist</button>
-      <div class="status" role="status" aria-live="polite" hidden></div>
-    </form>
+    <div class="actions">
+      <a class="btn" href="https://app.plainlab.dev/rra/signup">Start free</a>
+      <a class="btn btn-line" href="https://app.plainlab.dev/rra/">Sign in</a>
+    </div>
+    <p class="small">Prices in GBP. Anything you've saved stays readable and exportable on the free plan.</p>
   </div>
 </section>
 </main>

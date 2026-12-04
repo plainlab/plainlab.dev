@@ -85,10 +85,26 @@ try {
   const missing = await fetch(`${BASE}/no-such-page/`);
   ok(missing.status === 404 && (await missing.text()).includes("Page not found"), `unknown path gives the 404 page (got ${missing.status})`);
   ok((await (await fetch(`${BASE}/robots.txt`)).text()).includes("Sitemap: https://plainlab.dev/sitemap.xml"), "robots.txt points to the sitemap");
-  for (const [page, project] of [["/rra/", "rra"], ["/rra/register-deadlines-by-region/", "rra"], ["/rra/councils/", "councils"], ["/short-lets/", "short-lets-england"], ["/short-lets/scotland/", "short-lets-scotland"], ["/cbam/", "cbam"]]) {
+  ok((experiments.match(/Experiment · free to try/g) ?? []).length === 3 && !/waitlist/i.test(experiments), "home Experiments rows read Experiment · free to try");
+  // Tool pages open their app: Start free to its sign-up page, Sign in to its sign-in page, the plan and prices,
+  // and no waitlist form or wording. The councils page keeps its "alert me when my council's page is live" form.
+  const APPS = {
+    rra: ["https://app.plainlab.dev/rra/signup", "https://app.plainlab.dev/rra/", "£29/month for up to 150 properties"],
+    "short-lets": ["https://app.plainlab.dev/short-lets/#/signup", "https://app.plainlab.dev/short-lets/#/signin", "£9/month or £79/year for up to 5 properties"],
+    cbam: ["https://app.plainlab.dev/cbam/#/signup", "https://app.plainlab.dev/cbam/#/signin", "CBAM Records: £19/month"],
+  };
+  for (const [page, app] of [["/rra/", "rra"], ["/rra/register-deadlines-by-region/", "rra"], ["/short-lets/", "short-lets"], ["/short-lets/scotland/", "short-lets"], ["/cbam/", "cbam"]]) {
     const html = await (await fetch(BASE + page)).text();
-    ok(html.includes(`name="project" value="${project}"`) && html.includes('action="/api/waitlist"'), `${page} has the ${project} waitlist form`);
-    ok(html.includes('id="waitlist-invalid"') && html.includes('id="waitlist-rate"') && !/<form[^>]*novalidate/.test(html), `${page} shows no-JS errors and keeps browser validation`);
+    const main = html.slice(html.indexOf('<main id="main">'), html.indexOf("</main>"));
+    const [signup, signin, price] = APPS[app];
+    ok(main.includes(`<a class="btn" href="${signup}">Start free</a>`) && main.includes(`<a class="btn btn-line" href="${signin}">Sign in</a>`), `${page} has Start free (${signup}) and Sign in (${signin})`);
+    ok(main.includes('id="start"') && main.includes(price) && main.includes("No card to start."), `${page} shows the free plan and prices`);
+    ok(!/waitlist/i.test(main.replace(/\/privacy\/#waitlist/g, "")) && !main.includes('action="/api/waitlist"'), `${page} has no waitlist form or wording`);
+  }
+  {
+    const html = await (await fetch(`${BASE}/rra/councils/`)).text();
+    ok(html.includes('name="project" value="councils"') && html.includes('action="/api/waitlist"'), "/rra/councils/ keeps its council page alert form");
+    ok(html.includes('id="waitlist-invalid"') && html.includes('id="waitlist-rate"') && !/<form[^>]*novalidate/.test(html), "/rra/councils/ shows no-JS errors and keeps browser validation");
   }
 
   // CBAM calculator: the page, its CSS, every module it imports (with the hashed ?v= the build wrote),
@@ -121,8 +137,8 @@ try {
     ok(goods?.goods?.length === 41, `goods data has 41 goods (got ${goods?.goods?.length})`);
     const tpl = await fetch(`${BASE}/cbam/calculator/import-template.csv`);
     ok(tpl.status === 200 && (await tpl.text()).startsWith("tax_point_date,commodity_code,"), "CSV template is served");
-    ok(html.includes('name="detail" value="calculator: monthly reminder"') && html.includes('name="detail" value="calculator: vault offer 19 GBP per month"'), "calculator sign-up forms carry their detail tags");
-    ok((html.match(/name="project" value="cbam"/g) ?? []).length === 1 && (html.match(/name="project" value="cbam-vault"/g) ?? []).length === 1, "the reminder form posts to cbam and the vault form to cbam-vault");
+    ok(html.includes('name="detail" value="calculator: vault offer 19 GBP per month"') && !html.includes("calculator: monthly reminder") && !html.includes('id="reminder"'), "only the vault form is left: the reminder waitlist is gone");
+    ok(!html.includes('name="project" value="cbam"') && (html.match(/name="project" value="cbam-vault"/g) ?? []).length === 1 && !/Reminders aren't sent yet|collecting sign-ups/.test(html), "the vault form posts to cbam-vault, with no reminder waitlist wording");
     const vault = html.slice(html.indexOf('id="vault"') - 40, html.indexOf('id="vault-form"'));
     ok(/<div class="card vault" id="vault"[^>]*\shidden>/.test(vault), "the vault offer is hidden until a check is recorded");
     ok(vault.includes('href="https://app.plainlab.dev/cbam/#/signup">Start the vault free</a>') && vault.includes(">Email me instead</button>") && vault.includes("£19 a month. The first 45 days are free."), "the vault offer has its price, trial and both buttons");
