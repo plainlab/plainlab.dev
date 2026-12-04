@@ -282,6 +282,11 @@ describe("reminder emails", () => {
     const token = (db.raw.prepare("SELECT unsubscribe_token AS t FROM agencies").get() as { t: string }).t;
     const r = await call(`/unsubscribe?t=${token}`, { method: "POST", raw: "List-Unsubscribe=One-Click", headers: { "content-type": "application/x-www-form-urlencoded" }, origin: null });
     expect(r.status).toBe(200);
+    // A link that matches no account says so, and changes nothing (QA L8).
+    for (const bad of ["bad", "0".repeat(32)]) {
+      const no = await call(`/unsubscribe?t=${bad}`, { method: "POST", raw: "", headers: { "content-type": "application/x-www-form-urlencoded" }, origin: null });
+      expect([no.status, no.data.error, no.data.message]).toEqual([404, "invalid_link", expect.stringMatching(/isn't valid, so nothing has changed/)]);
+    }
     expect(await run(NOW)).toMatchObject({ accounts: 0, sent: 0 });
     expect((await call("/account", { cookie: a.cookie })).data.reminders).toBe(false);
     expect((await call("/account", as(a, { method: "PATCH", body: { reminders: "yes" } }))).status).toBe(400);

@@ -320,6 +320,8 @@ describe("the monthly reminder", () => {
     await h.call("/account", h.as(a, { method: "PATCH", body: { reminders: true } }));
     const token = (h.db.raw.prepare("SELECT unsubscribe_token AS t FROM users").get() as { t: string }).t;
     expect((await h.call(`/unsubscribe?t=${token}`, { method: "POST", raw: "List-Unsubscribe=One-Click", type: "application/x-www-form-urlencoded", origin: null })).status).toBe(200);
+    const no = await h.call(`/unsubscribe?t=${"f".repeat(32)}`, { method: "POST", raw: "", type: "application/x-www-form-urlencoded", origin: null });
+    expect([no.status, no.data.error]).toEqual([404, "invalid_link"]);
     expect((await h.call("/account", { cookie: a.cookie })).data.reminders).toBe(false);
     expect(await run(FIRST_FEB)).toMatchObject({ sent: 0 });
     await h.call("/account", h.as(a, { method: "PATCH", body: { reminders: true } }));

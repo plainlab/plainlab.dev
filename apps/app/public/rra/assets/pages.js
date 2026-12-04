@@ -737,7 +737,7 @@
       busy(btn, true);
       R.api("/unsubscribe?t=" + encodeURIComponent(t), { body: {}, allow401: true }).then(function (r) {
         busy(btn, false);
-        $("#flash").innerHTML = r.status === 200 ? R.noteHtml("ok", "<p><strong>Reminder emails are off.</strong> You can turn them back on from Account.</p>", "status") : R.noteHtml("bad", "<p>We could not turn reminders off" + (r.status === 0 ? ": PlainLab could not be reached. Check your connection and try again." : ". The link may be out of date. Sign in and turn them off from Account instead.") + "</p>", "alert");
+        $("#flash").innerHTML = r.status === 200 ? R.noteHtml("ok", "<p><strong>Reminder emails are off.</strong> You can turn them back on from Account.</p>", "status") : R.noteHtml("bad", "<p>We could not turn reminders off" + (r.status === 0 ? ": PlainLab could not be reached. Check your connection and try again." : r.status === 404 ? ": this link isn't valid, so nothing has changed. Sign in and turn them off from Account instead." : ". Try again, or sign in and turn them off from Account instead.") + "</p>", "alert");
         if (r.status === 200) { btn.hidden = true; }
       });
     });

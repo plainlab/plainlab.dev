@@ -274,10 +274,14 @@ async function webhook(ctx: Ctx): Promise<Response> {
   );
 }
 
-/** One-click unsubscribe (RFC 8058) from a reminder email: `?t=<token>`. Same answer for any token. */
+/** One-click unsubscribe (RFC 8058) from a reminder email: `?t=<token>`. 404 if no account has that token. */
 async function unsubscribe(ctx: Ctx): Promise<Response> {
   const t = ctx.url.searchParams.get("t") ?? "";
-  if (/^[0-9a-f]{32}$/.test(t)) await ctx.db.prepare("UPDATE agencies SET reminders = 0 WHERE unsubscribe_token = ?").bind(t).run();
+  const hit = /^[0-9a-f]{32}$/.test(t)
+    ? await ctx.db.prepare("UPDATE agencies SET reminders = 0 WHERE unsubscribe_token = ? RETURNING 1 AS ok").bind(t).first()
+    : null;
+  // Say plainly when the link matches no account, rather than claiming reminders are off (QA 2026-12-04 L8).
+  if (!hit) return json(404, { error: "invalid_link", message: "This unsubscribe link isn't valid, so nothing has changed. Sign in and turn reminder emails off in Account instead." });
   return json(200, { ok: true, message: "Reminder emails are off. You can turn them back on from Account." });
 }
 

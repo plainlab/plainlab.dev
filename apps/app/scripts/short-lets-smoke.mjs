@@ -280,7 +280,7 @@ async function drive(cdp) {
     ok(await evaluate(`location.pathname === "/short-lets/" && !!document.querySelector('#main .crumbs a[href^="/?next="]')`), `${h1} (signed out): stays put, with a sign-in link to the launcher`);
   }
   await evaluate(`location.hash = "#/unsubscribe/${"0".repeat(32)}"`);
-  await waitFor(h1Is("Reminder emails are off"), "the unsubscribe screen");
+  await waitFor(h1Is("This unsubscribe link isn't valid"), "the unsubscribe screen (a token that matches no account says so)");
   ok(await evaluate(`location.pathname === "/short-lets/"`), "unsubscribe link page answers signed out");
 
   // QA M2: only a 200 from the session check is an answer. A 500 or a network failure shows the
@@ -539,7 +539,7 @@ try {
   ok((await api("/session", { as: trial })).data?.today === DAY_1, "the API uses the pinned day on localhost");
 
   // 10. One-click unsubscribe from a reminder email works from any origin.
-  ok((await api("/unsubscribe?t=" + "0".repeat(32), { method: "POST", origin: "https://mail.example" })).res.status === 200, "unsubscribe answers any origin (one-click from mail apps)");
+  ok((await api("/unsubscribe?t=" + "0".repeat(32), { method: "POST", origin: "https://mail.example" })).res.status === 404, "unsubscribe answers any origin (one-click from mail apps), and says an unknown link isn't valid");
   ok((await req("/api/auth/email/start", { body: { email: "x@example.co.uk" }, origin: "https://evil.example", as: {} })).res.status === 403, "launcher: email code from a foreign origin → 403");
 
   // 12. Day 15: the trial is over; the free plan keeps 1 property.

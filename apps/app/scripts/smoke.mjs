@@ -606,7 +606,7 @@ async function drive(cdp, tmp) {
 
   await goto("/rra/unsubscribe?t=" + "0".repeat(32), "unsubscribe", "!!document.querySelector('#unsub')");
   await click("#unsub");
-  await waitFor(has("#flash", "Reminder emails are off"), "unsubscribe answer");
+  await waitFor(has("#flash", "this link isn't valid"), "unsubscribe answer (an unknown token says so)");
 
   // 11. Day 15: the trial is over. 4 active properties, the free plan keeps 5.
   await restartServer(DAY_15);

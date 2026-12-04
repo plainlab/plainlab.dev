@@ -555,6 +555,7 @@
     var t = /^[0-9a-f]{32}$/.test(r.token) ? r.token : "";
     if (!t) return { title: "Unsubscribe", html: '<div class="single"><h1>This unsubscribe link isn\'t complete</h1><div class="notice notice-warn"><p>Part of the link is missing, so the reminder is still on. Copy the whole link from the email, or turn the reminder off in Account.</p></div><div class="actions"><a class="btn" href="#/account">Go to Account</a></div></div>' };
     return api("POST", "/unsubscribe?t=" + t, {}).then(function (d) {
+      if (d.status === 404) return { title: "Unsubscribe", html: '<div class="single"><h1>This unsubscribe link isn\'t valid</h1><div class="notice notice-warn"><p>It doesn\'t match a PlainLab account, so nothing has changed. Turn the reminder off in Account instead.</p></div><div class="actions"><a class="btn" href="#/account">Go to Account</a></div></div>' };
       if (!d.ok) throw new Error("load");
       return { title: "Monthly reminder is off", html: '<div class="single"><h1>The monthly reminder is off</h1><p>We won\'t email you on the 1st of the month. You can turn it back on from Account.</p><div class="actions"><a class="btn btn-line" href="#/account">Go to Account</a></div></div>' };
     });
