@@ -33,7 +33,7 @@ export function appCards(apps) {
       (a) => `<li><a class="app" href="${esc(a.path)}">
       <span class="app-mark" aria-hidden="true">${esc(a.name[0])}</span>
       <span class="app-text"><span class="app-name">${esc(a.name)}</span><span class="app-line">${esc(a.oneLine)}</span></span>
-      <span class="app-go">Sign in<span aria-hidden="true"> →</span></span>
+      <span class="app-go">Open sign-in</span>
     </a></li>`,
     )
     .join("\n    ");

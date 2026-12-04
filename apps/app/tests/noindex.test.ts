@@ -32,7 +32,8 @@ describe("sign-in page at app.plainlab.dev/", () => {
     expect(html).toContain('<span class="wordmark">Plain<span class="lab">Lab</span></span>');
     expect(html).toContain('<meta name="robots" content="noindex">');
     expect(html).not.toMatch(/<!--@|<script|\sstyle=/);
-    const css = fs.readFileSync(path.join(publicDir, "assets/launcher.css"), "utf8");
+    const css = fs.readFileSync(path.join(app, "../../src/static/assets/plainlab-ui.css"), "utf8").toLowerCase().replace("\"outfit\"", "\"Outfit\"");
+    expect(fs.readFileSync(path.join(publicDir, "index.html"), "utf8")).toContain("/assets/plainlab-ui.css");
     for (const c of ["#0d9488", "#14b8a6", "#0f766e", '"Outfit"']) expect(css).toContain(c);
   });
 

@@ -22,16 +22,18 @@ describe("products.json", () => {
     const html = productsHtml(products, { status: "experiment" });
     expect(productsHtml(products, { status: "live" })).toContain('href="https://glowingfables.com" rel="noopener"');
     expect(html).toContain('<a href="/rra/">RRA Register Tracker</a>');
-    expect(html).toContain("Experiment · free to try");
+    expect(html).toContain("Free to try");
     expect(html).not.toContain("waitlist");
   });
 
-  it("renders Experiments as compact rows: name linked to its page, one line, market tag and badge, no dates or sources", () => {
+  it("renders Experiments as compact rows: name linked to its page, one line, market tag, one key date and badge, no sources", () => {
     const html = productsHtml(products, { status: "experiment", rows: true });
     expect(html.match(/<li class="row">/g)).toHaveLength(3);
     expect(html).toContain('<h3><a href="/cbam/">UK CBAM threshold tracker</a></h3>');
-    expect(html).toContain('<span class="pill">UK letting agents</span><span class="badge badge-experiment">Experiment · free to try</span>');
-    expect(html).not.toMatch(/Source:|class="date"|\b20\d\d\b/);
+    expect(html).toContain('<p class="row-for">For UK letting agents</p>');
+    expect(html).toContain('<span class="badge badge-experiment">Free to try</span>');
+    expect(html).toContain('<p class="row-key"><small>Monthly check starts</small><b>1 Jan 2027</b></p>');
+    expect(html).not.toMatch(/Source:|class="date"/);
     for (const p of listed(products, "experiment")) expect(p.tagline.length, p.id).toBeLessThanOrEqual(100);
   });
 });

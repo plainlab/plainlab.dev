@@ -32,6 +32,7 @@ writeFileSync(launcher, renderLauncher(readFileSync(launcher, "utf8"), apps));
 for (const a of apps) if (!statSync(path.join(out, a.path, "index.html"), { throwIfNoEntry: false })) throw new Error(`products.json: no app page at ${a.path}`);
 copyFileSync(path.join(repo, "src/static/favicon.svg"), path.join(out, "favicon.svg"));
 mkdirSync(path.join(out, "assets/fonts"), { recursive: true });
+copyFileSync(path.join(repo, "src/static/assets/plainlab-ui.css"), path.join(out, "assets/plainlab-ui.css"));
 for (const f of ["outfit-latin-wght.woff2", "OFL-Outfit.txt"]) copyFileSync(path.join(repo, "src/static/assets/fonts", f), path.join(out, "assets/fonts", f));
 
 let stamped = 0;
