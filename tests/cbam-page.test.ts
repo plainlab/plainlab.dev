@@ -7,7 +7,7 @@ import { EU_EEA_CH, EXCLUSIONS_URL, WORK_OUT_URL, buildGoodsIndex, type GoodsFil
 import { buildCountries } from "../src/cbam/countries.js";
 import {
   INFERRED_7204, SAMPLE_AS_OF, codeCheckView, computeResult, describeRow, makeRecord, money, parseDateText, parseMoney,
-  isOverMaxMoney, runForward, sampleRows, validateForm, type Row,
+  ORIGIN_ERROR, isOverMaxMoney, needsFullCodeText, runForward, sampleRows, validateForm, type Row,
 } from "../src/cbam/logic.js";
 import { MAX_ROWS, TEMPLATE_CSV, csvCell, parseCsv, readCsv, toCsv } from "../src/cbam/csv.js";
 import { KEYS, cleanRow, createStore } from "../src/cbam/store.js";
@@ -35,6 +35,8 @@ describe("countries", () => {
     expect(countries.find("germany")).toBe("DE");
     expect(countries.find("in")).toBe("IN");
     expect(countries.find("Narnia")).toBeNull();
+    expect(countries.find("EL")).toBe("GR");
+    for (const t of ["EU", "eu", "Europe", "European Union", "EEA", "ZZ"]) expect(countries.find(t)).toBeNull();
     expect(countries.name("XI")).toMatch(/Northern Ireland/);
   });
 });
@@ -147,6 +149,42 @@ describe("the add-import form", () => {
     if (!("errors" in res)) throw new Error("should fail");
     expect(res.errors.map(([f]) => f)).toEqual(["date", "code", "value", "kg", "country"]);
   });
+  it("rejects an origin that isn't a known country, in the form and in CSV, and never counts it (Rigel M-1)", () => {
+    for (const country of ["EU", "Europe", "ZZ"]) {
+      expect(validateForm({ ...ok, country }, countries)).toEqual({ errors: [["country", ORIGIN_ERROR]] });
+    }
+    expect(validateForm({ ...ok, country: "" }, countries)).toEqual({ errors: [["country", "Choose the country of origin."]] });
+    expect(validateForm({ ...ok, country: "EL" }, countries)).toMatchObject({ row: { origin: "GR" } });
+    const csv = [
+      "tax_point_date,commodity_code,value_gbp,origin_country,procedure",
+      "2027-02-09,73181590,60000,EU,normal",
+      "2027-02-09,73181590,60000,Europe,normal",
+      "2027-02-09,73181590,60000,ZZ,normal",
+      "2027-02-09,73181590,60000,,normal",
+      "2027-02-09,73181590,60000,EL,Normal",
+    ].join("\n");
+    const res = readCsv(csv, countries);
+    if ("fileError" in res) throw new Error(res.fileError);
+    expect(res.errors).toEqual([
+      `Row 2: the country “EU” isn't recognised. ${ORIGIN_ERROR}`,
+      `Row 3: the country “Europe” isn't recognised. ${ORIGIN_ERROR}`,
+      `Row 4: the country “ZZ” isn't recognised. ${ORIGIN_ERROR}`,
+      `Row 5: the country of origin is empty. ${ORIGIN_ERROR}`,
+    ]);
+    expect(res.rows).toEqual([expect.objectContaining({ origin: "GR", procedure: "normal" })]);
+    // Greece is EU origin, so the one row that imported doesn't count either.
+    expect(computeResult(res.rows.map((r) => ({ ...r, id: newId() })) as Row[], index, "2027-03-01")).toMatchObject({ countingCount: 0 });
+  });
+
+  it("counts the rows left out because their code needs the full code (Rigel minor 9)", () => {
+    const rows = [row("2027-02-09", 9_800), row("2027-02-10", 1_200, { code: "7202" }), row("2027-02-11", 300, { code: "720299" })];
+    const r = computeResult(rows, index, "2027-03-01");
+    expect(r.needsFullCode).toEqual({ count: 2, pence: 150_000 });
+    expect(needsFullCodeText(r)).toBe("2 imports worth £1,500 are left out because their commodity codes need the full 8 or 10 digits. Edit those rows to check them.");
+    expect(needsFullCodeText(computeResult(rows.slice(0, 2), index, "2027-03-01"))).toBe("1 import worth £1,200 is left out because its commodity code needs the full 8 or 10 digits. Edit that row to check it.");
+    expect(needsFullCodeText(computeResult(hmrcRows(), index, "2028-01-01"))).toBeNull();
+  });
+
   it("says when an amount is over £1bn instead of calling it not above £0", () => {
     expect(isOverMaxMoney("1,000,000,001")).toBe(true);
     expect(isOverMaxMoney("1000000000")).toBe(false);
@@ -204,7 +242,7 @@ describe("CSV import", () => {
       "Row 3: the date “2027-02-30” isn't a real date. Use YYYY-MM-DD or DD/MM/YYYY.",
       "Row 3: the commodity code “7318” has 4 digits. Use 8 to 10 digits.",
       "Row 3: the value “abc” isn't an amount above £0. Enter pounds, like 12500 or 12,500.50.",
-      "Row 3: we don't recognise the country “Narnia”. Use the country name or its 2-letter code, like DE.",
+      "Row 3: the country “Narnia” isn't recognised. Enter the country of origin as a 2-letter code, for example DE.",
       "Row 3: the procedure “maybe” isn't recognised. Use normal, or special for temporary admission or another special procedure.",
     ]);
   });

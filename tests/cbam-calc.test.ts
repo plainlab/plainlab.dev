@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import goodsFile from "../src/cbam/data/cbam-goods.json";
+import countriesFile from "../src/cbam/data/countries.json";
 import {
   THRESHOLD_PENCE,
   buildGoodsIndex,
@@ -13,6 +14,8 @@ import {
   lookbackWindow,
   monthlyChecks,
   normaliseCode,
+  ISO_ALPHA2,
+  LAST_CHECK_DATE,
   normaliseOrigin,
   parseDate,
   parsePounds,
@@ -130,6 +133,12 @@ describe("dates and money", () => {
     expect(parsePounds("-5")).toBeNull();
     expect(parsePounds("1.234")).toBeNull();
     expect(parsePounds("12,34")).toBeNull();
+    // A comma counts only as a thousands separator in groups of three (Rigel minor 4).
+    expect(parsePounds("1234,567")).toBeNull();
+    expect(parsePounds("1,2345")).toBeNull();
+    expect(parsePounds("12,500,0")).toBeNull();
+    expect(parsePounds("1,234,567")).toBe(123_456_700);
+    expect(parsePounds("£12,345.6")).toBe(1_234_560);
     expect(parsePounds("")).toBeNull();
     expect(formatPounds(THRESHOLD_PENCE)).toBe("£50,000.00");
   });
@@ -138,6 +147,11 @@ describe("dates and money", () => {
     expect(checkDates("2027-04-15")).toEqual(["2027-01-01", "2027-02-01", "2027-03-01", "2027-04-01"]);
     expect(checkDates("2027-01-01", "2026-06-01")).toEqual(["2027-01-01"]);
     expect(checkDates("2026-12-31")).toEqual([]);
+    // A typo like year 9999 is capped, so it can't build tens of thousands of checks (Rigel minor 1).
+    const far = checkDates("9999-12-31");
+    expect(far.length).toBe(888);
+    expect(far.at(-1)).toBe(LAST_CHECK_DATE);
+    expect(monthlyChecks([], index, "9999-12-31")).toHaveLength(888);
     expect(checkDates("2028-01-01", "2027-11-20")).toEqual(["2027-11-01", "2027-12-01", "2028-01-01"]);
   });
 });
@@ -196,9 +210,34 @@ describe("classifyRow (counting rules)", () => {
     expect(classifyRow(row("2027-02-01", 100, { code: "12" }), index).excludedBy).toEqual(["code_invalid"]);
   });
 
-  it("counts rows with a missing or unrecognised origin, with a warning", () => {
-    expect(classifyRow(row("2027-02-01", 100, { origin: "" }), index)).toMatchObject({ counts: true, warnings: ["origin_missing"] });
-    expect(classifyRow(row("2027-02-01", 100, { origin: "Atlantis" }), index)).toMatchObject({ counts: true, warnings: ["origin_unknown"] });
+  it("never counts a row with a missing or unrecognised origin (Rigel M-1)", () => {
+    expect(classifyRow(row("2027-02-01", 100, { origin: "" }), index)).toMatchObject({ counts: false, excludedBy: ["origin_missing"] });
+    expect(classifyRow(row("2027-02-01", 100, { origin: undefined }), index)).toMatchObject({ counts: false, excludedBy: ["origin_missing"] });
+    for (const o of ["EU", "eu", "EEA", "Europe", "European Union", "Atlantis", "ZZ", "XX", "Deutschland"]) {
+      expect(classifyRow(row("2027-02-01", 100, { origin: o }), index)).toMatchObject({ counts: false, excludedBy: ["origin_unknown"] });
+    }
+    // EL is the EU's code for Greece, so it's excluded as EU origin rather than counted.
+    for (const o of ["EL", "el", "Holland", "The Netherlands", "Republic of Ireland", "Slovak Republic"]) {
+      expect(classifyRow(row("2027-02-01", 100, { origin: o }), index).excludedBy).toEqual(["origin_eu_eea_ch"]);
+    }
+    // An unrecognised origin never adds to the monthly total.
+    const checks = monthlyChecks([row("2027-02-01", 60_000, { origin: "EU" }), row("2027-02-02", 60_000, { origin: "ZZ" })], index, "2027-03-01");
+    expect(checks.map((c) => c.totalPence)).toEqual([0, 0, 0]);
+  });
+
+  it("reads the procedure whatever its case, and treats a missing one as normal", () => {
+    for (const p of ["Normal", " NORMAL ", "", null, undefined]) {
+      expect(classifyRow(row("2027-02-01", 100, { procedure: p as string }), index).counts).toBe(true);
+    }
+    expect(classifyRow(row("2027-02-01", 100, { procedure: " Temporary_Or_Special " }), index).excludedBy).toEqual(["procedure_relief"]);
+    expect(classifyRow(row("2027-02-01", 100, { procedure: 5 as unknown as string }), index).excludedBy).toEqual(["procedure_unknown"]);
+  });
+
+  it("doesn't throw on a missing row", () => {
+    for (const bad of [null, undefined, 7, "row"]) {
+      expect(classifyRow(bad as unknown as ImportRow, index)).toMatchObject({ counts: false, excludedBy: expect.arrayContaining(["invalid_date", "invalid_value", "origin_missing"]) });
+    }
+    expect(monthlyChecks([null, undefined] as unknown as ImportRow[], index, "2027-02-01").map((c) => c.totalPence)).toEqual([0, 0]);
   });
 
   it("reports every problem at once and rejects bad dates and values", () => {
@@ -297,6 +336,14 @@ describe("normaliseOrigin", () => {
     expect(normaliseOrigin("Germany")).toBe("DE");
     expect(normaliseOrigin("czech  republic")).toBe("CZ");
     expect(normaliseOrigin("China")).toBeNull();
+    expect(normaliseOrigin("EL")).toBe("GR");
+    expect(normaliseOrigin("uk")).toBe("GB");
+    expect(normaliseOrigin("xi")).toBe("XI");
+    for (const o of ["EU", "eu", "EEA", "ZZ", "XX", "Europe", "European Union", ""]) expect(normaliseOrigin(o)).toBeNull();
+  });
+
+  it("knows exactly the ISO codes in the country list", () => {
+    expect([...ISO_ALPHA2].sort()).toEqual(countriesFile.countries.map((c) => c.code).sort());
     expect(normaliseOrigin(3)).toBeNull();
   });
 });

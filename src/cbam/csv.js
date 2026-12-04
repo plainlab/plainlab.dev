@@ -1,7 +1,7 @@
 // @ts-check
 // CSV import and export for the CBAM calculator. Runs in the browser (the file is read there and never
 // uploaded) and in Node for tests. Ported from Iris's prototype (design/prototype/assets/calc-core.js).
-import { isOverMaxMoney, parseDateText, parseKg, parseMoney, parseProcedure } from "./logic.js";
+import { ORIGIN_ERROR, isOverMaxMoney, parseDateText, parseKg, parseMoney, parseProcedure } from "./logic.js";
 
 /**
  * @typedef {import("./countries.js").Countries} Countries
@@ -89,8 +89,8 @@ export function validateCsvRow(f, n, countries) {
   const kg = parseKg(f.kg);
   if (kg === undefined) errors.push(pre + `the weight ${q(f.kg)} isn't a number. Use kilograms, like 1900, or leave it empty.`);
   const origin = countries.find(f.country);
-  if (!f.country.trim()) errors.push(pre + "the country of origin is empty.");
-  else if (!origin) errors.push(pre + `we don't recognise the country ${q(f.country)}. Use the country name or its 2-letter code, like DE.`);
+  if (!f.country.trim()) errors.push(pre + `the country of origin is empty. ${ORIGIN_ERROR}`);
+  else if (!origin) errors.push(pre + `the country ${q(f.country)} isn't recognised. ${ORIGIN_ERROR}`);
   const procedure = parseProcedure(f.procedure);
   if (!f.procedure.trim()) errors.push(pre + "the procedure is empty. Use normal or special.");
   else if (!procedure) errors.push(pre + `the procedure ${q(f.procedure)} isn't recognised. Use normal, or special for temporary admission or another special procedure.`);

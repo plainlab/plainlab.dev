@@ -93,6 +93,9 @@ export function isOverMaxMoney(text) {
   return /^\d+(\.\d+)?$/.test(t) && Number(t) * 100 > MAX_VALUE_PENCE;
 }
 
+/** The error for an origin that isn't a known country, such as "EU", "Europe" or "ZZ" (Orion's wording). */
+export const ORIGIN_ERROR = "Enter the country of origin as a 2-letter code, for example DE.";
+
 /** Net kg, optional: "" → null; "1,900.5" → 1900.5; anything else → undefined (an error). @param {unknown} text */
 export function parseKg(text) {
   const t = String(text ?? "").replace(/[\s,]/g, "");
@@ -144,7 +147,8 @@ export function validateForm(v, countries) {
   const kg = parseKg(v.kg);
   if (kg === undefined) errors.push(["kg", "Enter the weight in kilograms, like 1900, or leave it empty."]);
   const origin = v.country ? countries.find(v.country) : null;
-  if (!origin) errors.push(["country", "Choose the country of origin."]);
+  if (!String(v.country ?? "").trim()) errors.push(["country", "Choose the country of origin."]);
+  else if (!origin) errors.push(["country", ORIGIN_ERROR]);
   const procedure = parseProcedure(v.procedure) ?? "normal";
   if (errors.length) return { errors };
   return {
@@ -189,6 +193,7 @@ export function describeRow(row, index, countries) {
     else if (why === "invalid_value") reasons.push({ text: "the value isn't an amount in pounds", url: WORK_OUT_URL });
     else if (why === "code_invalid") reasons.push({ text: "the commodity code isn't 4 to 10 digits", url: GOODS_URL });
     else if (why === "procedure_unknown") reasons.push({ text: "the procedure isn't recognised", url: EXCLUSIONS_URL });
+    else if (why === "origin_missing" || why === "origin_unknown") reasons.push({ text: why === "origin_missing" ? "no country of origin entered" : "the country of origin isn't recognised", url: EXCLUSIONS_URL });
   }
   if (r.warnings.includes("inferred_exception")) warnings.push(INFERRED_7204);
   return { counts: r.counts, reasons, warnings };
@@ -318,6 +323,8 @@ export const forwardDefault = (today) => (today < START_DATE ? START_DATE : toda
  * @property {string | null} sentence  the verdict in the required wording (null with no rows)
  * @property {number} shortfallPence   how far the latest check is below £50,000 (0 if at or above)
  * @property {{ date: string, test: "look_back" | "forward" | "both" } | null} earliest  when both tests are met
+ * @property {{ count: number, pence: number }} needsFullCode  rows left out because their commodity code
+ *   needs the full code (Rigel's minor 9): shown so a short code never drops out of the total silently
  */
 
 /**
@@ -329,7 +336,14 @@ export const forwardDefault = (today) => (today < START_DATE ? START_DATE : toda
  * @returns {Result}
  */
 export function computeResult(rows, index, asOf, forward = null) {
-  const countingCount = rows.filter((r) => classifyRow(r, index).counts).length;
+  const classified = rows.map((r) => classifyRow(r, index));
+  const countingCount = classified.filter((c) => c.counts).length;
+  const needsFullCode = { count: 0, pence: 0 };
+  for (const c of classified) {
+    if (!c.excludedBy.includes("code_check_full")) continue;
+    needsFullCode.count += 1;
+    needsFullCode.pence += c.valuePence ?? 0;
+  }
   const beforeStart = asOf < START_DATE;
   const checks = beforeStart ? [] : monthlyChecks(rows, index, asOf);
   const check = checks.at(-1) ?? null;
@@ -345,8 +359,16 @@ export function computeResult(rows, index, asOf, forward = null) {
   return {
     rowCount: rows.length, countingCount, asOf, beforeStart, check, checks, first, sentence,
     shortfallPence: check ? Math.max(0, THRESHOLD_PENCE - check.totalPence) : THRESHOLD_PENCE,
-    earliest,
+    earliest, needsFullCode,
   };
+}
+
+/** "1 import worth £9,800 is left out because …", or null when none is. @param {Result} r */
+export function needsFullCodeText(r) {
+  const n = r.needsFullCode.count;
+  if (!n) return null;
+  return `${n === 1 ? "1 import" : `${n} imports`} worth ${money(r.needsFullCode.pence)} ${n === 1 ? "is" : "are"} left out because ` +
+    `${n === 1 ? "its commodity code needs" : "their commodity codes need"} the full 8 or 10 digits. Edit ${n === 1 ? "that row" : "those rows"} to check ${n === 1 ? "it" : "them"}.`;
 }
 
 /** The first day that counts toward a check's total (never before 1 January 2027). @param {MonthlyCheck} c */
