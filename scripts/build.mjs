@@ -40,6 +40,7 @@ export const WAITLISTS = {
   "short-lets-england": "the England short-let register",
   "short-lets-scotland": "Scotland short-let licence renewals",
   cbam: "the UK CBAM threshold tracker",
+  "cbam-vault": "the PlainLab CBAM records vault",
 };
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

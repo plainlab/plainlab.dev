@@ -8,6 +8,9 @@ export const PROJECTS = {
   "short-lets-england": { label: "England short-let register", page: "/short-lets/" },
   "short-lets-scotland": { label: "Scotland short-let licence renewals", page: "/short-lets/scotland/" },
   cbam: { label: "UK CBAM threshold tracker", page: "/cbam/" },
+  // Its own list (owner decision, 4 Dec 2026): the UNIQUE (project, email) key means a vault
+  // reservation from someone already on "cbam" is stored as a second row, not dropped.
+  "cbam-vault": { label: "UK CBAM records vault", page: "/cbam/calculator/" },
 } as const;
 
 export type Project = keyof typeof PROJECTS;
