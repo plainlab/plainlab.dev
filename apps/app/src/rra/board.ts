@@ -195,18 +195,22 @@ const days = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
  * app, never says the landlord is compliant or not, never contains a GOV.UK password or agent link.
  */
 export function chaserMessage(r: BoardRow, agency: ChaserAgency): string {
-  const who = r.landlord_name.trim() || "there";
+  return [greeting(r), ...chaserBody(r, agency), signOff(agency)].join("\n\n");
+}
+
+const greeting = (r: BoardRow) => `Hello ${r.landlord_name.trim() || "there"},`;
+const signOff = (agency: ChaserAgency) => `Source: ${FEE_SOURCE_URL}\n\nThank you,\n${agency.name}`;
+
+/** The paragraphs between the greeting and the sign-off, for one property. */
+function chaserBody(r: BoardRow, agency: ChaserAgency): string[] {
   const email = agency.chaser_email?.trim() || "[agency email]";
   const addr = `${r.address}, ${r.postcode}`;
-  const end = `Source: ${FEE_SOURCE_URL}\n\nThank you,\n${agency.name}`;
   if (r.chase.includes("record_due") && r.registered_on && r.record_due && r.record_days_left !== null) {
     const when = r.record_days_left < 0 ? "that date has passed" : r.record_days_left === 0 ? "today" : `${days(r.record_days_left)} left`;
     return [
-      `Hello ${who},`,
       `${addr} was registered on ${formatShortDate(r.registered_on)}. GOV.UK says the property record must be completed within 28 days of registering, so the record is due by ${formatShortDate(r.record_due)} (${when}).`,
       "Please send us anything we still need for the record, or tell us if you have already completed it.",
-      end,
-    ].join("\n\n");
+    ];
   }
   const closes = !r.window_closes || r.window_days_left === null
     ? "has no published dates yet"
@@ -219,12 +223,40 @@ export function chaserMessage(r: BoardRow, agency: ChaserAgency): string {
       : r.status === "agent_link_received"
         ? "We have the link GOV.UK sent us for this property. Please let us know once the property is registered on GOV.UK and we will update our records."
         : `As the landlord, you start the registration and pay the fee on GOV.UK. When it asks for an agent's email address, please give ${email}. GOV.UK then sends us a link for this property so we can help with the property record.`;
-  return [
-    `Hello ${who},`,
-    `A reminder about ${addr}. It needs to be registered on GOV.UK's Register your rental property service. The registration window for ${r.region} ${closes}.`,
-    ask,
-    end,
-  ].join("\n\n");
+  return [`A reminder about ${addr}. It needs to be registered on GOV.UK's Register your rental property service. The registration window for ${r.region} ${closes}.`, ask];
+}
+
+export interface ChaseLandlord {
+  landlord_id: number;
+  name: string;
+  email: string;
+  /** The chase rows for this landlord's properties, most urgent first. */
+  property_ids: number[];
+  /** One message covering every property: one greeting and sign-off, each property's paragraphs once. */
+  message: string;
+}
+
+/**
+ * The chase list as one entry per landlord, in the order each landlord first appears in `rows` (so the
+ * most urgent first). A landlord with one property gets that property's message unchanged; with several,
+ * the paragraphs are joined under one greeting, and a paragraph that would repeat word for word (the same
+ * ask for two properties) is said once.
+ */
+export function chaseByLandlord(rows: ChaseRow[], agency: ChaserAgency): ChaseLandlord[] {
+  const by = new Map<number, ChaseRow[]>();
+  for (const r of rows) by.set(r.landlord_id, [...(by.get(r.landlord_id) ?? []), r]);
+  return [...by.values()].map((list) => {
+    const first = list[0];
+    const body: string[] = [];
+    for (const r of list) for (const p of chaserBody(r, agency)) if (!body.includes(p)) body.push(p);
+    return {
+      landlord_id: first.landlord_id,
+      name: first.landlord_name,
+      email: first.landlord_email,
+      property_ids: list.map((r) => r.id),
+      message: list.length === 1 ? first.message : [greeting(first), ...body, signOff(agency)].join("\n\n"),
+    };
+  });
 }
 
 export { formatPounds };

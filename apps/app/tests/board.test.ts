@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chaseList, chaserMessage, computeBoard, filterBoard, firstRegistrations, sortBoard, totalFeePence, type PropertyRow } from "../src/rra/board";
+import { chaseByLandlord, chaseList, chaserMessage, computeBoard, filterBoard, firstRegistrations, sortBoard, totalFeePence, type PropertyRow } from "../src/rra/board";
 
 let nextId = 1;
 const row = (over: Partial<PropertyRow> = {}): PropertyRow => ({
@@ -105,6 +105,33 @@ describe("chase list", () => {
     expect(list[1].message).toContain("that date has passed");
     expect(list[1].message.endsWith("Thank you,\nAcme Lettings")).toBe(true);
     expect(chaserMessage(list[0], { name: "Acme", chaser_email: "lets@acme.co.uk" })).toContain("lets@acme.co.uk");
+  });
+  it("groups the chase list per landlord: one message each, every property in it, no repeated paragraph", () => {
+    const agency = { name: "Acme Lettings", chaser_email: "lets@acme.co.uk" };
+    const list = chaseList(
+      computeBoard(
+        [
+          row({ address: "A" }),
+          row({ address: "B", status: "property_registered", registered_on: "2027-01-01" }),
+          row({ address: "C" }),
+          row({ address: "D", landlord_id: 2, landlord_name: "Jo Lee", landlord_email: "jo@example.co.uk" }),
+        ],
+        today,
+      ),
+      agency,
+    );
+    const by = chaseByLandlord(list, agency);
+    expect(by.map((l) => [l.name, l.email, l.property_ids.length])).toEqual([["Sam Patel", "sam@example.co.uk", 3], ["Jo Lee", "jo@example.co.uk", 1]]);
+    expect(by[0].property_ids).toEqual(list.filter((r) => r.landlord_id === 1).map((r) => r.id));
+    expect(by[1].message).toBe(list.find((r) => r.landlord_id === 2)!.message);
+    const m = by[0].message;
+    expect(m.match(/^Hello Sam Patel,/gm)).toHaveLength(1);
+    expect(m.match(/Thank you,\nAcme Lettings/g)).toHaveLength(1);
+    expect(m.endsWith("Thank you,\nAcme Lettings")).toBe(true);
+    for (const addr of ["A, B1 1AA", "B, B1 1AA", "C, B1 1AA"]) expect(m).toContain(addr);
+    expect(m.match(/please give lets@acme\.co\.uk/g)).toHaveLength(1);
+    expect(m).toContain("record is due by");
+    expect(m.toLowerCase()).not.toMatch(/compliant|illegal|fine/);
   });
   it("never says compliant or non-compliant", () => {
     const [b] = computeBoard([row()], "2027-03-14");
