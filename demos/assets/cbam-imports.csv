@@ -1,0 +1,11 @@
+﻿tax_point_date,commodity_code,description,value_gbp,net_kg,origin_country,procedure,notes,counts_toward_threshold,reason_if_not
+2026-11-18,72104900,Galvanised steel sheet (fake sample),18400,21000,TR,normal,Sample data,no,dated before 1 January 2027
+2027-02-09,73181590,Hex bolts (fake sample),9800,1900,IN,normal,Sample data,yes,
+2027-03-22,76042100,Aluminium bars (fake sample),14200,3600,VN,normal,Sample data,yes,
+2027-04-12,72085100,Hot-rolled steel plate (fake sample),22000,14000,DE,normal,Sample data,no,goods originate in the EU (Germany)
+2027-06-03,25232900,Portland cement (fake sample),11500,40000,TR,normal,Sample data,yes,
+2027-09-14,73181590,Hex bolts (fake sample),16900,3300,IN,normal,Sample data,yes,
+2027-10-05,31056000,Phosphorus and potassium fertiliser (fake sample),7300,9000,EG,normal,Sample data,no,commodity code is an exception on HMRC's list (Except 3105 60: mineral or chemical fertilisers containing the 2 fertilising elements phosphorus and potassium)
+2027-11-17,84713000,Office laptops (fake sample),3100,120,CN,normal,Sample data,no,commodity code isn't on HMRC's CBAM goods list
+2027-12-02,73269098,"Steel brackets, temporary admission (fake sample)",6000,2100,TR,special,Sample data,no,temporary admission or another special procedure
+2028-02-20,76011090,Unwrought aluminium (fake sample),12000,5200,NO,normal,Sample data,no,goods originate in the EEA (Norway)
