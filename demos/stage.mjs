@@ -8,8 +8,13 @@
 // day-15 dates. Requests that arrive during the restart wait for it instead of failing. The session
 // cookie stays valid because the database is the same. The test dates only work on localhost.
 //
-//   day 1:  RRA_TEST_TODAY=2027-03-18, SHORTLETS_TEST_TODAY=2027-01-04
+//   day 1:  RRA_TEST_TODAY=2027-03-18, SHORTLETS_TEST_TODAY=2027-01-04, CBAM_TEST_TODAY=2027-01-04
 //   day 15: RRA_TEST_TODAY=2027-04-01, SHORTLETS_TEST_TODAY=2027-01-18
+//   day 46: CBAM_TEST_TODAY=2027-02-18 (the first day after CBAM Records' 45 free days)
+//
+// It also serves the static site (docs/, where the free CBAM calculator lives) on http://localhost:8812,
+// with the site's own CSP from docs/_headers. Links to https://app.plainlab.dev in the site's pages are
+// rewritten to http://localhost:8811, so "Start the vault free" opens the local app, never the live one.
 //
 // Usage:
 //   node demos/stage.mjs                      serve until Ctrl+C
@@ -17,17 +22,19 @@
 //
 // Nothing is deployed. The database lives in a temp folder that is deleted on exit.
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const PORT = 8811;
+export const SITE_PORT = 8812;
 const INNER = 8813;
 const DAYS = {
-  1: { RRA_TEST_TODAY: "2027-03-18", SHORTLETS_TEST_TODAY: "2027-01-04" },
+  1: { RRA_TEST_TODAY: "2027-03-18", SHORTLETS_TEST_TODAY: "2027-01-04", CBAM_TEST_TODAY: "2027-01-04" },
   15: { RRA_TEST_TODAY: "2027-04-01", SHORTLETS_TEST_TODAY: "2027-01-18" },
+  46: { CBAM_TEST_TODAY: "2027-02-18" },
 };
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -100,7 +107,7 @@ function startRelay() {
     const chunks = [];
     for await (const c of req) chunks.push(c);
     const body = Buffer.concat(chunks);
-    const m = /^\/__demo\/day\/(1|15)$/.exec(req.url ?? "");
+    const m = /^\/__demo\/day\/(1|15|46)$/.exec(req.url ?? "");
     if (m && req.method === "POST") {
       const t0 = Date.now();
       try {
@@ -119,9 +126,34 @@ function startRelay() {
   return new Promise((r) => relay.listen(PORT, "127.0.0.1", r));
 }
 
+// The static site, as Cloudflare Pages would serve it: index.html for folders, the CSP from the
+// `/*` block of docs/_headers (plus PlainTake's stylesheet hash), and app links pointed at the stage.
+const docs = path.join(root, "docs");
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json", ".txt": "text/plain", ".xml": "application/xml", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2" };
+const siteCsp = /Content-Security-Policy:\s*(.+)/.exec(readFileSync(path.join(docs, "_headers"), "utf8"))[1].trim()
+  .replace("style-src 'self'", `style-src 'self' ${PLAINTAKE_CSS}`);
+let site = null;
+
+function startSite() {
+  site = http.createServer((req, res) => {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    let file = path.normalize(path.join(docs, decodeURIComponent(url.pathname)));
+    if (!file.startsWith(docs)) { res.writeHead(403); res.end(); return; }
+    try { if (statSync(file).isDirectory()) file = path.join(file, "index.html"); } catch { /* 404 below */ }
+    let body;
+    try { body = readFileSync(file); } catch { res.writeHead(404, { "content-type": "text/plain" }); res.end("not found"); return; }
+    const ext = path.extname(file);
+    if (ext === ".html") body = Buffer.from(body.toString("utf8").replaceAll("https://app.plainlab.dev", `http://localhost:${PORT}`));
+    res.writeHead(200, { "content-type": TYPES[ext] ?? "application/octet-stream", "content-security-policy": siteCsp, "cache-control": "no-store" });
+    res.end(body);
+  });
+  return new Promise((r) => site.listen(SITE_PORT, "127.0.0.1", r));
+}
+
 async function stopAll() {
   await kill();
   relay?.close();
+  site?.close();
   rmSync(state, { recursive: true, force: true });
 }
 
@@ -130,12 +162,13 @@ async function main() {
   const cmd = sep === -1 ? null : process.argv.slice(sep + 1);
 
   execFileSync(process.execPath, [path.join(app, "scripts/build.mjs")], { cwd: root, stdio: "ignore" });
-  for (const db of ["rra_app", "shortlets_app"]) {
+  for (const db of ["rra_app", "shortlets_app", "cbam_app"]) {
     execFileSync(wrangler, ["d1", "migrations", "apply", db, "--local", "--persist-to", state], { cwd: app, stdio: "ignore" });
   }
   await startRelay();
+  await startSite();
   await start(1);
-  console.error(`demo stage: http://localhost:${PORT} on day 1 ${JSON.stringify(DAYS[1])}; POST /__demo/day/15 moves to ${JSON.stringify(DAYS[15])}`);
+  console.error(`demo stage: app http://localhost:${PORT} on day 1 ${JSON.stringify(DAYS[1])}, site http://localhost:${SITE_PORT}; POST /__demo/day/15 or /46 moves the date`);
 
   if (!cmd) {
     console.error("Serving. Ctrl+C stops it.");
