@@ -4,16 +4,16 @@
 // page, calls them and draws the result. No libraries, no network calls (the two sign-up forms are
 // handled by /assets/forms.js), no inline styles. Every user-supplied string is written with
 // textContent, never innerHTML. Data lives in localStorage under plainlab.cbam.*.v1 and nowhere else.
-import { POLICY_URL, START_DATE, WORK_OUT_URL, EXCLUSIONS_URL, isISODate } from "./calc.js?v=edf47b8d";
-import { buildGoodsIndex } from "./calc.js?v=edf47b8d";
-import { buildCountries } from "./countries.js?v=bcb9319a";
+import { POLICY_URL, START_DATE, WORK_OUT_URL, EXCLUSIONS_URL, isISODate } from "./calc.js?v=fd33e5d2";
+import { buildGoodsIndex } from "./calc.js?v=fd33e5d2";
+import { buildCountries } from "./countries.js?v=d7b90dd7";
 import {
   COLLECTION_URL, GOODS_URL, INFERRED_7204, RECORDS_URL, SAMPLE_AS_OF, THRESHOLD_LABEL, TARIFF_URL,
   codeCheckView, computeResult, parseProcedure, countFrom, describeRow, forwardDefault, groupCode, kgText, longDate, makeRecord, money,
-  plural, recordResultWords, runForward, sampleRows, shortDate, todayIso, validateForm,
-} from "./logic.js?v=5e3a0a68";
-import { MAX_BYTES, readCsv, toCsv } from "./csv.js?v=406507aa";
-import { createStore } from "./store.js?v=5058d97f";
+  needsFullCodeText, plural, recordResultWords, runForward, sampleRows, shortDate, todayIso, validateForm,
+} from "./logic.js?v=8c2e6490";
+import { MAX_BYTES, readCsv, toCsv } from "./csv.js?v=55b0c911";
+import { createStore } from "./store.js?v=59fd5c45";
 import goodsData from "./goods-data.js?v=b23b4a07";
 import countriesData from "./countries-data.js?v=7d035c16";
 
@@ -62,7 +62,8 @@ warnIfBlocked();
 /* ---------- state ---------- */
 const state = { editing: null, fwd: null, showAllChecks: false, undo: null };
 const asOfInput = $("asof");
-const asOf = () => (isISODate(asOfInput.value) ? asOfInput.value : todayIso());
+// A year past 2100 (a typo like 9999) is ignored, like an empty field: the result uses today.
+const asOf = () => (isISODate(asOfInput.value) && asOfInput.value <= "2100-12-31" ? asOfInput.value : todayIso());
 
 function setStatus(el, kind, content) {
   empty(el);
@@ -464,6 +465,8 @@ function renderResult(r) {
     card.append(h("p", null, "Source: ", workOutLink(), "."));
   }
   card.append(h("p", { class: "small", text: `${r.countingCount} of ${plural(r.rowCount, "import")} count.` + (r.countingCount < r.rowCount ? " Each row in your list says why it doesn't." : "") }));
+  const fullCode = needsFullCodeText(r);
+  if (fullCode) card.append(h("p", { class: "warn", id: "needs-full-code" }, h("strong", { text: "Check this. " }), fullCode));
   if (r.earliest) {
     card.append(h("p", null, h("strong", { text: "Both tests are met on what you entered. " }),
       `The earlier of the two dates is ${longDate(r.earliest.date)}. HMRC's guidance explains which date to use when both apply: `, workOutLink("Work out the date you'll need to register"), "."));
@@ -598,6 +601,8 @@ function renderPrint(r) {
     box.append(h("h3", { text: "Result" }), h("p", null, h("strong", { text: r.sentence })));
     if (r.check) box.append(h("p", { text: `Counting imports in the 12 months to ${longDate(r.check.checkDate)}: ${money(r.check.totalPence)} (${r.check.reached ? THRESHOLD_LABEL + " or more" : "below " + THRESHOLD_LABEL}).` }));
     box.append(h("p", { text: `${r.countingCount} of ${plural(r.rowCount, "import")} count. Values are the values entered by the user.` }));
+    const fullCode = needsFullCodeText(r);
+    if (fullCode) box.append(h("p", { text: fullCode }));
     if (state.fwd) box.append(h("p", { text: `Forward test: ${money(state.fwd.amountPence)} expected in the 30 days from ${longDate(state.fwd.from)} (${state.fwd.reached ? THRESHOLD_LABEL + " or more" : "below " + THRESHOLD_LABEL}).` }));
     if (r.checks.length) {
       box.append(h("h3", { text: "Monthly checks from 1 January 2027" }));
@@ -703,5 +708,6 @@ if (params.get("view") === "print") document.body.classList.add("view-print");
 if (params.has("sample") && !rows.length) { loadSample(); hideStatus($("rows-status")); }
 // START_DATE is the first monthly check: the as-of field can't usefully go below 1990 either way.
 asOfInput.min = "1990-01-01";
+asOfInput.max = "2100-12-31";
 asOfInput.dataset.start = START_DATE;
 renderAll();

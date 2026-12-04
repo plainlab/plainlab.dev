@@ -3,8 +3,8 @@
 // If storage is blocked (some private windows, strict settings) or full, it keeps working from memory
 // and reports `ok: false` so the page can warn. Everything read back is checked before it's used,
 // because localStorage can be edited by hand or left over from another version.
-import { isISODate } from "./calc.js?v=edf47b8d";
-import { MAX_VALUE_PENCE } from "./logic.js?v=5e3a0a68";
+import { isISODate } from "./calc.js?v=fd33e5d2";
+import { MAX_VALUE_PENCE } from "./logic.js?v=8c2e6490";
 
 export const KEYS = Object.freeze({ rows: "plainlab.cbam.rows.v1", records: "plainlab.cbam.records.v1" });
 

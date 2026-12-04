@@ -94,8 +94,12 @@ function addMonthsToFirst(firstOfMonth, n) {
   return `${String(Math.floor(total / 12)).padStart(4, "0")}-${String((total % 12) + 1).padStart(2, "0")}-01`;
 }
 
+/** The last check date the calculator runs: far enough ahead for any real check, and it keeps a
+ * mistyped year like 9999 from building tens of thousands of monthly checks. */
+export const LAST_CHECK_DATE = "2100-12-01";
+
 /**
- * Every first-of-month check date from `from` to `to` inclusive (both rounded to month starts,
+ * Every first-of-month check date from `from` to `to` inclusive (`to` capped at LAST_CHECK_DATE; both rounded to month starts,
  * `from` never before 1 January 2027).
  * @param {string} to @param {string} [from]
  * @returns {string[]}
@@ -103,7 +107,7 @@ function addMonthsToFirst(firstOfMonth, n) {
 export function checkDates(to, from = START_DATE) {
   if (!isISODate(to) || !isISODate(from)) throw new RangeError("checkDates needs ISO dates");
   let d = monthStart(from < START_DATE ? START_DATE : from);
-  const end = monthStart(to);
+  const end = monthStart(to > LAST_CHECK_DATE ? LAST_CHECK_DATE : to);
   /** @type {string[]} */
   const out = [];
   while (d <= end) {
@@ -144,7 +148,11 @@ export function lookbackWindow(checkDate) {
 export function parsePounds(input) {
   if (typeof input === "number") return Number.isFinite(input) && input >= 0 ? Math.round(input * 100) : null;
   if (typeof input !== "string") return null;
-  const t = input.trim().replace(/^£\s*/, "").replace(/,(?=\d{3}(\D|$))/g, "");
+  const raw = input.trim().replace(/^£\s*/, "");
+  // Commas only as thousands separators in groups of three ("1,234,567"): "1234,567" or "12,34" could be
+  // a decimal comma, so they're rejected rather than guessed.
+  if (raw.includes(",") && !/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(raw)) return null;
+  const t = raw.replace(/,/g, "");
   const m = /^(\d{1,12})(?:\.(\d{1,2}))?$/.exec(t);
   if (!m) return null;
   return Number(m[1]) * 100 + Number((m[2] ?? "0").padEnd(2, "0"));
@@ -300,25 +308,58 @@ export const EU_EEA_CH = Object.freeze({
  * XI is the customs code for Northern Ireland, which is part of the UK.
  * TODO(HMRC): Northern Ireland movements may have their own CBAM rules; none are applied here.
  */
-const UK_CODES = new Set(["GB", "UK", "XI"]);
+const UK_CODES = new Set(["GB", "XI"]);
+
+/**
+ * Every ISO 3166-1 alpha-2 code in data/countries.json (its `source` block cites the list). A test checks
+ * the two stay the same. Only these codes, XI and the aliases below count as a country of origin.
+ */
+export const ISO_ALPHA2 = Object.freeze(new Set((
+  "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ " +
+  "BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM " +
+  "DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS " +
+  "GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN " +
+  "KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ " +
+  "MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM " +
+  "PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV " +
+  "SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI " +
+  "VN VU WF WS YE YT ZA ZM ZW"
+).split(" ")));
+
+/**
+ * Codes people use that aren't the ISO code:
+ *   UK → GB: the common short form for the United Kingdom.
+ *   EL → GR: the EU uses EL for Greece. Eurostat, "Glossary: Country codes"
+ *   (https://ec.europa.eu/eurostat/statistics-explained/index.php/Glossary:Country_codes): "the two-letter
+ *   ISO code is used (ISO 3166 alpha-2) except for Greece for which the abbreviation EL has to be used".
+ * "EU" is not a country, so it isn't accepted: goods need a single country of origin.
+ */
+const CODE_ALIASES = Object.freeze(/** @type {Record<string, string>} */ ({ UK: "GB", EL: "GR" }));
 
 /** @type {Map<string, string>} */
 const ORIGIN_BY_NAME = new Map([
   ...Object.entries(EU_EEA_CH).map(([k, v]) => /** @type {[string, string]} */ ([v.toLowerCase(), k])),
-  ["republic of cyprus", "CY"], ["czech republic", "CZ"], ["united kingdom", "GB"], ["great britain", "GB"],
+  ["republic of cyprus", "CY"], ["united kingdom", "GB"], ["great britain", "GB"],
   ["northern ireland", "XI"], ["england", "GB"], ["scotland", "GB"], ["wales", "GB"],
+  ["holland", "NL"], ["the netherlands", "NL"], ["czech republic", "CZ"], ["slovak republic", "SK"],
+  ["republic of ireland", "IE"],
 ]);
 
 /**
- * Reads an origin entered as a 2-letter code (ISO 3166-1, plus "UK"/"XI") or, for the EU/EEA/Swiss
- * and UK countries, its English name. Returns the upper-case code, or null if it isn't recognised as
- * either. Other countries are accepted as any 2-letter code.
+ * Reads an origin entered as a known 2-letter code (ISO_ALPHA2, XI, or UK and EL from CODE_ALIASES) or,
+ * for the EU/EEA/Swiss and UK countries, an English name. Returns the upper-case code, or null for
+ * anything else: "EU", "Europe", made-up codes like "ZZ". The page reads every other country name with
+ * countries.js and stores the code, so rows reach this function as codes.
  * @param {unknown} input
  */
 export function normaliseOrigin(input) {
   if (typeof input !== "string") return null;
   const t = input.trim();
-  if (/^[A-Za-z]{2}$/.test(t)) return t.toUpperCase();
+  if (/^[A-Za-z]{2}$/.test(t)) {
+    const up = t.toUpperCase();
+    const code = CODE_ALIASES[up] ?? up;
+    return ISO_ALPHA2.has(code) || code === "XI" ? code : null;
+  }
   return ORIGIN_BY_NAME.get(t.toLowerCase().replace(/\s+/g, " ")) ?? null;
 }
 
@@ -364,8 +405,8 @@ export const REASONS = Object.freeze({
   origin_uk: "Goods of UK origin do not count towards the threshold.",
   procedure_relief: "Goods under temporary admission with full relief, or a special procedure, don't count until released into free circulation with customs duty due.",
   procedure_unknown: "Choose the procedure: normal, or temporary admission / special procedure.",
-  origin_missing: "No country of origin entered. The row counts; goods from the EU, EEA or Switzerland would not.",
-  origin_unknown: "Country of origin not recognised. The row counts; use a 2-letter country code.",
+  origin_missing: "Enter the country of origin as a 2-letter code, for example DE. The row doesn't count until it has one.",
+  origin_unknown: "Enter the country of origin as a 2-letter code, for example DE. The row doesn't count until it's recognised.",
   inferred_exception: "HMRC's \"Except 7204\" row does not say which code it sits under; it is treated as part of chapter 72.",
 });
 
@@ -390,6 +431,8 @@ export const REASONS = Object.freeze({
  * @returns {RowResult}
  */
 export function classifyRow(row, index) {
+  // A missing or malformed row is reported as not counting, never thrown.
+  row = row && typeof row === "object" ? row : /** @type {ImportRow} */ ({});
   /** @type {Reason[]} */
   const excludedBy = [];
   /** @type {Reason[]} */
@@ -412,12 +455,13 @@ export function classifyRow(row, index) {
 
   const originRaw = typeof row.origin === "string" ? row.origin.trim() : "";
   const origin = originRaw ? normaliseOrigin(originRaw) : null;
-  if (!originRaw) warnings.push("origin_missing");
-  else if (!origin) warnings.push("origin_unknown");
+  if (!originRaw) excludedBy.push("origin_missing");
+  else if (!origin) excludedBy.push("origin_unknown");
   else if (origin in EU_EEA_CH) excludedBy.push("origin_eu_eea_ch");
   else if (UK_CODES.has(origin)) excludedBy.push("origin_uk");
 
-  const procedure = row.procedure === undefined || row.procedure === "" ? "normal" : row.procedure;
+  // Case and spaces don't matter ("Normal"); missing means normal, as the ImportRow type says.
+  const procedure = typeof row.procedure === "string" ? row.procedure.trim().toLowerCase() || "normal" : row.procedure == null ? "normal" : "";
   if (procedure === "temporary_or_special") excludedBy.push("procedure_relief");
   else if (procedure !== "normal") excludedBy.push("procedure_unknown");
 
