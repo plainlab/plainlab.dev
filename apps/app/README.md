@@ -1,30 +1,154 @@
 # app.plainlab.dev
 
-One Cloudflare Pages project (`plainlab-app`) for PlainLab's signed-in apps. It serves `/rra/` (RRA Register Tracker) and `/short-lets/` (PlainLab Short-lets). Each product has its own D1 database: `RRA_DB` → `rra_app`, `SHORTLETS_DB` → `shortlets_app`.
+One Cloudflare Pages project (`plainlab-app`) for PlainLab's signed-in apps. It serves the PlainLab launcher at `/`, `/rra/` (RRA Register Tracker), `/short-lets/` (PlainLab Short-lets) and `/cbam/` (CBAM Records). One PlainLab account signs in to all of them: `ACCOUNTS_DB` → `plainlab_accounts`. Each product keeps its own data in its own D1 database: `RRA_DB` → `rra_app`, `SHORTLETS_DB` → `shortlets_app`, `CBAM_DB` → `cbam_app`.
 
-## Sign-in page (`/`) and noindex
+## PlainLab account and sign-in (`/`)
 
-`app.plainlab.dev/` is a short branded page headed "Sign in to PlainLab", with one card per app (RRA Register Tracker → `/rra/`, Short-lets → `/short-lets/`, CBAM Records → `/cbam/`) and a link back to https://plainlab.dev/. The cards are built at `npm run app:build` from the `app` entry of each product in the repo's `src/data/products.json` (`{ "name", "path", "oneLine" }`; `scripts/launcher.mjs` fills `<!--@apps-->` in `public/index.html`). To add an app, add an `app` entry to its product; the build fails if its page is missing. The PlainLab favicon and Outfit font are copied from the site's `src/static/` at build time; the styles are `public/assets/launcher.css`.
+One PlainLab account signs in to every app on app.plainlab.dev. `app.plainlab.dev/` is the launcher, headed "Sign in to PlainLab": **Continue with Google**, or **email me a code** (six digits). There are no passwords. Once signed in, the same page lists the apps, built at `npm run app:build` from the `app` entry of each product in the repo's `src/data/products.json` (`{ "name", "path", "oneLine" }`; `scripts/launcher.mjs` fills `<!--@apps-->` in `public/index.html`). Each card shows **Open** once the app is started, or **Start <app>** (which agrees to the terms and starts that app's trial), plus the plan ("Free trial: day 3 of 14.", "Free plan.", "Paid plan: RRA 150."). The page also has **Sign out** and **Sign out everywhere**. To add an app, add an `app` entry to its product; the build fails if its page is missing. The PlainLab favicon and Outfit font are copied from the site's `src/static/` at build time. The styles are `public/assets/launcher.css` and the script is `public/assets/launcher.js` (the CSP allows no inline script).
 
-No page on app.plainlab.dev should be in search results. Every HTML page has `<meta name="robots" content="noindex">`; static files get `X-Robots-Tag: noindex` from `public/_headers`; and, because Pages doesn't apply `_headers` to Functions' responses, every API response gets the header in code (`API_HEADERS` and `noindex()` in `src/shared/http.ts`, applied in each `functions/*/api/[[path]].ts`). `tests/noindex.test.ts` and the app smoke test check both on the sign-in page, one page of each app, the assets and each app's API.
+The apps link to `/?next=/rra/` (or `/short-lets/`, `/cbam/`, or a deeper page). After signing in, the launcher returns there. `next` must be a same-site path; anything else becomes `/`.
 
-**Nothing is deployed.** There is no Cloudflare project, D1 database, Worker, DNS record, Resend domain or Polar product yet. Only `wrangler pages dev` with a local D1 is used, and tests make no network calls.
+### How it fits together
+
+```
+plainlab_accounts (ACCOUNTS_DB)          one row per person: users, identities (google / email), sessions,
+                                          oidc_flows, email_codes, auth_attempts, mail_daily
+rra_app / shortlets_app / cbam_app        each app's own data. users.id = the PlainLab user id, written
+                                          when the person presses Start. Trial, plan and Polar subscription
+                                          stay per app.
+```
+
+- **One session cookie for everything:** `__Host-plainlab_sid` (HttpOnly, Secure, SameSite=Lax, Path=/, no Domain, 14 days). It holds a random 256-bit token; the accounts DB keeps only its SHA-256. Every app reads this one session (`src/accounts/session.ts`), so signing out anywhere signs the browser out of every app. **Sign out everywhere** deletes every session of the account.
+- **CSRF:** each session has its own CSRF token. Every state-changing request, to the launcher or to any app, needs the page's own origin (or `ALLOWED_ORIGINS`) and the token in `X-CSRF-Token`. Bodies must be JSON or CSV.
+- **Linking:** an account is found by `(provider, subject)`: Google's `sub`, or the email address for codes. On first sign-in, a *verified* email that already has an account joins that account. So "Continue with Google" and an email code to the same address open the same account. If the email changes later at Google, the account is kept (it is matched on `sub`). Google sign-ins whose email Google hasn't verified are refused (`email_unverified`).
+- **Providers:** `src/accounts/oidc.ts` is a small OpenID Connect client with a provider interface (`OidcProvider`). Google is the only one turned on. Microsoft would need a per-tenant issuer check and its own claims mapping (noted in the file); nothing else changes.
+
+### Continue with Google (OpenID Connect, authorization code flow)
+
+`GET /auth/google/start?next=` → Google → `GET /auth/google/callback`.
+
+- **state** (CSRF on the redirect), **PKCE** (S256 `code_challenge`; the verifier never leaves the server) and **nonce**. They are stored hashed in `oidc_flows` for 10 minutes, together with a random per-browser value in the short-lived `__Host-plainlab_oidc` cookie. The callback refuses a state that is unknown, expired, already used, or from another browser.
+- The code is exchanged at `https://oauth2.googleapis.com/token` with the client secret. The **ID token** is checked as Google's guide says ([Validating an ID token](https://developers.google.com/identity/openid-connect/openid-connect#validatinganidtoken)):
+  - RS256 signature against Google's JWKS (`https://www.googleapis.com/oauth2/v3/certs`, cached for an hour, refetched once for an unknown `kid`); `alg: none`, HS256 and a missing `kid` are refused;
+  - `iss` is `https://accounts.google.com` or `accounts.google.com`;
+  - `aud` (and `azp`, if present) is our client ID;
+  - `exp` is in the future, and `iat` is neither in the future nor more than 10 minutes old, with 60 seconds of clock leeway;
+  - `nonce` matches the flow;
+  - `email_verified` is true.
+- **Scopes:** `openid email profile` (all non-sensitive). We keep the name, email, `email_verified` and `sub`. We don't store the picture, and we never see the Google password.
+- If Google isn't configured (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` unset), the button is hidden and `/auth/google/start` returns to `/?error=google_off`. Every failure returns to the launcher with a plain-words `?error=` and keeps `next`.
+
+### Email code
+
+`POST /api/auth/email/start {email}` sends "123456 is your PlainLab sign-in code". `POST /api/auth/email/verify {email, code, next}` signs in.
+
+- Six digits with no modulo bias. Only a hash of the code (bound to the email) is stored. A code is valid for 10 minutes, works once, and only the latest code for an address works. After 5 wrong tries the code is burnt, and parallel guesses can't get past that.
+- Limits: 5 code requests per network address per 15 minutes, and 3 per email address per hour. Wrong codes count under the same (email + network address) lockout as before: 5 per pair and 20 per address in 15 minutes, then 429 with `Retry-After: 900`. There is no lock on an email alone, so someone else can't lock you out.
+- **Why a code and not a magic link:**
+  - Work email often passes through link scanners (Microsoft 365 Safe Links and similar) that open every link in a message, which would use up a one-time link before the person clicks it.
+  - Codes work across devices: you can read the email on your phone and sign in on your computer.
+  - The session lands in the browser that asked for it.
+- If the email can't be sent, the user gets a 503 "We couldn't send the email just now…" and is pointed to Google.
+
+### Launcher API
+
+| Method & path | What it does |
+| --- | --- |
+| `GET /auth/google/start?next=`, `GET /auth/google/callback` | Google sign-in (above). |
+| `POST /api/auth/email/start` `{email}` | Sends a code. 400 `invalid`, 429 `rate_limited`, 503 `mail_failed`. |
+| `POST /api/auth/email/verify` `{email, code, next}` | Signs in. Returns `csrf` and the checked `next`. 400 `code_invalid`, 429 `rate_limited`. |
+| `GET /api/me` | `{signed_in, google}` signed out; `{signed_in, csrf, user, methods}` signed in. |
+| `GET /api/apps` | Each app: `started`, `path`, `phase`, `trial_day`/`trial_days`/`trial_ends_on`, `plan`. 401 signed out. |
+| `POST /api/auth/signout` `{everywhere?}` | Ends this session, or every session of the account. |
+
+Each app's API keeps `GET /session` (`signed_in`, `started`, and the app's own data), `POST /signout`, and `POST /start {terms: true, …}`, which creates the app's row for this account and starts its trial. Every other route answers 401 `signed_out` without a session and 409 `not_started` before Start.
+
+### Run it locally (fake Google)
+
+`npm run app:dev` migrates all four local D1s (`plainlab_accounts` included) and serves http://localhost:8789 with `--binding FAKE_GOOGLE=1`. "Continue with Google" then goes to a **fake Google** page (`src/accounts/fake-google.ts`) with a test person (Sam Taylor, sam@example.co.uk), a form for any name and email, and Cancel. It speaks the same protocol: it issues an RS256 ID token from a key made at startup, and the callback checks it like a real one, with the fake's issuer and JWKS. The fake works only when `FAKE_GOOGLE=1` **and** the request host is `localhost`, `127.0.0.1` or `[::1]`; otherwise its routes are 404 and the real Google is used. Never set `FAKE_GOOGLE` in Cloudflare. Email codes are printed to the `wrangler pages dev` console as `[mail:signin_code]` when `RESEND_API_KEY` is unset (localhost only).
+
+Use Chrome or Firefox locally: Safari drops `__Host-` cookies on plain `http://localhost`. To test in Safari, add `--local-protocol https` (see the Short-lets note).
+
+### Google Cloud setup (owner's step; nothing has been created)
+
+Google's current console calls this the "Google Auth Platform". Steps ([get started](https://support.google.com/cloud/answer/15544987)):
+
+1. **Project.** In https://console.cloud.google.com/ create a project (e.g. "PlainLab"), or pick an existing one, then open **Google Auth Platform**.
+2. **Branding** ([help](https://support.google.com/cloud/answer/15549049)): app name "PlainLab", support email, a 120×120 px logo (optional), home page `https://plainlab.dev/`, privacy policy `https://plainlab.dev/privacy/`, terms `https://plainlab.dev/terms/`, and authorised domain `plainlab.dev` (this covers `app.plainlab.dev`).
+3. **Audience:** **External**. While the app is in **Testing**, only up to 100 listed test users can sign in ([help](https://support.google.com/cloud/answer/15549945)). Press **Publish app** to go to **In production** for everyone.
+4. **Data access (scopes):** add `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile`. These are non-sensitive, so **app verification isn't needed** for them ([which apps need verification](https://support.google.com/cloud/answer/13463073)).
+5. **Clients → Create client → Web application** ([help](https://support.google.com/cloud/answer/15549257)):
+   - **Authorised redirect URIs** (exact match, HTTPS except localhost, no wildcards; [details](https://developers.google.com/identity/protocols/oauth2/web-server)):
+     - `https://app.plainlab.dev/auth/google/callback`
+     - `http://localhost:8789/auth/google/callback` (only to try the real Google locally; the fake needs nothing)
+   - **Authorised JavaScript origins:** none needed (the flow is server-side only).
+   - Copy the **client secret** when it is shown: Google shows it only at creation. A client can have two secrets at once, which allows rotation. Google deletes clients unused for 6 months. Redirect URI changes can take from 5 minutes to a few hours to apply.
+6. **Brand verification** ([help](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification)): without it, the consent screen shows the domain instead of "PlainLab" and the logo. Submitting it needs the home page on a verified domain (Search Console), a privacy policy link, and a home page that is more than a login page (plainlab.dev qualifies). Google says it takes about a week. Sign-in works while it's pending.
+
+Then on Cloudflare (owner's step), as encrypted secrets on the Pages project:
+
+```sh
+cd apps/app
+npx wrangler pages secret put GOOGLE_CLIENT_ID --project-name plainlab-app
+npx wrangler pages secret put GOOGLE_CLIENT_SECRET --project-name plainlab-app
+```
+
+### Accounts database on Cloudflare (owner's step; not done)
+
+```sh
+cd apps/app
+npx wrangler d1 create plainlab_accounts            # paste the database_id into the ACCOUNTS_DB block of wrangler.toml
+npx wrangler d1 migrations apply plainlab_accounts --remote
+npx wrangler d1 migrations apply rra_app --remote        # 0005_accounts: drops passwords, app sessions and reset links
+npx wrangler d1 migrations apply shortlets_app --remote  # 0004_accounts
+npx wrangler d1 migrations apply cbam_app --remote       # 0002_accounts
+```
+
+Nothing is live yet, so there are no existing app users to move. If any exist when this ships, they sign in once with Google or a code to the same email; that creates their PlainLab account, but their old app row (with a different id) **won't** be joined automatically. Ask before running the app migrations on a database with real users.
+
+### Billing with one account
+
+Billing stays per app: each app keeps its own trial, plan, Polar subscriptions and webhook secret. Checkout metadata is `{ app, account_id, plainlab_user_id }`. `account_id` is the app's billing account (the agency for RRA, the PlainLab user for Short-lets and CBAM Records). `plainlab_user_id` is the shared account. Webhooks match on `{ app, account_id }`. We don't use Polar's `external_customer_id`, for three reasons:
+
+- The Polar organisation is shared by several PlainLab products.
+- Polar's external ID is unique per organisation and can't be changed once set ([customers](https://polar.sh/docs/features/customer-management), [create customer](https://polar.sh/docs/api-reference/customers/create), [checkout `external_customer_id`](https://polar.sh/docs/api-reference/checkouts/create-session)).
+- What Polar does when a checkout's email matches an existing customer under a different external ID isn't documented ([customers concept](https://polar.sh/docs/concepts/customers), [customer state](https://polar.sh/docs/integrate/customer-state)).
+
+The portal still opens by the stored customer ID ([customer sessions](https://polar.sh/docs/api-reference/customer-portal/sessions/create)).
+
+### Owner go-ahead list (none of this is done)
+
+1. Create the Google Auth Platform project, branding, audience, scopes and Web client as above; publish the app; optionally submit brand verification.
+2. `wrangler d1 create plainlab_accounts`, put the id in `wrangler.toml`, and apply the four migrations.
+3. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as Pages secrets.
+4. Check `MAIL_DAILY_LIMIT` against the Resend plan (see [Email](#email-resend)).
+5. Deploy the Pages project (see [Deploy](#deploy-needs-the-owners-go-not-done)).
+6. Sign in once with a real Google account and once with an email code on `https://app.plainlab.dev/`. Neither has been tried against the real services.
+
+### Noindex
+
+No page on app.plainlab.dev should be in search results. Every HTML page has `<meta name="robots" content="noindex">`; static files get `X-Robots-Tag: noindex` from `public/_headers`; and, because Pages doesn't apply `_headers` to Functions' responses, every API response gets the header in code (`API_HEADERS` and `noindex()` in `src/shared/http.ts`, applied in each `functions/*/api/[[path]].ts`). `tests/noindex.test.ts` and the app smoke test check both on the launcher, one page of each app, the assets and each app's API.
+
+**Nothing is deployed.** There is no Cloudflare project, D1 database, Worker, DNS record, Resend domain, Polar product or Google OAuth client yet. Only `wrangler pages dev` with a local D1 is used, and tests make no network calls.
 
 ## Layout
 
 ```
 apps/app/
-  wrangler.toml              Pages config: build output dist/, D1 binding RRA_DB (placeholder id)
+  wrangler.toml              Pages config: build output dist/, D1 bindings ACCOUNTS_DB, RRA_DB, SHORTLETS_DB, CBAM_DB (placeholder ids)
   package.json               marks this folder as the Pages project root (scripts live in the repo root)
-  public/                    static files: index.html (sign-in page) and assets/launcher.css, _headers (CSP, noindex), rra/*.html (one page per screen), rra/assets/ (app.css, core.js, pages.js, Outfit fonts)
+  public/                    static files: index.html (launcher) and assets/launcher.css + launcher.js, _headers (CSP, noindex), rra/*.html (one page per screen), rra/assets/ (app.css, core.js, pages.js, Outfit fonts)
   dist/                      build output (git-ignored): public/ with the terms publish date stamped in
+  functions/auth/[[path]].ts, functions/api/[[path]].ts   route /auth/* and /api/* to src/accounts/api.ts
   functions/rra/api/[[path]].ts   routes /rra/api/* to src/rra/api.ts
-  src/rra/                   server code: api, auth (sessions), validate, regions, board, fee, csv, importer, reminders
-  src/shared/                code both apps use: crypto, http, dates, lockout, mail (Resend), reset (tokens), polar, billing (plans, paywall, webhooks), reminders, local
+  src/accounts/              the PlainLab account: api, session, oidc (Google), fake-google (local only), email-code, link, apps
+  src/rra/                   server code: api, auth (reads the account session, then the agency), validate, regions, board, fee, csv, importer, reminders
+  src/shared/                code both apps use: crypto, http, dates, lockout, mail (Resend), polar, billing (plans, paywall, webhooks), reminders, local
   workers/reminders/         the scheduled Worker that sends reminder emails (wrangler.toml + index.ts)
   src/data/councils-to-regions.json   GOV.UK council → region list (Vega, from GOV.UK's PDF; source block inside)
-  migrations/rra/            0001 schema, 0002 councils seed (generated from the JSON), 0003, 0004 launch (trial, reminders, resets, mail budget, subscriptions)
-  scripts/                   build.mjs (public → dist), launcher.mjs (sign-in page cards from products.json), councils-sql.mjs (writes 0002), smoke.mjs (API + headless-Chrome checks under wrangler)
+  migrations/rra/            0001 schema, 0002 councils seed (generated from the JSON), 0003, 0004 launch (trial, reminders, resets, mail budget, subscriptions), 0005 accounts (drops passwords, sessions, resets)
+  migrations/accounts/       0001 schema of plainlab_accounts
+  scripts/                   build.mjs (public → dist), launcher.mjs (launcher app cards from products.json), councils-sql.mjs (writes 0002), smoke.mjs (API + headless-Chrome checks under wrangler)
   tests/                     vitest unit + API tests (API tests run on Node's built-in SQLite with the real migrations)
 ```
 
@@ -36,17 +160,16 @@ Plain HTML, CSS and JavaScript with no framework and no bundler (the only build 
 
 | URL | Screen |
 | --- | --- |
-| `/rra/` | Sign in, with a "Forgot your password?" link |
-| `/rra/forgot`, `/rra/reset#token=` | Ask for a reset email; choose a new password from the emailed link |
+| `/rra/` | Signed out: goes to the launcher (`/?next=/rra/`). Signed in but not started: the Start page (agency name, terms). Started: the board |
 | `/rra/unsubscribe?t=` | Turn reminder emails off (linked from every reminder) |
-| `/rra/signup` | Create the agency account |
+| `/rra/signup`, `/rra/forgot`, `/rra/reset` | Old links: `public/_redirects` sends them to `/?next=/rra/` |
 | `/rra/board` | All properties: filters (region, status, due in 30 days, 28-day clock overdue, archived), sort, export CSV, Undo after archive |
 | `/rra/property-new`, `/rra/property?id=` | Add a property (with an existing or new landlord); status stepper, details, key dates with GOV.UK Source links, fee estimate, history, archive/restore |
 | `/rra/landlords`, `/rra/landlord?id=` | Landlords, their properties, add/edit/delete |
 | `/rra/chase` | Chase list with copyable messages (closed windows are flagged urgent) |
 | `/rra/fees` | Fee estimates per property, total and a calculator |
 | `/rra/import` | CSV import: template, check, review problems (download as CSV), import the ready rows |
-| `/rra/account` | Agency name and chaser email; plan (trial, free or paid, checkout, billing portal); reminder emails on/off; password reset |
+| `/rra/account` | Agency name and chaser email; plan (trial, free or paid, checkout, billing portal); reminder emails on/off; the PlainLab account email, Sign out and Sign out everywhere |
 | `/rra/terms` | Terms and privacy: PlainLab only, publish date set at build time, "not legal or tax advice" |
 
 Every screen has loading, empty, error and not-found states, works at 360px wide without sideways scrolling, never relies on colour alone, and shows the note that PlainLab never stores GOV.UK passwords or agent links. The app never says "compliant" or "non-compliant".
@@ -58,18 +181,18 @@ From the repo root:
 ```sh
 npm install
 npm run app:build      # public/ → dist/ with the terms publish date (PUBLISHED_ON=YYYY-MM-DD pins it)
-npm run app:dev        # builds, applies migrations to a local D1 in apps/app/.wrangler, serves http://localhost:8789
+npm run app:dev        # builds, applies all four migrations to local D1s in apps/app/.wrangler, serves http://localhost:8789 with the fake Google
 npm test               # all unit tests (site + app)
 npm run app:smoke      # starts wrangler pages dev on a free port with a throwaway D1, runs API + browser checks, stops it
-npm run check          # everything: build, typecheck, tests, links, site smoke, app smoke
+npm run check          # everything: build, typecheck, tests, links, site smoke, app, short-lets and CBAM smokes
 npm run app:councils   # regenerate migrations/rra/0002_councils.sql after the councils JSON changes
 ```
 
-No secrets or `.dev.vars` are needed. Open http://localhost:8789/rra/ after `npm run app:dev`. Without `RESEND_API_KEY`, emails (password resets) are printed to the `wrangler pages dev` console on localhost, so you can follow a reset link; without Polar settings, plans show as "not available to buy yet".
+No secrets or `.dev.vars` are needed. Open http://localhost:8789/ after `npm run app:dev` and sign in with the fake Google or an email code. Without `RESEND_API_KEY`, emails (sign-in codes) are printed to the `wrangler pages dev` console on localhost (`[mail:signin_code]`); without Polar settings, plans show as "not available to buy yet".
 
 ### App smoke test
 
-`apps/app/scripts/smoke.mjs` applies the migrations to a throwaway local D1, starts `wrangler pages dev`, checks the sign-in page at `/` and noindex (meta tag and `X-Robots-Tag`) on it, one page of each app, the assets and each app's API, runs the API checks, then drives headless Chrome (DevTools protocol, 360px wide) through the main flow: sign up, add a landlord, add a property, set it to "Property registered", check the chase list and the fee, import a CSV (with problem rows and the problems CSV), export a CSV, archive then Undo, archive again and restore from the Archived filter, reset the password through the emailed link (read from the local console mailer), and the unsubscribe page. Then it restarts the server on the same local D1 with "today" 14 days later (day 15) and checks the free-plan note, a 5th property, the paywall on the 6th, and that existing properties stay editable and exportable. It also opens every other page, and checks the import table is reachable with Tab and shows a focus outline (QA N1). Each page is checked for CSP violations, console errors, sideways scroll (content measured against 360px, so a mobile viewport stretching to fit can't hide it), exactly one `h1`, the logo inside a landmark, and footer, Source and chase-list links at least 24px tall. It also checks that the board's "Window closing or closed" chip shows the same properties as chase group 1. Everything it started is stopped on exit.
+`apps/app/scripts/smoke.mjs` applies the migrations (accounts included) to throwaway local D1s, starts `wrangler pages dev --binding FAKE_GOOGLE=1`, checks the launcher at `/` and noindex (meta tag and `X-Robots-Tag`) on it, one page of each app, the assets and each app's API, runs the API checks, then drives headless Chrome (DevTools protocol, 360px wide) through the main flow: sign in on the launcher (email code from the local console mailer, a wrong code first; then the fake Google), Start, add a landlord, add a property, set it to "Property registered", check the chase list and the fee, import a CSV (with problem rows and the problems CSV), export a CSV, archive then Undo, archive again and restore from the Archived filter, sign out and back in to the same agency, the signed-out redirect to the launcher with `next` kept, and the unsubscribe page. Then it restarts the server on the same local D1 with "today" 14 days later (day 15) and checks the free-plan note, a 5th property, the paywall on the 6th, and that existing properties stay editable and exportable. It also opens every other page, and checks the import table is reachable with Tab and shows a focus outline (QA N1). Each page is checked for CSP violations, console errors, sideways scroll (content measured against 360px, so a mobile viewport stretching to fit can't hide it), exactly one `h1`, the logo inside a landmark, and footer, Source and chase-list links at least 24px tall. It also checks that the board's "Window closing or closed" chip shows the same properties as chase group 1. Everything it started is stopped on exit.
 
 **Test clock.** GOV.UK's register opens on 15 December 2026, and the app refuses registered dates before that. To test registrations before then, the smoke passes `--binding RRA_TEST_TODAY=2027-03-18` to `wrangler pages dev`, which pins the app's "today" to 18 March 2027. On that date West Midlands' window has closed and East of England's is open. The API honours `RRA_TEST_TODAY` only when the request host is `localhost`, `127.0.0.1` or `[::1]`, and ignores it on any other host. Never set it in Cloudflare.
 
@@ -86,13 +209,10 @@ All bodies are JSON (`application/json`), except CSV import (`text/csv`). Errors
 
 | Method & path | What it does |
 | --- | --- |
-| `POST /signup` `{agency_name, email, password, terms: true}` | Creates the agency and its one shared login. Signs in. |
-| `POST /signin` `{email, password}` | Signs in. Returns `csrf`. |
-| `POST /signout` | Ends the session. |
-| `GET /session` | `{signed_in, csrf, user, agency, chase_count, billing}` |
+| `POST /start` `{agency_name?, terms: true}` | Needs a signed-in PlainLab account. Creates the agency for it (name defaults to the account name or email) and starts the trial. Repeating it is harmless. |
+| `POST /signout` | Ends the PlainLab session (every app). |
+| `GET /session` | `{signed_in}`; `{signed_in, started: false, csrf, user}` before Start; `{signed_in, started: true, csrf, user, agency, chase_count, billing}` after. |
 | `GET/PATCH /account` | Agency name and chaser email; `reminders` (true/false). |
-| `POST /password/forgot` `{email}` | Always the same 200 answer. If the email has an account, sends a reset link (after the response). |
-| `POST /password/reset` `{token, password}` | Sets the password, signs out every session, signs this browser in. 400 `invalid_token` if expired or used. |
 | `GET /billing` | Plan, trial and free-plan state, active properties used, plans, `portal` (true once Polar knows the customer). |
 | `POST /billing/checkout` `{plan}` | A Polar checkout URL. 503 `billing_not_configured`, 409 `already_subscribed`, 502 if Polar fails. |
 | `POST /billing/portal` | A Polar customer-portal URL. 404 `no_subscription`. |
@@ -112,10 +232,8 @@ All bodies are JSON (`application/json`), except CSV import (`text/csv`). Errors
 
 ### Security
 
-- Passwords: PBKDF2-SHA256 through WebCrypto with 100,000 iterations (the Workers maximum) and a 16-byte salt, compared in constant time. Unknown emails still run one PBKDF2 hash, so response times don't reveal which emails exist.
-- Session: a random 256-bit token in a `__Host-rra_sid` cookie (HttpOnly, Secure, SameSite=Lax, 14 days). The database keeps only its SHA-256.
-- CSRF: each state-changing request must come from the app's own origin, or from `ALLOWED_ORIGINS`. Signed-in requests must also send the session's token in `X-CSRF-Token`. Request bodies must be JSON or CSV, so a plain HTML form on another site can't post.
-- Rate limits: 5 failed sign-ins per (email, IP) pair and 20 per IP in 15 minutes, with no lock on an email alone, so someone guessing from one address can't lock the real user out from another. 5 sign-ups per IP in 15 minutes; 5 reset requests per IP per 15 minutes and 3 per email per hour. Each attempt takes its slot with one conditional INSERT before the password is checked, so concurrent bursts can't get past the limit; a successful sign-in gives its slots back. The database stores only hashed keys.
+- Sign-in, the session cookie, CSRF tokens and sign-in rate limits belong to the PlainLab account (see [PlainLab account and sign-in](#plainlab-account-and-sign-in-)). There are no passwords.
+- CSRF: each state-changing request must come from the app's own origin, or from `ALLOWED_ORIGINS`, and send the session's token in `X-CSRF-Token`. Request bodies must be JSON or CSV, so a plain HTML form on another site can't post.
 - GOV.UK links are refused in notes, addresses, landlord names and the agency name.
 - Agency scoping: every query filters on the session's `agency_id`. Another agency's row gets a 404, the same answer as a missing row (covered by tests).
 - The app never stores GOV.UK passwords or agent links, and says so in the UI copy (`PRIVACY_NOTE`).
@@ -130,14 +248,14 @@ Enforced on the server (`src/shared/billing.ts`, used by `src/rra/api.ts`); the 
 - **Paid:** RRA 150 (£29/month, 150 active properties) or RRA 600 (£49/month, 600). Statuses `active`, `trialing` and `past_due` keep the plan's limit.
 - Limits are re-checked inside the INSERT/UPDATE, so 10 parallel adds at 0 of 5 give exactly 5 successes (tested).
 
-**See it locally.** `npm run app:smoke` shows both days. By hand: run `npm run app:build`, then `cd apps/app && npx wrangler pages dev dist --port 8789 --binding RRA_TEST_TODAY=2027-03-18` (after `npm run app:migrate:local`), sign up and add a few properties (day 1, trial note). Stop it, start it again with `RRA_TEST_TODAY=2027-04-01` (day 15): the note changes to the free plan, and adding a 6th active property shows the paywall. `RRA_TEST_TODAY` only works on localhost.
+**See it locally.** `npm run app:smoke` shows both days. By hand: run `npm run app:build`, then `cd apps/app && npx wrangler pages dev dist --port 8789 --binding FAKE_GOOGLE=1 --binding RRA_TEST_TODAY=2027-03-18` (after `npm run app:dev` has migrated the local D1s once), sign in at http://localhost:8789/?next=/rra/, press Start and add a few properties (day 1, trial note). Stop it, start it again with `RRA_TEST_TODAY=2027-04-01` (day 15): the note changes to the free plan, and adding a 6th active property shows the paywall. `RRA_TEST_TODAY` only works on localhost.
 
 ## Billing (Polar, sandbox by default)
 
 `src/shared/polar.ts` and `src/shared/billing.ts`, modelled on `~/Projects/glowingfables` and `~/Projects/mergram`. Nothing about the Polar account is in the repo: the token, webhook secret and product IDs are env vars, and **no Polar account or product has been created**.
 
 - **Server:** the sandbox API (`https://sandbox-api.polar.sh`) unless `POLAR_SERVER=production`.
-- **Checkout:** `POST /v1/checkouts/` with the plan's product, the sign-in email, a success URL (`/rra/account?checkout=done`) and metadata `{ app: "rra", account_id }`. The account goes in metadata, not Polar's external customer ID, because one Polar organisation serves several PlainLab apps.
+- **Checkout:** `POST /v1/checkouts/` with the plan's product, the sign-in email, a success URL (`/rra/account?checkout=done`) and metadata `{ app: "rra", account_id, plainlab_user_id }` (`account_id` is the agency). The account goes in metadata, not Polar's external customer ID, because one Polar organisation serves several PlainLab apps (see [Billing with one account](#billing-with-one-account)).
 - **Portal:** `POST /v1/customer-sessions/` with the stored customer ID gives `customer_portal_url` (change or cancel the plan, card, invoices).
 - **Webhook:** `POST /rra/api/billing/webhook`. It checks the Standard Webhooks signature (HMAC-SHA256 of `id.timestamp.body`, 5-minute tolerance) against `POLAR_WEBHOOK_SECRET_RRA` before reading anything, then handles `subscription.*` events. Duplicate deliveries are acknowledged and skipped; older events never overwrite newer ones (`modified_at`); events for another app or an unknown account are acknowledged and ignored.
 - **Access check:** `entitlement()` gives `{phase: trial | free | paid, limit, plan}` from the trial start date and stored subscriptions.
@@ -157,8 +275,8 @@ In Polar, add a webhook endpoint at `https://app.plainlab.dev/rra/api/billing/we
 
 - **The key** is the `RESEND_API_KEY` secret (`wrangler pages secret put` / `wrangler secret put`). It is never in the repo or logs.
 - **Fail-safe:** sending never throws and never blocks or changes the response. Failures are logged without the recipient or link.
-- **Cap handling:** Resend's free plan allows 100 emails a day and 3,000 a month ([pricing](https://resend.com/pricing)). Each app keeps its own daily count in D1 (`mail_daily`), `MAIL_DAILY_LIMIT` (default 50, so two apps fit in 100). Reminders stop 10 short of it, keeping room for password resets. A Resend 429 `daily_quota_exceeded` or `monthly_quota_exceeded` marks the day as capped, so no more calls are made that UTC day; `rate_limit_exceeded` is retried by the next run. Each send has an `Idempotency-Key`.
-- **Password reset:** a random 256-bit token in the link's URL fragment; D1 keeps only its SHA-256. It works once, for one hour, and a new request cancels older ones. `/password/forgot` gives the same answer whether or not the email exists, and sends after responding, so timing doesn't tell either.
+- **Cap handling:** Resend's free plan allows 100 emails a day and 3,000 a month ([pricing](https://resend.com/pricing)). Each database keeps its own daily count (`mail_daily`): the accounts DB for sign-in codes and each app's DB for its reminders, each capped at `MAIL_DAILY_LIMIT` (default 50). **Four counts at 50 can add up to 200 a day, more than the free plan's 100**, so on the free plan set `MAIL_DAILY_LIMIT=25` on the Pages project and the Worker (4 × 25 = 100), or move to Pro. Reminders stop 10 short of the limit, so there is always room for sign-in codes. A Resend 429 `daily_quota_exceeded` or `monthly_quota_exceeded` marks the day as capped, so no more calls are made that UTC day; `rate_limit_exceeded` is retried by the next run. Each send has an `Idempotency-Key`.
+- **Sign-in codes:** sent by the launcher (see [Email code](#email-code)), counted in the accounts DB. A failed send is a 503 with a pointer to Google, and the code is never logged in production.
 
 ### DNS for `mail.plainlab.dev` (owner's step; nothing has been changed)
 
@@ -197,11 +315,14 @@ Set on the Pages project (and the Worker where marked). Secrets via `wrangler �
 
 | Name | Secret | Where | What |
 | --- | --- | --- | --- |
+| `GOOGLE_CLIENT_ID` | yes | Pages | Google OAuth Web client ID. Unset: the Google button is hidden. |
+| `GOOGLE_CLIENT_SECRET` | yes | Pages | Its client secret. |
+| `FAKE_GOOGLE` | no | local only | `1` turns on the fake Google on localhost (dev and smoke scripts). Never set in Cloudflare. |
 | `APP_URL` | no | Pages, Worker | `https://app.plainlab.dev`, used in emailed links and Polar return URLs. |
 | `ALLOWED_ORIGINS` | no | Pages | Extra origins allowed to make state-changing calls. |
 | `RESEND_API_KEY` | yes | Pages, Worker | Resend sending key. Unset: no email is sent (logged). |
 | `MAIL_FROM` | no | Pages, Worker | Default `PlainLab <no-reply@mail.plainlab.dev>`. |
-| `MAIL_DAILY_LIMIT` | no | Pages, Worker | This app's sends per UTC day (default 50). |
+| `MAIL_DAILY_LIMIT` | no | Pages, Worker | Sends per UTC day for each of the four databases (default 50; use 25 on Resend's free plan). |
 | `POLAR_ACCESS_TOKEN` | yes | Pages | Polar organisation access token. Unset: plans show as unavailable. |
 | `POLAR_SERVER` | no | Pages | `production` for live; anything else is the sandbox. |
 | `POLAR_WEBHOOK_SECRET_RRA` | yes | Pages | Secret of the RRA webhook endpoint. |
@@ -221,10 +342,10 @@ Each rule is quoted in the code where it is implemented:
 
 ## Deploy (needs the owner's go; not done)
 
-1. `npx wrangler d1 create rra_app`, then paste the id into `apps/app/wrangler.toml`.
-2. `cd apps/app && npx wrangler d1 migrations apply rra_app --remote`
+1. `npx wrangler d1 create plainlab_accounts` and `npx wrangler d1 create rra_app`, then paste the ids into `apps/app/wrangler.toml`.
+2. `cd apps/app && npx wrangler d1 migrations apply plainlab_accounts --remote && npx wrangler d1 migrations apply rra_app --remote`
 3. `npm run app:build`, then create the Pages project `plainlab-app` and deploy `apps/app/dist` with the functions. Add the DNS record for `app.plainlab.dev`.
-4. Set the environment variables above, the Resend DNS records, the Polar products and webhook, and deploy the reminder Worker.
+4. Set the environment variables above (including the Google secrets; see [Google Cloud setup](#google-cloud-setup-owners-step-nothing-has-been-created)), the Resend DNS records, the Polar products and webhook, and deploy the reminder Worker.
 
 ## Short-lets (`/short-lets/`)
 
@@ -232,9 +353,9 @@ PlainLab Short-lets keeps the licence and certificate dates for holiday lets in 
 
 ```
 functions/short-lets/api/[[path]].ts   routes /short-lets/api/* to src/short-lets/api.ts
-src/short-lets/        api, auth (reuses src/rra crypto, http, rate limits), status, council, guidance, exports, validate
+src/short-lets/        api, auth (reads the account session, then the host's row), status, council, guidance, exports, validate
 src/data/short-lets/   scot-councils.json (32 councils; Vega, read 4 Dec 2026), register-updates.json (England register log)
-migrations/short-lets/ 0001 schema, 0002 seed (generated from the JSON by scripts/short-lets-seed-sql.mjs), 0003 launch (trial, plans, resets, reminders)
+migrations/short-lets/ 0001 schema, 0002 seed (generated from the JSON by scripts/short-lets-seed-sql.mjs), 0003 launch (trial, plans, resets, reminders), 0004 accounts (drops passwords, sessions, resets)
 src/short-lets/reminders.ts   licence and certificate reminder digests, run by workers/reminders
 public/short-lets/     index.html, app.css, app.js (plain JS, no build), self-hosted Outfit font
 scripts/short-lets-smoke.mjs   end-to-end check under wrangler pages dev
@@ -248,19 +369,20 @@ From the repo root:
 ```sh
 npm run app:shortlets:dev      # migrates both local D1s, serves http://localhost:8789/short-lets/
 npm test                       # includes the short-lets tests
-npm run app:shortlets:smoke    # throwaway D1 + wrangler pages dev on a free port: sign up, Scottish property, licence,
-                               # certificate, dashboard, .ics, CSV, scoping, delete, sign out, password reset by email,
+npm run app:shortlets:smoke    # throwaway D1s + wrangler pages dev on a free port: sign in, Start, Scottish property, licence,
+                               # certificate, dashboard, .ics, CSV, scoping, delete, sign out (also from the launcher),
                                # day 1 (trial) and day 15 (free plan, paywall, edit/export over the line). Then headless
                                # Chrome: skip link is the first Tab stop; a 500 or network failure on the session check
                                # shows "We couldn't reach PlainLab" with Try again; terms and privacy; the plan note,
-                               # paywall and Account on day 15. SHORTLETS_SMOKE_BROWSER=0 skips Chrome;
+                               # paywall and Account on day 15; signed out → the launcher with `next`; an email code on the
+                               # launcher → #/start → Start; Sign out and Sign out everywhere from Account. SHORTLETS_SMOKE_BROWSER=0 skips Chrome;
                                # CHROME_PATH picks it. Stops everything it started.
 npm run app:shortlets:seed     # regenerate migrations/short-lets/0002_seed.sql after the JSON changes
 npm run check                  # runs everything, including the short-lets smoke
 ```
 
 Safari and other WebKit browsers won't keep a session over `http://localhost`: the session cookie is
-`__Host-sl_sid`, which must be `Secure`, so WebKit drops it on plain http (Chromium and Firefox allow it on
+`__Host-plainlab_sid`, which must be `Secure`, so WebKit drops it on plain http (Chromium and Firefox allow it on
 localhost). Production is HTTPS, so this only affects local testing. To test in Safari, serve over https after
 migrating with `npm run app:shortlets:dev` once:
 
@@ -286,7 +408,7 @@ cd apps/app && npm run app:build && npx wrangler pages dev dist --port 8789 --lo
   The three gov.scot part 2 links were re-read in a browser on 4 Dec 2026. Each section exists under "(d) Mandatory conditions", and each link scrolled to its heading. The headings have no ids, so the links use text fragments. Browsers without text-fragment support open the top of the page, so the link text names the section. gov.scot answers automated fetches with HTTP 202, so `npm run links` can't check these.
 - Exports: `/short-lets/api/export.ics` (all-day events, reminders 90, 30 and 7 days before) and `/short-lets/api/export.csv`.
 - "Tell me when it changes" (England register) only stores a flag. No email is sent for it.
-- Password reset by email (`#/forgot`): same answer whether or not the email has an account; the emailed link `#/reset/<token>` works once, for one hour (only the token's SHA-256 is stored), and the page drops the token from the address bar. Setting a new password signs out every other session. Sign-up with an existing email gets a generic refusal, so it doesn't say the account exists.
+- Sign-in is the PlainLab account. Signed out, every screen goes to `/?next=/short-lets/#/…`; signed in but not started, to `#/start` (agree to the terms, Start). The old `#/signin`, `#/signup`, `#/forgot` and `#/reset/…` links go to the launcher, or to the dashboard when signed in.
 - Terms and privacy (`#/terms`, `#/privacy`) name PlainLab only (no company or address), carry "Published <build date>" (stamped by `scripts/build.mjs`), keep "It is not legal or tax advice", and name Cloudflare, Resend and Polar as processors.
 
 ### Plans, paywall and reminder emails
@@ -297,7 +419,7 @@ Enforced on the server (`src/shared/billing.ts`, used by `src/short-lets/api.ts`
 - **From day 15, free plan: 1 property**, with reminder emails for it. Before the line: "You're on the free plan: 0 of 1 property used. To go past 1, choose a plan." At the line: "…1 of 1 property used. Adding more needs a plan."
 - **Over the line** (more than the plan allows, e.g. added during the trial): every property stays readable, editable and exportable (dashboard, property pages, licence and certificate edits, .ics and CSV). Only **adding a property** gets **402 `plan_required`**; the add form then shows a "Choose a plan to add more" panel with checkout buttons and keeps what was typed. **Reminder emails** cover the first properties added (lowest ids) up to the plan's limit; the dashboard marks the others "No reminder emails for this property on your plan". A host with a live subscription whose product ID isn't set in that environment keeps the largest allowance, so a config gap never stops a paying host's reminders.
 - The count is re-checked inside the INSERT, so parallel adds can't pass the limit (tested).
-- **Account** (`#/account`): current plan (trial days left, free, or the plan with its renewal date and a failed-payment warning), plan buttons, "Manage plan, card and invoices" (Polar portal), reminder emails on/off, and password reset.
+- **Account** (`#/account`): current plan (trial days left, free, or the plan with its renewal date and a failed-payment warning), plan buttons, "Manage plan, card and invoices" (Polar portal), reminder emails on/off, the PlainLab account email, Sign out and Sign out everywhere.
 
 | Plan id | Name | Price | Limit | Env var for its product ID |
 | --- | --- | --- | --- | --- |
@@ -307,17 +429,16 @@ Enforced on the server (`src/shared/billing.ts`, used by `src/short-lets/api.ts`
 
 Create these as recurring GBP products in the same Polar organisation as RRA (sandbox first). Checkout metadata is `{ app: "short-lets", account_id }`, the success URL is `/short-lets/#/account?checkout=done`, and the portal returns to `/short-lets/#/account`. Add a webhook endpoint at `https://app.plainlab.dev/short-lets/api/billing/webhook` for the `subscription.*` events and put its secret in `POLAR_WEBHOOK_SECRET_SHORTLETS`. Without Polar settings the plans show as "not available to buy yet" and checkout answers 503 `billing_not_configured`.
 
-**Reminder emails** (from `workers/reminders`, daily at 07:00 UTC, bound to `SHORTLETS_DB`): one digest per host with reminders on, to their account email, listing each licence expiry date and certificate date (the dates they typed) that is 90, 30 or 7 days away, e.g. "Loch View: Gas safety certificate due 30 Jun 2027 (7 days left)." A licence with a renewal submitted (or an exemption) gets no expiry reminder. Each (item, property, date, stage) is logged in `reminder_log`, so a repeat run sends nothing new. Every email has an unsubscribe link (`#/unsubscribe/<token>`) and one-click `List-Unsubscribe` headers (`POST /short-lets/api/unsubscribe?t=`); Account has the on/off box. Sends share the Resend cap handling above (`MAIL_DAILY_LIMIT` per app, 10 kept back for resets).
+**Reminder emails** (from `workers/reminders`, daily at 07:00 UTC, bound to `SHORTLETS_DB`): one digest per host with reminders on, to their account email, listing each licence expiry date and certificate date (the dates they typed) that is 90, 30 or 7 days away, e.g. "Loch View: Gas safety certificate due 30 Jun 2027 (7 days left)." A licence with a renewal submitted (or an exemption) gets no expiry reminder. Each (item, property, date, stage) is logged in `reminder_log`, so a repeat run sends nothing new. Every email has an unsubscribe link (`#/unsubscribe/<token>`) and one-click `List-Unsubscribe` headers (`POST /short-lets/api/unsubscribe?t=`); Account has the on/off box. Sends share the Resend cap handling above (`MAIL_DAILY_LIMIT` per database, 10 kept back for sign-in codes).
 
-**See it locally.** `npm run app:shortlets:smoke` shows both days. By hand, after `npm run app:shortlets:dev` has migrated the local D1s once: `npm run app:build && cd apps/app && npx wrangler pages dev dist --port 8789 --binding SHORTLETS_TEST_TODAY=2027-01-04`, sign up and add two properties (day 1: trial note, no limit). Stop it and start it again with `SHORTLETS_TEST_TODAY=2027-01-18` (day 15): the note changes to the free plan, the second property is marked as not covered by reminders, it stays editable and exportable, and adding a third shows the paywall. A new account that signed up on day 1 with no properties can add 1 on day 15, and the 2nd shows the paywall. `SHORTLETS_TEST_TODAY` only works on localhost (it can also go in `apps/app/.dev.vars`, which git ignores). Without `RESEND_API_KEY`, password-reset emails are printed to the `wrangler pages dev` console on localhost. Reminder emails come only from the reminder Worker, which doesn't print them: without the key it logs "mail not configured" and counts each digest as failed (the reminder logic is covered by `tests/short-lets-launch.test.ts` with a fake mailer).
+**See it locally.** `npm run app:shortlets:smoke` shows both days. By hand, after `npm run app:shortlets:dev` has migrated the local D1s once: `npm run app:build && cd apps/app && npx wrangler pages dev dist --port 8789 --binding SHORTLETS_TEST_TODAY=2027-01-04`, sign in at http://localhost:8789/?next=/short-lets/ with the fake Google (add `--binding FAKE_GOOGLE=1`) or an email code, Start, and add two properties (day 1: trial note, no limit). Stop it and start it again with `SHORTLETS_TEST_TODAY=2027-01-18` (day 15): the note changes to the free plan, the second property is marked as not covered by reminders, it stays editable and exportable, and adding a third shows the paywall. A new account that started on day 1 with no properties can add 1 on day 15, and the 2nd shows the paywall. `SHORTLETS_TEST_TODAY` only works on localhost (it can also go in `apps/app/.dev.vars`, which git ignores). Without `RESEND_API_KEY`, sign-in codes are printed to the `wrangler pages dev` console on localhost. Reminder emails come only from the reminder Worker, which doesn't print them: without the key it logs "mail not configured" and counts each digest as failed (the reminder logic is covered by `tests/short-lets-launch.test.ts` with a fake mailer).
 
 ### API (`/short-lets/api`)
 
 | Method & path | What it does |
 | --- | --- |
-| `POST /signup`, `POST /signin` `{email, password}` | Creates an account or signs in. Returns `csrf`. Password at least 8 characters. |
-| `POST /signout`, `GET /session` | Session (`today` included). |
-| `POST /password/forgot` `{email}`, `POST /password/reset` `{token, password}` | Reset by email. Forgot always answers the same; reset signs in and signs out other sessions, or 400 `invalid_token`. |
+| `POST /start` `{terms: true}` | Needs a signed-in PlainLab account; creates the host's row and starts the trial. |
+| `POST /signout`, `GET /session` | Ends the PlainLab session; session (`started`, `today` included). |
 | `GET /account`, `PATCH /account` `{reminders}` | Email and the reminder-emails switch. |
 | `GET /billing`, `POST /billing/checkout` `{plan}`, `POST /billing/portal` | Entitlement, usage, plans and the note; Polar checkout URL (503 `billing_not_configured` without Polar); portal URL. |
 | `POST /billing/webhook` | Polar, Standard Webhooks signature checked with `POLAR_WEBHOOK_SECRET_SHORTLETS` before anything is read. |
@@ -330,12 +451,12 @@ Create these as recurring GBP products in the same Polar organisation as RRA (sa
 | `GET /register`, `PUT /register/alerts` `{on}` | England register log and the alert flag. |
 | `GET /export.ics`, `GET /export.csv` | Downloads. |
 
-Security matches the RRA app: PBKDF2 passwords, a hashed session token in a `__Host-sl_sid` cookie, origin check and `X-CSRF-Token`, hashed rate-limit keys, and the same limits and atomic reservation (`src/shared/lockout.ts`: 5 failures per (email, IP) pair and 20 per IP in 15 minutes, no email-only lock; each attempt takes its slots before the password check and a success gives them back), so 30 concurrent wrong passwords from one IP get 5 × 401 and 25 × 429, and the right password from another IP still signs in (tested in vitest; the smoke checks the burst). Every query filters on the signed-in user's id, so another account's row gets a 404 (tested).
+Security matches the RRA app: the PlainLab account session (`__Host-plainlab_sid`), origin check and `X-CSRF-Token`. Every query filters on the signed-in user's id, so another account's row gets a 404 (tested).
 
 ### Deploy (needs the owner's go; not done)
 
 1. `npx wrangler d1 create shortlets_app`, then paste the id into the `SHORTLETS_DB` block of `apps/app/wrangler.toml`.
-2. `cd apps/app && npx wrangler d1 migrations apply shortlets_app --remote` (0001–0003).
+2. `cd apps/app && npx wrangler d1 migrations apply shortlets_app --remote` (0001–0004; `plainlab_accounts` must exist first, see the account section).
 3. Deploy the `plainlab-app` Pages project as for RRA, with `POLAR_WEBHOOK_SECRET_SHORTLETS` and the `POLAR_PRODUCT_SL_*` variables.
 4. Put the same `database_id` in the `SHORTLETS_DB` block of `workers/reminders/wrangler.toml` and redeploy the reminder Worker.
 
@@ -345,8 +466,8 @@ PlainLab CBAM Records is the vault behind the free [CBAM calculator](https://pla
 
 ```
 functions/cbam/api/[[path]].ts   routes /cbam/api/* to src/cbam/api.ts
-src/cbam/              api, auth (shared lockout, crypto, reset), engine (rows + result via the calculator's modules), plan (45-day trial, paywall), reminders
-migrations/cbam/       0001 schema (users, sessions, rows, check_records with a no-UPDATE trigger, resets, subscriptions, reminder log)
+src/cbam/              api, auth (reads the account session), engine (rows + result via the calculator's modules), plan (45-day trial, paywall), reminders
+migrations/cbam/       0001 schema (users, rows, check_records with a no-UPDATE trigger, subscriptions, reminder log), 0002 accounts (drops passwords, sessions, resets)
 public/cbam/           index.html, app.css, app.js (plain JS, no build), self-hosted Outfit font
 scripts/cbam-smoke.mjs end-to-end check under wrangler pages dev
 tests/cbam-*.test.ts   API tests and server/calculator parity
@@ -373,24 +494,26 @@ From the repo root:
 ```sh
 npm run app:cbam:dev       # migrates all three local D1s, serves http://localhost:8789/cbam/
 npm test                   # includes tests/cbam-*.test.ts
-npm run app:cbam:smoke     # throwaway D1 + wrangler pages dev on a free port: built page and CSP, sign up, CSV preview
+npm run app:cbam:smoke     # throwaway D1s + wrangler pages dev on a free port: built page and CSP, signed out → launcher,
+                           # fake Google sign-in, Start (terms), CSV preview
                            # and upload, vault result = calculator result, record a check, add/edit/delete a row,
                            # CSRF and origin, then day 46: reads and exports work, a new check and other writes get 402
-                           # with the £19/month plan, then a password reset by email. Stops everything it started.
+                           # with the £19/month plan, then an email code to the same address opens the same account, and
+                           # Sign out everywhere ends it. Stops everything it started.
 npm run check              # runs everything, including the CBAM smoke
 ```
 
 **Day 1 and after the line, by hand.** After `npm run app:cbam:dev` has migrated the local D1s once (stop it with Ctrl+C):
 
 ```sh
-npm run app:build && cd apps/app && npx wrangler pages dev dist --port 8789 --binding CBAM_TEST_TODAY=2027-01-04
+npm run app:build && cd apps/app && npx wrangler pages dev dist --port 8789 --binding FAKE_GOOGLE=1 --binding CBAM_TEST_TODAY=2027-01-04
 ```
 
-Open http://localhost:8789/cbam/#/signup, sign up, choose "Try it with fake sample data" (or upload a CSV from the calculator) and record a check: the note says 45 days left. Stop it and start it again with `CBAM_TEST_TODAY=2027-02-18` (day 46): the note says the free days ended, the log, saved checks and exports still work, and "Record this check", "Add an import" or an upload show the paywall. `CBAM_TEST_TODAY` only works on localhost and only changes "today"; saved-check times are the real clock. Chromium or Firefox; Safari drops the `__Host-cbam_sid` cookie on plain http (see the Short-lets note above). Without `RESEND_API_KEY`, password-reset emails are printed to the `wrangler pages dev` console; reminder emails come only from the reminder Worker, which logs "mail not configured" and counts each digest as failed (the reminder logic is covered by `tests/cbam-api.test.ts` with a fake mailer); without Polar settings the plan shows as not available to buy yet.
+Open http://localhost:8789/?next=/cbam/, continue with the fake Google (or an email code), press Start, choose "Try it with fake sample data" (or upload a CSV from the calculator) and record a check: the note says 45 days left. Stop it and start it again with `CBAM_TEST_TODAY=2027-02-18` (day 46): the note says the free days ended, the log, saved checks and exports still work, and "Record this check", "Add an import" or an upload show the paywall. `CBAM_TEST_TODAY` only works on localhost and only changes "today"; saved-check times are the real clock. Chromium or Firefox; Safari drops the `__Host-plainlab_sid` cookie on plain http (see the Short-lets note above). Without `RESEND_API_KEY`, sign-in codes are printed to the `wrangler pages dev` console; reminder emails come only from the reminder Worker, which logs "mail not configured" and counts each digest as failed (the reminder logic is covered by `tests/cbam-api.test.ts` with a fake mailer); without Polar settings the plan shows as not available to buy yet.
 
 ### Deploy (needs the owner's go; not done)
 
 1. `npx wrangler d1 create cbam_app`, then paste the id into the `CBAM_DB` block of `apps/app/wrangler.toml` **and** `workers/reminders/wrangler.toml`.
-2. `cd apps/app && npx wrangler d1 migrations apply cbam_app --remote`.
+2. `cd apps/app && npx wrangler d1 migrations apply cbam_app --remote` (0001–0002; `plainlab_accounts` must exist first).
 3. In Polar (sandbox first): create a £19/month product and a webhook endpoint for `https://app.plainlab.dev/cbam/api/billing/webhook` (subscription events). Set `POLAR_PRODUCT_CBAM_MONTHLY` (Pages and Worker) and the secret `POLAR_WEBHOOK_SECRET_CBAM` (Pages).
 4. Redeploy the `plainlab-app` Pages project and the reminder Worker (`RESEND_API_KEY` is already a secret there once set).

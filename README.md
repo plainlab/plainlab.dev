@@ -170,7 +170,7 @@ Every product lives in one entry in `src/data/products.json`. The home page list
 | `stage` | no | `free` adds "· free to try" to the badge and needs `app.signup`, `app.signin` and `app.plan`; `waitlist` adds "· waitlist" |
 | `hidden` | no | `true` = not listed anywhere. Its pages are still built but get `noindex` and stay out of the sitemap |
 | `redirectTo` | no | For a retired `/folder/` product: where its old URLs go (default `/`) |
-| `app` | no | `{ "name", "path", "oneLine" }`: a card on the app.plainlab.dev sign-in page linking to that app (apps/app/README.md, Sign-in page). For stage `free` also `signup` and `signin` (paths on app.plainlab.dev, e.g. `/cbam/#/signup`) and `plan: { "free": [lines], "prices": [lines] }`, worded as in the product's mvp-spec.md "Paywall rule" |
+| `app` | no | `{ "name", "path", "oneLine" }`: a card on the app.plainlab.dev launcher linking to that app (apps/app/README.md, PlainLab account and sign-in). For stage `free` also `signup` and `signin`, both `/?next=<path>` (the launcher, e.g. `/?next=/cbam/`; the build checks this) and `plan: { "free": [lines], "prices": [lines] }`, worded as in the product's mvp-spec.md "Paywall rule" |
 
 Common changes, each a one-entry edit followed by `npm run check`:
 
@@ -220,7 +220,7 @@ Nothing below has been done. Each item needs the owner.
 7. **Retention.** Deleting sign-ups after 24 months is manual (query under Data requests); run it at launch and at least monthly after. The rate-limit codes are cleared on each form post, so with no traffic they can outlive the hour; the privacy notice says this.
 8. **Old URLs.** `/privacy.html` and `/terms.html` are redirected by `_redirects` on Cloudflare only. Check whether any app store listing links to the old privacy URL, and update it if so.
 9. **CBAM calculator.** Before `/cbam/calculator/` goes live:
-   - the "Start the vault free" button links to vault sign-up at `https://app.plainlab.dev/cbam/#/signup`, so CBAM Records (`apps/app`, `/cbam/`) must be deployed first (apps/app/README.md, CBAM Records → Deploy);
+   - the "Start the vault free" button links to the PlainLab sign-in at `https://app.plainlab.dev/?next=/cbam/`, so CBAM Records (`apps/app`, `/cbam/`) must be deployed first (apps/app/README.md, CBAM Records → Deploy);
    - "Email me instead" posts to the separate `cbam-vault` list; export it with the query under Data requests (`project = 'cbam-vault'`);
    - ideally have a customs or tax professional read the rules list and the 12-month window, which follows HMRC's worked example.
 10. **CBAM Records vault.** Create the `cbam_app` D1 database and put its id in `apps/app/wrangler.toml` and `apps/app/workers/reminders/wrangler.toml`; in Polar (sandbox first) create the £19/month product and set `POLAR_PRODUCT_CBAM_MONTHLY`, and the webhook secret `POLAR_WEBHOOK_SECRET_CBAM`. Steps in apps/app/README.md, CBAM Records → Deploy.
