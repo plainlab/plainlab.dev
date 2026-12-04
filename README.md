@@ -2,7 +2,7 @@
 
 The PlainLab studio site: a home page listing our products and experiments, one landing page per in-house experiment, privacy and terms. Static HTML built into `docs/`, plus one Cloudflare Pages Function (`POST /api/waitlist`) that stores waitlist sign-ups in a D1 (SQLite) database.
 
-**Nothing is deployed.** No Cloudflare project or D1 database exists yet, and this branch has not been pushed. See [Owner go-ahead list](#owner-go-ahead-list).
+**Nothing is deployed.** No Cloudflare project or D1 database exists yet, and this branch is not merged into `master`. See [Owner go-ahead list](#owner-go-ahead-list).
 
 ## Pages
 
@@ -15,9 +15,9 @@ The PlainLab studio site: a home page listing our products and experiments, one 
 | `/short-lets/` | England short-let register | `short-lets-england` |
 | `/short-lets/scotland/` | Scotland short-let licence renewals | `short-lets-scotland` |
 | `/cbam/` | UK CBAM threshold tracker | `cbam` |
-| `/cbam/calculator/` | UK CBAM £50,000 threshold calculator: runs in the browser, data in `localStorage` only. Two sign-up forms tagged with `detail` (see below) | `cbam` |
-| `/privacy/` | Privacy notice (draft) | – |
-| `/terms/` | Terms of use (draft) | – |
+| `/cbam/calculator/` | UK CBAM £50,000 threshold calculator: runs in the browser, data in `localStorage` only. A reminder form (`detail` "calculator: monthly reminder") and, once a monthly check is recorded, the Records vault offer (`detail` "calculator: vault offer 19 GBP per month") | `cbam`, `cbam-vault` |
+| `/privacy/` | Privacy notice | – |
+| `/terms/` | Terms of use | – |
 | `/thanks/` | After a no-JavaScript sign-up (noindex) | – |
 | `/404.html` | Not found (noindex) | – |
 
@@ -60,7 +60,9 @@ No secrets or `.dev.vars` are needed. `wrangler.toml` holds the only settings: `
 npm run build
 ```
 
-Writes `docs/`. The build fails if a page is missing its title or description, has a duplicate title or description, does not have exactly one `<h1>`, uses inline `style=` or contains inline or third-party scripts. A page can load its own files with `"styles"` and `"scripts"` in its meta comment (paths under `/assets/`; scripts load as ES modules). It lists any `{{PLACEHOLDER}}` still in a page.
+Writes `docs/`. The build fails if a page is missing its title or description, has a duplicate title or description, does not have exactly one `<h1>`, uses inline `style=` or contains inline or third-party scripts. A page can load its own files with `"styles"` and `"scripts"` in its meta comment (paths under `/assets/`; scripts load as ES modules).
+
+`{{PUBLISH_DATE}}` (the "Last updated" date on privacy and terms) is filled at build time with today's date in London. Set `PUBLISH_DATE=YYYY-MM-DD` to rebuild with a fixed date. The build fails if any other `{{PLACEHOLDER}}` is left in a page.
 
 ## Run locally
 
@@ -103,7 +105,8 @@ The smoke test starts its own server on a free port and stops it at the end. It 
 - rejections: invalid fields, an unknown project, a foreign or missing origin, the honeypot, an oversized body and an unsupported content type;
 - the rate limit;
 - the per-project counts from `npm run stats`;
-- the CBAM calculator: CSP, no inline code, every module it imports (with its `?v=` hash), the 41-row goods list, the CSV template and both sign-up forms' detail tags.
+- the CBAM calculator: CSP, no inline code, every module it imports (with its `?v=` hash), the 41-row goods list, the CSV template and both sign-up forms' lists and detail tags (`cbam` and `cbam-vault`), and that the vault card is hidden until a check is recorded;
+- privacy and terms: a real "Last updated" date and no placeholder or draft text.
 
 ## Waitlist API
 
@@ -111,7 +114,7 @@ The smoke test starts its own server on a free port and stops it at the end. It 
 
 | Field | Rules |
 | --- | --- |
-| `project` | required: `rra`, `councils`, `short-lets-england`, `short-lets-scotland`, `cbam` |
+| `project` | required: `rra`, `councils`, `short-lets-england`, `short-lets-scotland`, `cbam`, `cbam-vault` |
 | `email` | required, max 254 characters, stored lower-case; the domain must be letters, digits, hyphens and dots (same pattern in `forms.js`, checked by a test) |
 | `consent` | required: `yes` (the checkbox) |
 | `name`, `company`, `detail` | optional, max 100 / 150 / 200 characters |
@@ -127,7 +130,7 @@ The checks run in this order:
 5. The fields are validated (400).
 6. Each IP may post `RATE_LIMIT` times per 10 minutes (429). The IP is stored only as a SHA-256 hash with the date, and those rows are deleted after an hour.
 
-A repeat sign-up for the same project and email gets the same answer as a new one, and no second row is stored.
+A repeat sign-up for the same project and email gets the same answer as a new one, and no second row is stored. Different projects are separate: an email on `cbam` that also asks about the vault gets a second row under `cbam-vault`.
 
 Without JavaScript, the browser checks the required fields first. Success then redirects (303) to `/thanks/?project=…`, and a server-side error redirects back to the project page at `#waitlist-invalid` or `#waitlist-rate`, where CSS (`:target`) shows the message, so no script is needed. Other methods than POST get 405. API responses set their own `no-store`, `nosniff`, `no-referrer` and CSP headers, because `_headers` only covers static files.
 
@@ -197,7 +200,7 @@ npx wrangler d1 execute plainlab_site --remote --json --command "SELECT email, n
 
 Nothing below has been done. Each item needs the owner.
 
-1. **Legal pages.** Fill `{{LEGAL_ENTITY}}`, `{{ADDRESS}}` and `{{PUBLISH_DATE}}` in `src/pages/privacy/index.html` and `src/pages/terms/index.html`. Both pages carry a "Draft, not reviewed by a lawyer" banner: have them reviewed, then remove the banner.
+1. **Legal pages.** Privacy and terms name PlainLab only (no company or address yet, as the owner decided) and get their date at build time. Rebuild on the day you publish so "Last updated" is right. Add the company name and address when there is one.
 2. **Mailbox.** `hi@plainlab.dev` must receive mail before launch. It is the contact, unsubscribe and deletion address.
 3. **Facts.** Re-check the dated facts against their sources on the day you publish: the GOV.UK region dates, the short-let status and the HMRC CBAM wording. Each page shows the date it was checked.
 4. **Cloudflare.** In the Cloudflare account that already holds the plainlab.dev DNS zone, create the D1 database and Pages project (Deploy steps 1–5). Free plan; no paid add-ons are needed.
@@ -206,6 +209,6 @@ Nothing below has been done. Each item needs the owner.
 7. **Retention.** Deleting sign-ups after 24 months is manual (query under Data requests); run it at launch and at least monthly after. The rate-limit codes are cleared on each form post, so with no traffic they can outlive the hour; the privacy notice says this.
 8. **Old URLs.** `/privacy.html` and `/terms.html` are redirected by `_redirects` on Cloudflare only. Check whether any app store listing links to the old privacy URL, and update it if so.
 9. **CBAM calculator.** Before `/cbam/calculator/` goes live:
-   - have the "UK CBAM threshold calculator" privacy section (marked "Draft, not yet reviewed") reviewed;
-   - decide on vault reservations. They post to the `cbam` list with `detail` "calculator: reserve vault 19 GBP per month", but the server keeps one row per project and email (`ON CONFLICT DO NOTHING`), so someone already on the `cbam` list who reserves the vault is not recorded as a reservation. A separate project such as `cbam-vault` would fix this and needs a server change;
+   - the "Start the vault free" button links to `https://app.plainlab.dev/cbam/`, which does not exist yet. Build that app (or change the link) before publishing;
+   - "Email me instead" posts to the separate `cbam-vault` list; export it with the query under Data requests (`project = 'cbam-vault'`);
    - ideally have a customs or tax professional read the rules list and the 12-month window, which follows HMRC's worked example.
