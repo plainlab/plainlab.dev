@@ -15,6 +15,7 @@ The PlainLab studio site: a home page listing our products and experiments, one 
 | `/short-lets/` | England short-let register | `short-lets-england` |
 | `/short-lets/scotland/` | Scotland short-let licence renewals | `short-lets-scotland` |
 | `/cbam/` | UK CBAM threshold tracker | `cbam` |
+| `/cbam/calculator/` | UK CBAM £50,000 threshold calculator: runs in the browser, data in `localStorage` only. Two sign-up forms tagged with `detail` (see below) | `cbam` |
 | `/privacy/` | Privacy notice (draft) | – |
 | `/terms/` | Terms of use (draft) | – |
 | `/thanks/` | After a no-JavaScript sign-up (noindex) | – |
@@ -36,7 +37,9 @@ migrations/         D1 schema
 tests/              unit tests (vitest)
 scripts/            check-links.mjs, smoke.mjs, stats.mjs
 docs/               build output (committed, so GitHub Pages can also serve it)
-src/cbam/           CBAM threshold calculation module + HMRC goods data (see src/cbam/README.md)
+src/cbam/           CBAM calculator logic (calc, countries, logic, csv, store) + HMRC goods data (see src/cbam/README.md)
+src/static/assets/cbam/  the calculator page's UI module and stylesheet
+scripts/cbam-assets.mjs  copies src/cbam/*.js and the data into docs/assets/cbam/ with hashed imports
 ```
 
 No runtime dependencies, no web fonts, no trackers, no third-party scripts, no cookies. The CSP in `src/static/_headers` allows only same-origin scripts, styles and requests.
@@ -57,7 +60,7 @@ No secrets or `.dev.vars` are needed. `wrangler.toml` holds the only settings: `
 npm run build
 ```
 
-Writes `docs/`. The build fails if a page is missing its title or description, has a duplicate title or description, does not have exactly one `<h1>`, uses inline `style=` or contains inline or third-party scripts. It lists any `{{PLACEHOLDER}}` still in a page.
+Writes `docs/`. The build fails if a page is missing its title or description, has a duplicate title or description, does not have exactly one `<h1>`, uses inline `style=` or contains inline or third-party scripts. A page can load its own files with `"styles"` and `"scripts"` in its meta comment (paths under `/assets/`; scripts load as ES modules). It lists any `{{PLACEHOLDER}}` still in a page.
 
 ## Run locally
 
@@ -99,7 +102,8 @@ The smoke test starts its own server on a free port and stops it at the end. It 
 - one sign-up per project, a repeat sign-up and the no-JavaScript redirect;
 - rejections: invalid fields, an unknown project, a foreign or missing origin, the honeypot, an oversized body and an unsupported content type;
 - the rate limit;
-- the per-project counts from `npm run stats`.
+- the per-project counts from `npm run stats`;
+- the CBAM calculator: CSP, no inline code, every module it imports (with its `?v=` hash), the 41-row goods list, the CSV template and both sign-up forms' detail tags.
 
 ## Waitlist API
 
@@ -201,3 +205,7 @@ Nothing below has been done. Each item needs the owner.
 6. **Git.** Pushing this branch alone does not publish; merging into `master` does. The built site now lives in `docs/`, not the repo root, so if GitHub Pages still serves from `master` / root when you merge, plainlab.dev will show the README or a 404. Do one of these first: switch the domain to Cloudflare Pages (step 5), or set GitHub Pages' source to `master` / `/docs` in the repo settings at the same time as the merge.
 7. **Retention.** Deleting sign-ups after 24 months is manual (query under Data requests); run it at launch and at least monthly after. The rate-limit codes are cleared on each form post, so with no traffic they can outlive the hour; the privacy notice says this.
 8. **Old URLs.** `/privacy.html` and `/terms.html` are redirected by `_redirects` on Cloudflare only. Check whether any app store listing links to the old privacy URL, and update it if so.
+9. **CBAM calculator.** Before `/cbam/calculator/` goes live:
+   - have the "UK CBAM threshold calculator" privacy section (marked "Draft, not yet reviewed") reviewed;
+   - decide on vault reservations. They post to the `cbam` list with `detail` "calculator: reserve vault 19 GBP per month", but the server keeps one row per project and email (`ON CONFLICT DO NOTHING`), so someone already on the `cbam` list who reserves the vault is not recorded as a reservation. A separate project such as `cbam-vault` would fix this and needs a server change;
+   - ideally have a customs or tax professional read the rules list and the 12-month window, which follows HMRC's worked example.
