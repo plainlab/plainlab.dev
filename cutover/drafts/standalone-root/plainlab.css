@@ -1,0 +1,11 @@
+/* PlainLab root site: small additions on top of styles.css (Iris's tokens, copied from the RRA design). */
+.pl-home { padding: var(--s7) 0; }
+.pl-home h1 { font-size: 2.25rem; max-width: 22ch; }
+.products { list-style: none; padding: 0; margin: var(--s5) 0 0; display: grid; gap: var(--s4); }
+.product { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s5); background: var(--bg); }
+.product h3 { margin-bottom: var(--s2); }
+.product h3 a { color: var(--ink); text-decoration: none; }
+.product h3 a:hover { text-decoration: underline; }
+.product .status { display: inline-block; font-size: 0.75rem; font-weight: 700; color: var(--warn-ink); background: var(--warn-soft); border-radius: 999px; padding: 2px 10px; margin-bottom: var(--s3); }
+.product p { margin-bottom: var(--s3); color: var(--muted); }
+.pl-products { padding: var(--s5) 0 0; }
