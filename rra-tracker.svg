@@ -1,0 +1,9 @@
+<svg width="479" height="479" viewBox="0 0 479 479" fill="none" xmlns="http://www.w3.org/2000/svg">
+<title>RRA Tracker</title>
+<rect width="479" height="479" rx="5" fill="white"/>
+<rect x="98" y="98" width="284" height="284" rx="72" stroke="#2B2B2B" stroke-width="16" stroke-linejoin="round"/>
+<rect x="164" y="176" width="152" height="140" rx="20" stroke="#2B2B2B" stroke-width="16" stroke-linejoin="round"/>
+<path d="M164 220H316" stroke="#2B2B2B" stroke-width="16"/>
+<path d="M200 156V192M280 156V192" stroke="#2B2B2B" stroke-width="16" stroke-linecap="round"/>
+<path d="M200 266L230 294L282 242" stroke="#14B8A6" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
