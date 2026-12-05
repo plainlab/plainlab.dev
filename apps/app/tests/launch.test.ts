@@ -206,6 +206,22 @@ describe("Polar", () => {
     expect((await webhook(JSON.stringify({ type: "order.paid", data: { id: "o1" } }), "msg_z")).status).toBe(202);
   });
 
+  it("applies a retried event when the first delivery failed while saving the subscription", async () => {
+    await signup();
+    const body = subscriptionEvent("subscription.created");
+    // Simulate a one-off D1 failure on the subscriptions write.
+    db.raw.prepare("CREATE TRIGGER fail_sub BEFORE INSERT ON subscriptions BEGIN SELECT RAISE(ABORT, 'D1 hiccup'); END").run();
+    const failed = await webhook(body, "evt_retry").then((r) => r.status, () => 500);
+    expect(failed).toBeGreaterThanOrEqual(500);
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM billing_events WHERE webhook_id = 'evt_retry'").get()).toEqual({ n: 0 });
+    db.raw.prepare("DROP TRIGGER fail_sub").run();
+    // Polar retries the identical delivery (same webhook-id): it must be applied, not skipped as a duplicate.
+    const retry = await webhook(body, "evt_retry");
+    expect([retry.status, retry.data.duplicate]).toEqual([200, undefined]);
+    expect(db.raw.prepare("SELECT status, product_id FROM subscriptions").get()).toEqual({ status: "active", product_id: "prod_150" });
+    expect((await webhook(body, "evt_retry")).data).toMatchObject({ duplicate: true });
+  });
+
   it("opens a sandbox checkout with the account in metadata, and the portal after a subscription", async () => {
     await signIn(accounts, "someone-else@example.com", NOW); // so the PlainLab user id (2) differs from the agency id (1)
     const a = await signup();
